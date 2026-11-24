@@ -22,6 +22,8 @@
  *
  * Public entry point: window.__hrmsOpenChat()  (called by the React route).
  */
+/* VARIANT 2 of 2: the ⋮ menu shows ONLY  Actions (Print, Pin Conversation, Chats In Common, Mute, Delete chat).
+   Everything else in this file is the complete chat.js. */
 (function (global) {
   "use strict";
 
@@ -4015,13 +4017,6 @@
       });
     } else {
       var direct = !room.is_group;
-      h += menuSection("Plan");
-      h += menuItem("menu-meetnow", ICON.video, "Meet Now");
-      h += menuItem("menu-schedule", ICON.calendar, "Schedule Meeting");
-      h += menuItem("menu-reminder", ICON.reminder, "Set Reminder");
-      h += menuSection("Information");
-      h += menuItem("menu-starred", ICON.star, "Starred Messages");
-      h += menuItem("menu-copylink", ICON.link, direct ? "Copy Profile Link" : "Copy Channel Link");
       h += menuSection("Actions");
       h += menuItem("menu-print", ICON.printer, "Print");
       h += menuItem("menu-pinconv", ICON.pin, isPinnedRoom(room.id) ? "Unpin Conversation" : "Pin Conversation");
