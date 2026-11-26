@@ -345,7 +345,10 @@
 
     /* Card-based searches (Interviews, Notifications) have no columns to scope
        by, so with no history yet and no query typed, show guide hint. */
-    if (!panel.firstChild) {
+    /* The hint is only for an empty box. Once something is typed and nothing
+       matches, there is nothing to offer, so no panel is shown: a leftover
+       hint would sit over the results listed under the search box. */
+    if (!panel.firstChild && !qVal) {
       var hint = section('Recent searches', null);
       var line = document.createElement('div');
       line.className = 'hrms-sdd-hint';
@@ -353,7 +356,7 @@
       hint.appendChild(line);
       panel.appendChild(hint);
     }
-    return panel;
+    return panel.firstChild ? panel : null;
   }
 
   function render(input) {
