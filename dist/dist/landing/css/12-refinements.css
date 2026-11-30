@@ -302,3 +302,19 @@
   }
 }
 
+
+/* Phone role cards ("HRMS for every role"): one card per page, no sliver of the next one.
+   Each card is the row's width minus a margin, so a swipe moves exactly one card. */
+@media (max-width: 620px) {
+  .mr-track {
+    gap: 0;
+    padding: 2px 0 10px;
+    scroll-snap-type: x mandatory;
+  }
+  .mr-card {
+    flex: 0 0 calc(100% - 36px);
+    margin: 0 18px;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+  }
+}

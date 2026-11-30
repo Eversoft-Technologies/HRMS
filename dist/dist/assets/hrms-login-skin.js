@@ -60,6 +60,14 @@
       '</ul>' +
       '<a class="hm-back" href="/landing/">&larr; Back to home</a>';
     card.insertBefore(p, card.firstChild);
+    /* the side panel (with its Back to home link) is hidden on phones, so give them a link of their own */
+    if (!card.querySelector(':scope > .hm-home')) {
+      var h = document.createElement('a');
+      h.className = 'hm-home';
+      h.href = '/landing/';
+      h.innerHTML = '&larr; Back to home';
+      card.appendChild(h);
+    }
   }
 
   /* ---- 3. "Secured with one-time email codes" ---- */

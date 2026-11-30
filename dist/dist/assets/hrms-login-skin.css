@@ -586,3 +586,19 @@ html.hrms-embed .auth-wrap {
 .auth-wrap .auth-card > .hrms-lclose:hover {
   transform: rotate(90deg);
 }
+
+/* Back to home link for phones (the side panel that holds the desktop one is hidden there) */
+.auth-wrap .auth-card > .hm-home { display: none; }
+@media (max-width: 760px) {
+  .auth-wrap .auth-card > .hm-home {
+    display: block;
+    text-align: center;
+    margin: 4px 22px 20px;
+    padding: 8px 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--teal-d, #0a8a6a);
+    text-decoration: none;
+  }
+  .auth-wrap .auth-card > .hm-home:hover { text-decoration: underline; }
+}

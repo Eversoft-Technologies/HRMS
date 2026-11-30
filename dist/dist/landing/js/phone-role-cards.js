@@ -1,18 +1,20 @@
 /* ============================================================================
    PHONE ROLE CARDS
-   The swipeable "HRMS for every role" slides: dots follow the card in view,
-   tap a dot to go, 5-second auto-advance.
+   The swipeable "HRMS for every role" slides, one card per page: dots follow the
+   card in view, tap a dot to go, and the row moves on every 5 seconds. A swipe or
+   tap pauses it; it picks up again 8 seconds after the last touch.
    ============================================================================ */
 
 /* Phone role cards: the dots follow the card in view, a tap on a dot goes to
-   that card, and the row moves on by itself every 5 seconds until it is
-   touched. Only runs where the cards are shown (phones). */
+   that card, and the row moves on by itself every 5 seconds. A touch pauses
+   it for 8 seconds, then it carries on. Only runs where the cards are shown (phones). */
 (function () {
   var track = document.getElementById('mr-track'),
     dots = document.getElementById('mr-dots');
   if (!track || !dots) return;
   var cards = track.querySelectorAll('.mr-card'),
-    touched = false,
+    lastTouch = 0,
+    held = false,
     timer = null;
   dots.innerHTML = Array.prototype.map
     .call(cards, function (_, i) {
@@ -62,21 +64,23 @@
     go(Number(b.getAttribute('data-i')));
   });
   function stop() {
-    touched = true;
-    if (timer) {
-      clearInterval(timer);
-      timer = null;
-    }
+    lastTouch = Date.now();
   }
   ['touchstart', 'pointerdown', 'wheel'].forEach(function (ev) {
     track.addEventListener(ev, stop, { passive: true });
+  });
+  ['touchstart', 'pointerdown'].forEach(function (ev) {
+    track.addEventListener(ev, function () { held = true; }, { passive: true });
+  });
+  ['touchend', 'touchcancel', 'pointerup', 'pointercancel'].forEach(function (ev) {
+    track.addEventListener(ev, function () { held = false; lastTouch = Date.now(); }, { passive: true });
   });
   function shown() {
     return track.offsetParent !== null;
   }
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     timer = setInterval(function () {
-      if (touched || !shown() || document.hidden) return;
+      if (held || Date.now() - lastTouch < 8000 || !shown() || document.hidden) return;
       var r = track.getBoundingClientRect();
       if (r.bottom < 0 || r.top > window.innerHeight) return;
       go(cur() + 1);
