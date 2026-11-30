@@ -430,9 +430,27 @@
     }
 
     root.innerHTML = html.join('\n');
+    labelTableCells(root);
     bindEvents(root);
     if (state.activeTab === 'dashboard') {
       initDashboardCharts();
+    }
+  }
+
+  /* On phones each table row becomes a card whose fields are captioned by
+     data-label (see responsive.css). Copy the column headings onto the cells. */
+  function labelTableCells(scope) {
+    var tables = scope.querySelectorAll('table.pr-table');
+    for (var t = 0; t < tables.length; t++) {
+      var heads = [].map.call(tables[t].querySelectorAll('thead th'), function (h) { return h.textContent.trim(); });
+      var rows = tables[t].querySelectorAll('tbody tr');
+      for (var r = 0; r < rows.length; r++) {
+        var cells = rows[r].children;
+        if (cells.length !== heads.length) continue;
+        for (var c = 0; c < cells.length; c++) {
+          if (heads[c] && !cells[c].hasAttribute('data-label')) cells[c].setAttribute('data-label', heads[c]);
+        }
+      }
     }
   }
 
@@ -615,7 +633,7 @@
       if (!state.attendanceSummary.length) {
         out.push('<tr><td colspan="8" style="text-align:center; padding:20px;">Fetching attendance data...</td></tr>');
       } else {
-        state.attendanceSummary.forEach(function (att) {
+        pageOf('attendance', state.attendanceSummary).items.forEach(function (att) {
           out.push('<tr>');
           out.push('<td><b>' + att.employee_name + '</b><br><small style="color:var(--text2);">' + att.email + '</small></td>');
           out.push('<td>' + (att.department || 'General') + '</td>');
@@ -629,6 +647,7 @@
         });
       }
       out.push('</tbody></table></div>');
+      out.push(pagerHtml('attendance', pageOf('attendance', state.attendanceSummary), 'employees'));
       out.push('<div style="margin-top:20px; display:flex; gap:10px;">');
       out.push('  <button class="pr-btn pr-btn-secondary" id="wz-btn-back">← Back</button>');
       out.push('  <button class="pr-btn pr-btn-primary" id="wz-btn-step3-calc">Calculate Earnings & Deductions →</button>');
@@ -656,7 +675,7 @@
       if (!v.checks || !v.checks.length) {
         out.push('<tr><td colspan="4" style="text-align:center; padding:18px; color:#10b981;">✓ All employee records verified successfully.</td></tr>');
       } else {
-        v.checks.forEach(function (chk) {
+        pageOf('checks', v.checks).items.forEach(function (chk) {
           var isErr = chk.type === 'error';
           out.push('<tr>');
           out.push('<td><span class="pr-badge ' + (isErr ? 'pr-badge-rejected' : 'pr-badge-pending_approval') + '">' + chk.type + '</span></td>');
@@ -667,6 +686,7 @@
         });
       }
       out.push('</tbody></table></div>');
+      out.push(pagerHtml('checks', pageOf('checks', v.checks || []), 'checks'));
 
       out.push('<div style="margin-top:20px; display:flex; gap:10px;">');
       out.push('  <button class="pr-btn pr-btn-secondary" id="wz-btn-back">← Back</button>');
@@ -685,7 +705,7 @@
       if (!state.selectedRunEntries.length) {
         out.push('<tr><td colspan="8" style="text-align:center; padding:20px;">No entries calculated for this run.</td></tr>');
       } else {
-        state.selectedRunEntries.forEach(function (e) {
+        pageOf('review', state.selectedRunEntries).items.forEach(function (e) {
           out.push('<tr>');
           out.push('<td><b>' + e.employee_name + '</b><br><small style="color:var(--text2);">' + e.email + '</small></td>');
           out.push('<td>' + (e.department || 'General') + '</td>');
@@ -699,6 +719,7 @@
         });
       }
       out.push('</tbody></table></div>');
+      out.push(pagerHtml('review', pageOf('review', state.selectedRunEntries), 'employees'));
 
       out.push('<div style="margin-top:20px; display:flex; gap:10px;">');
       out.push('  <button class="pr-btn pr-btn-secondary" id="wz-btn-back">← Back</button>');
@@ -847,7 +868,7 @@
     if (!state.structures.length) {
       out.push('<tr><td colspan="7" style="text-align:center; padding:24px;">No salary structures configured. Click "+ Create Structure" to add one.</td></tr>');
     } else {
-      state.structures.forEach(function (s) {
+      pageOf('structures', state.structures).items.forEach(function (s) {
         var comps = s.components || [];
         var earnCount = comps.filter(function (c) { return c.component_details && c.component_details.component_type === 'earning'; }).length;
         var dedCount = comps.filter(function (c) { return c.component_details && c.component_details.component_type === 'deduction'; }).length;
@@ -863,6 +884,7 @@
       });
     }
     out.push('  </tbody></table></div>');
+    out.push(pagerHtml('structures', pageOf('structures', state.structures), 'structures'));
     out.push('</div>');
     return out.join('\n');
   }
@@ -886,7 +908,7 @@
       pg.items.forEach(function (p) {
         out.push('<tr>');
         out.push('<td><b>' + p.employee_name + '</b><br><small style="color:var(--text2);">' + p.email + '</small></td>');
-        out.push('<td><b>' + (p.run ? p.run.period_label : '—') + '</b></td>');
+        out.push('<td><b>' + (p.run_period || (p.run && p.run.period_label) || '—') + '</b></td>');
         out.push('<td>' + p.worked_days + ' / ' + p.paid_days + '</td>');
         out.push('<td>' + formatCurrency(p.gross_earnings) + '</td>');
         out.push('<td style="color:#f59e0b;">' + formatCurrency(p.total_deductions) + '</td>');
@@ -916,7 +938,7 @@
     if (!state.approvals.length) {
       out.push('<tr><td colspan="6" style="text-align:center; padding:24px;">No approval records found yet.</td></tr>');
     } else {
-      state.approvals.forEach(function (a) {
+      pageOf('approvals', state.approvals).items.forEach(function (a) {
         var actCls = a.action === 'approved' ? 'pr-badge-approved' : (a.action === 'rejected' ? 'pr-badge-rejected' : 'pr-badge-pending_approval');
         out.push('<tr>');
         out.push('<td><b>Run #' + (a.run || '—') + '</b></td>');
@@ -929,6 +951,7 @@
       });
     }
     out.push('  </tbody></table></div>');
+    out.push(pagerHtml('approvals', pageOf('approvals', state.approvals), 'approvals'));
     out.push('</div>');
     return out.join('\n');
   }
@@ -959,7 +982,7 @@
     if (!state.payments.length) {
       out.push('<tr><td colspan="8" style="text-align:center; padding:24px;">No payment records in current batch. Approve a pay run and initialize batch.</td></tr>');
     } else {
-      state.payments.forEach(function (pm) {
+      pageOf('payments', state.payments).items.forEach(function (pm) {
         var stCls = pm.status === 'successful' ? 'pr-badge-paid' : (pm.status === 'failed' ? 'pr-badge-rejected' : 'pr-badge-pending_approval');
         out.push('<tr>');
         out.push('<td><b>' + (pm.employee_name || 'Staff') + '</b><br><small style="color:var(--text2);">' + (pm.employee_email || '') + '</small></td>');
@@ -981,6 +1004,7 @@
       });
     }
     out.push('  </tbody></table></div>');
+    out.push(pagerHtml('payments', pageOf('payments', state.payments), 'payments'));
     out.push('</div>');
     return out.join('\n');
   }
@@ -1001,10 +1025,11 @@
     out.push('    <button class="pr-btn pr-btn-secondary pr-btn-sm" id="pr-btn-export-report-csv">Export CSV</button>');
     out.push('  </div>');
 
+    var repPg = null;
     out.push('  <div class="pr-table-wrap"><table class="pr-table">');
     if (state.reportType === 'statutory') {
       out.push('<thead><tr><th>Staff</th><th>Department</th><th>Gross Earnings</th><th>PF (Employee)</th><th>ESI</th><th>Professional Tax</th><th>TDS</th></tr></thead><tbody>');
-      state.compensations.forEach(function (c) {
+      (repPg = pageOf('reports', state.compensations)).items.forEach(function (c) {
         var base = Number(c.base_amount || 0);
         var gross = base * 1.5;
         var pf = base * 0.12;
@@ -1023,7 +1048,7 @@
     } else if (state.reportType === 'department') {
       out.push('<thead><tr><th>Department</th><th>Headcount</th><th>Gross Total</th><th>Deductions</th><th>Net Disbursable</th></tr></thead><tbody>');
       var deptList = (state.dashboard && state.dashboard.department_distribution) ? state.dashboard.department_distribution : [];
-      deptList.forEach(function (d) {
+      (repPg = pageOf('reports', deptList)).items.forEach(function (d) {
         out.push('<tr>');
         out.push('<td><b>' + d.department + '</b></td>');
         out.push('<td>' + (d.headcount || 1) + ' Staff</td>');
@@ -1034,7 +1059,7 @@
       });
     } else {
       out.push('<thead><tr><th>Period</th><th>Runs Count</th><th>Total Gross</th><th>Total Deductions</th><th>Total Net</th><th>Headcount</th></tr></thead><tbody>');
-      state.runs.forEach(function (r) {
+      (repPg = pageOf('reports', state.runs)).items.forEach(function (r) {
         out.push('<tr>');
         out.push('<td><b>' + r.period_label + '</b></td>');
         out.push('<td>1</td>');
@@ -1046,6 +1071,7 @@
       });
     }
     out.push('  </tbody></table></div>');
+    out.push(pagerHtml('reports', repPg, 'rows'));
     out.push('</div>');
     return out.join('\n');
   }
@@ -1458,6 +1484,7 @@
     if (repSelect) {
       repSelect.addEventListener('change', function () {
         state.reportType = repSelect.value;
+        state.pages.reports = 1;
         render();
       });
     }
@@ -1478,7 +1505,7 @@
         } else {
           csvContent += "Period,Employee,Net Pay\n";
           state.payslips.forEach(function(p){
-            csvContent += (p.run ? p.run.period_label : 'Current') + "," + p.employee_name + "," + p.net_pay + "\n";
+            csvContent += (p.run_period || (p.run && p.run.period_label) || 'Current') + "," + p.employee_name + "," + p.net_pay + "\n";
           });
         }
         var encodedUri = encodeURI(csvContent);

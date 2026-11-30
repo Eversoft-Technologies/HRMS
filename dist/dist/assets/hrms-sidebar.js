@@ -189,6 +189,11 @@
 
   function syncActive() {
     var items = document.querySelectorAll('.sidebar a.nav-item[href]');
+    // While the account drawer is open, Settings is the one lit item.
+    var settings = settingsNavItem();
+    if (settings && settingsDrawerOpen()) { lightSettings(items, settings); return; }
+    // Otherwise give back anything we lit or dimmed for the drawer (re-lit below if it is the page's link).
+    var dimmed = releaseSettings();
     var routePath = String(location.pathname || '').replace(/\/+$/, '') || '/';
     for (var p = 0; p < PAYROLL_SECTION_PATHS.length; p++) {
       if (routePath === PAYROLL_SECTION_PATHS[p] || routePath.indexOf(PAYROLL_SECTION_PATHS[p] + '/') === 0) {
@@ -196,6 +201,7 @@
         break;
       }
     }
+
     // The Access Control console is an overlay on /settings (the URL does not change),
     // so while it is open its own sidebar link is the current page, not Settings.
     var rbacLink = document.getElementById('hrms-rbac-link');

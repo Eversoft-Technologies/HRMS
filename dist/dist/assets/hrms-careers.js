@@ -108,6 +108,11 @@
       '.cr-q{display:grid;grid-template-columns:2fr 1fr auto auto;gap:8px;align-items:center;margin-bottom:8px}',
       '.cr-q .cr-qopts{grid-column:1/-1}',
       '.cr-busy{opacity:.6;pointer-events:none}',
+      '.cr-pager{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 4px;font-size:12px;color:var(--text2)}',
+      '.cr-pager-nav{display:flex;gap:5px;flex-wrap:wrap}',
+      '.cr-pager-nav button{background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:4px 10px;border-radius:5px;cursor:pointer;font:inherit;font-size:12px}',
+      '.cr-pager-nav button.on{background:var(--accent);border-color:var(--accent);color:#fff}',
+      '.cr-pager-nav button:disabled{opacity:.4;cursor:not-allowed}',
       '@media (max-width:640px){.cr-row2{grid-template-columns:1fr}.cr-drawer{padding:16px}.cr-filters .input-field{flex:1 1 140px}.cr-q{grid-template-columns:1fr 1fr}}'
     ].join('\n');
     var st = document.createElement('style');
@@ -174,6 +179,48 @@
     }).join('');
   }
 
+  var PAGE_SIZE = 8;
+  function pageOf() {
+    var total = state.list.length, pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    var page = Math.min(Math.max(1, state.page || 1), pages);
+    state.page = page;
+    var from = (page - 1) * PAGE_SIZE, to = Math.min(total, from + PAGE_SIZE);
+    return { items: state.list.slice(from, to), total: total, pages: pages, page: page, from: from, to: to };
+  }
+  function pagerHtml() {
+    var pg = pageOf();
+    if (pg.total <= PAGE_SIZE) return '';
+    var nums = '';
+    for (var n = 1; n <= pg.pages; n++) nums += '<button type="button" data-cr-page="' + n + '"' + (n === pg.page ? ' class="on" aria-current="page"' : '') + '>' + n + '</button>';
+    return '<div class="cr-pager"><div class="cr-pager-info">Showing <b>' + (pg.from + 1) + '–' + pg.to + '</b> of <b>' + pg.total + '</b> applications</div>' +
+      '<div class="cr-pager-nav"><button type="button" data-cr-page="' + (pg.page - 1) + '"' + (pg.page <= 1 ? ' disabled' : '') + '>Prev</button>' + nums +
+      '<button type="button" data-cr-page="' + (pg.page + 1) + '"' + (pg.page >= pg.pages ? ' disabled' : '') + '>Next</button></div></div>';
+  }
+  function draw(box, d) {
+      box.innerHTML = '<table class="cr-table"><thead><tr><th>Applicant</th><th>Job</th><th>Source</th><th>Status</th><th>Score</th><th>Applied</th></tr></thead><tbody>' +
+        pageOf().items.map(function (a) {
+          return '<tr tabindex="0" data-id="' + a.id + '">' +
+            '<td data-label="Applicant"><div class="cr-name">' + esc(a.fullName) + '</div><div class="cr-muted">' + esc(a.email) + '</div></td>' +
+            '<td data-label="Job">' + esc(a.jobTitle) + '<div class="cr-muted">' + esc(a.jobCode || '') + '</div></td>' +
+            '<td class="cr-nowrap" data-label="Source">' + esc(SOURCE_LABEL[a.source] || a.source) + (a.sourceDetail ? '<div class="cr-muted">' + esc(a.sourceDetail) + '</div>' : '') + '</td>' +
+            '<td data-label="Status">' + statusBadge(a.status) + '</td>' +
+            '<td class="cr-muted" data-label="Score">' + (a.resumeScoreId ? 'Scored' : '—') + '</td>' +
+            '<td class="cr-nowrap" data-label="Applied">' + esc(fmtDate(a.createdAt)) + '</td></tr>';
+        }).join('') + '</tbody></table>' +
+        (d.total > state.list.length ? '<div class="cr-empty">Showing the latest ' + state.list.length + ' of ' + d.total + '. Narrow the filters to see more.</div>' : '') + pagerHtml();
+      box.querySelectorAll('tr[data-id]').forEach(function (tr) {
+        var open = function () { SC.go(BASE + '/' + tr.getAttribute('data-id')); };
+        tr.addEventListener('click', open);
+        tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+      box.querySelectorAll('[data-cr-page]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var n = parseInt(b.getAttribute('data-cr-page'), 10);
+          if (n > 0) { state.page = n; draw(box, d); box.scrollIntoView({ block: 'start' }); }
+        });
+      });
+  }
+
   function load() {
     var tk = ++state.token, f = state.filters;
     var qs = ['status', 'job', 'source', 'from', 'to', 'q'].filter(function (k) { return f[k]; })
@@ -189,22 +236,8 @@
         box.innerHTML = '<div class="cr-empty">No applications here yet. Share your <a href="/careers" target="_blank" rel="noopener">careers page</a> or add the job widget to your website.</div>';
         return;
       }
-      box.innerHTML = '<table class="cr-table"><thead><tr><th>Applicant</th><th>Job</th><th>Source</th><th>Status</th><th>Score</th><th>Applied</th></tr></thead><tbody>' +
-        state.list.map(function (a) {
-          return '<tr tabindex="0" data-id="' + a.id + '">' +
-            '<td><div class="cr-name">' + esc(a.fullName) + '</div><div class="cr-muted">' + esc(a.email) + '</div></td>' +
-            '<td>' + esc(a.jobTitle) + '<div class="cr-muted">' + esc(a.jobCode || '') + '</div></td>' +
-            '<td class="cr-nowrap">' + esc(SOURCE_LABEL[a.source] || a.source) + (a.sourceDetail ? '<div class="cr-muted">' + esc(a.sourceDetail) + '</div>' : '') + '</td>' +
-            '<td>' + statusBadge(a.status) + '</td>' +
-            '<td class="cr-muted">' + (a.resumeScoreId ? 'Scored' : '—') + '</td>' +
-            '<td class="cr-nowrap">' + esc(fmtDate(a.createdAt)) + '</td></tr>';
-        }).join('') + '</tbody></table>' +
-        (d.total > state.list.length ? '<div class="cr-empty">Showing the latest ' + state.list.length + ' of ' + d.total + '. Narrow the filters to see more.</div>' : '');
-      box.querySelectorAll('tr[data-id]').forEach(function (tr) {
-        var open = function () { SC.go(BASE + '/' + tr.getAttribute('data-id')); };
-        tr.addEventListener('click', open);
-        tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
-      });
+      state.page = 1;
+      draw(box, d);
     }).catch(function (e) {
       if (tk !== state.token || !state.root) return;
       box.classList.remove('cr-busy');

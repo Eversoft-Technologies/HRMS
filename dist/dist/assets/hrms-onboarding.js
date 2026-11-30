@@ -4001,6 +4001,14 @@
                   '<button data-x="xlsx">Export Excel (.xlsx)</button>' +
                   '<button data-x="pdf">Export PDF (print)</button>';
     anchor.parentElement.appendChild(m);
+    /* The menu hangs from the button's right edge. When the button sits near the
+       left of a narrow screen that pushes the menu past the left edge, so keep
+       it inside the window. */
+    (function keepOnScreen() {
+      var r = m.getBoundingClientRect(), vw = document.documentElement.clientWidth, pad = 8;
+      if (r.left < pad) { m.style.left = '0'; m.style.right = 'auto'; r = m.getBoundingClientRect(); }
+      if (r.right > vw - pad) { m.style.left = 'auto'; m.style.right = Math.min(0, (vw - pad) - r.right) + 'px'; }
+    })();
     m.querySelectorAll('button').forEach(function (b) {
       b.addEventListener('click', function () {
         m.remove();
@@ -4530,6 +4538,23 @@
       state.fieldDefs = null;
       if (state.page === '/settings') render();
     });
+    /* Trackpads and tilt wheels add a little sideways motion to an up/down swipe. Over a wide
+       table (its own sideways scroller) that dragged the table left and right while the page
+       was only meant to scroll up or down. While a swipe is mostly vertical, switch the
+       table's sideways scrolling off for a moment; a genuinely sideways swipe, or shift+wheel,
+       still scrolls it. */
+    var wheelTimer = null, lockedWrap = null;
+    document.addEventListener('wheel', function (e) {
+      var wrap = e.target && e.target.closest ? e.target.closest('.ob-wrap') : null;
+      if (!wrap || wrap.scrollWidth <= wrap.clientWidth + 1) return;
+      var ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
+      if (e.shiftKey || ay === 0 || ax * 2 > ay) return;      // sideways intent: leave it alone
+      if (lockedWrap && lockedWrap !== wrap) lockedWrap.style.overflowX = '';
+      lockedWrap = wrap;
+      wrap.style.overflowX = 'hidden';
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(function () { wrap.style.overflowX = ''; lockedWrap = null; }, 180);
+    }, { passive: true, capture: true });
     ensureLayout();
     var scheduled = false;
     new MutationObserver(function () {
