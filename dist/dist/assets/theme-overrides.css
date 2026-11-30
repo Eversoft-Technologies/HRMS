@@ -3038,11 +3038,11 @@ html[data-theme="light"] div[style*="position: fixed"]:has(span:is([style*="Pipe
 /* --- hrms-motion-language, part 2: the modules that carry their own class
    names (Onboarding, Bench Sales, Interviews, Attendance, Recruit board,
    Chat). Same effects, same values; only the selectors differ. ------------ */
-:where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) :is(.hram-card, .hrms-iv-status-card, .kanban-card, .ob-panel) {
+:where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) :is(.hram-card, .hrms-iv-status-card, .kanban-card, .ob-panel, .ob-wrap) {
   transition: transform .2s cubic-bezier(.22, 1, .36, 1),
               box-shadow .2s ease, border-color .2s ease;
 }
-:where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) :is(.hram-card, .hrms-iv-status-card, .kanban-card, .ob-panel):hover {
+:where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) :is(.hram-card, .hrms-iv-status-card, .kanban-card, .ob-panel, .ob-wrap):hover {
   transform: translateY(-2px);
   box-shadow: 0 10px 26px rgba(12, 20, 40, .10);
   border-color: color-mix(in srgb, var(--accent) 20%, var(--border2));
@@ -3329,13 +3329,13 @@ body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#
 body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) .ts-day:not(.locked):hover {
   transform: none;
 }
-body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) :is(.card, .ob-panel):hover {
+body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) :is(.card, .ob-card, .ob-panel, .ob-wrap):hover {
   transform: none;
   border-color: color-mix(in srgb, var(--accent) 42%, var(--border2));
   box-shadow: 0 8px 22px rgba(15, 23, 42, .12), 0 1px 4px rgba(15, 23, 42, .06);
 }
 :root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) :is(.kanban-card, .stat-card, .kpi-card, .hram-card, .hrms-iv-status-card, .ob-card, .ts-day:not(.locked)):hover { box-shadow: 0 10px 24px rgba(0, 0, 0, .38); }
-:root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) :is(.card, .ob-panel):hover { box-shadow: 0 8px 22px rgba(0, 0, 0, .30); }
+:root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) :is(.card, .ob-card, .ob-panel, .ob-wrap):hover { box-shadow: 0 8px 22px rgba(0, 0, 0, .30); }
 body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) .stat-card:hover { background-image: none; }
 body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) tbody tr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
@@ -3420,7 +3420,7 @@ body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#
    The dark shadow is replaced by a thin accent ring and a soft accent glow,
    with a brighter border. Check In / Out and Chat keep their own look, as
    before. */
-:root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) :is(.kanban-card, .stat-card, .kpi-card, .card, .ob-panel, .hram-card, .hrms-iv-status-card, .pr-stat-card, .ts-day:not(.locked)):hover {
+:root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) :is(.kanban-card, .stat-card, .kpi-card, .card, .ob-card, .ob-panel, .ob-wrap, .hram-card, .hrms-iv-status-card, .pr-stat-card, .ts-day:not(.locked)):hover {
   border-color: color-mix(in srgb, var(--accent) 62%, var(--border2)) !important;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent),
               0 10px 30px color-mix(in srgb, var(--accent) 20%, transparent) !important;
@@ -3451,6 +3451,11 @@ html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme=
 @media (hover: none) {
   :is(.haa-ci-card .btn-sm, .haa-btn, .haa-switch, .hcx-newbtn, .wsq-tabs button, .hram-pill.active, .hcx-chip.on,
       .cc-toggle-tab.active, .topbar .av, .hrms-ci-switch, .app > button):hover { filter: none !important; transform: none; }
+}
+
+/* Keep row hover indicators clear of the leading numbers and labels. */
+#hrms-ob-root .ob-settings-grid .ob-row {
+  padding-left: 6px;
 }
 
 /* --- Check In / Out: cards answer the pointer -----------------------------
@@ -3533,6 +3538,16 @@ html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme=
 
 /* Match the remaining dashboard panels to the Headcount card without changing it. */
 @media (hover: hover) {
+  html[data-theme="light"] #hrms-ob-root .ob-card:hover {
+    transform: none !important;
+    border-color: color-mix(in srgb, var(--accent) 26%, var(--border2)) !important;
+    box-shadow: 0 10px 26px rgba(12, 20, 40, .12) !important;
+  }
+  html[data-theme="light"] #hrms-ob-root :is(.ob-panel, .ob-wrap):hover {
+    transform: none !important;
+    border-color: #899FCC !important;
+    box-shadow: 0 10px 26px rgba(12, 20, 40, .10) !important;
+  }
   #hrms-live-dashboard-wrap .hrms-dash-charts > .hrms-dash-pro-card:hover,
   #hrms-live-dashboard-wrap .hrms-dash-3col-row > .hrms-dash-pro-card:nth-child(1):hover,
   #hrms-live-dashboard-wrap .hrms-dash-3col-row > .hrms-dash-pro-card:nth-child(2):hover,
