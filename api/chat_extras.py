@@ -31,7 +31,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import AppUser, ChatMember, ChatMessage, ChatReaction, ChatRoom
+from .models import AppUser, ChatMember, ChatMessage, ChatReaction, ChatRoom, ChatStar
 from .permissions import _CACHE as _PERM_CACHE, _get_caller
 
 ATTACHMENT_SALT = 'hrms-chat-attachment'
@@ -40,6 +40,8 @@ WS_SALT = 'hrms-chat-ws'
 WS_TICKET_MAX_AGE = 300
 IDENTITY_KEYS = ('email', 'sender_email', 'created_by')
 MAX_EMOJI_LEN = 16
+STAR_CATEGORIES = ('important', 'todo', 'note', 'manager', 'followup')
+MAX_STARS_LISTED = 200
 MENTION_EMAIL_RE = re.compile(r'@([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})')
 
 
@@ -276,6 +278,87 @@ def chat_message_react(request, msg_id):
     from .views import _broadcast_event
     _broadcast_event(msg.room_id, {'type': 'reaction_update', 'id': msg.id, 'reactions': summary})
     return Response({'id': msg.id, 'reactions': summary})
+
+
+# ---------------------------------------------------------------------------
+# starred messages (private to each user, one category per star)
+# ---------------------------------------------------------------------------
+@api_view(['POST', 'DELETE'])
+@chat_guard()
+def chat_message_star(request, msg_id):
+    """POST {category}: star the message or change its category.
+    DELETE: un-star. Stars are private, so nothing is broadcast to the room."""
+    msg = ChatMessage.objects.filter(id=msg_id).defer('attachment_data').first()
+    email = request.chat_email
+    if request.method == 'DELETE':
+        if not msg:
+            return _deny('Message not found', 404)
+        ChatStar.objects.filter(message_id=msg.id, email=email).delete()
+        return Response({'id': msg.id, 'star': None})
+
+    if not msg or msg.is_deleted:
+        return _deny('Message not found', 404)
+    category = _norm((request.data or {}).get('category'))
+    if category not in STAR_CATEGORIES:
+        return _deny('Choose a star category: ' + ', '.join(STAR_CATEGORIES) + '.', 400)
+    # Changing only the category keeps the original starred time.
+    ChatStar.objects.update_or_create(
+        message_id=msg.id, email=email,
+        defaults={'category': category, 'room_id': msg.room_id},
+        create_defaults={'category': category, 'room_id': msg.room_id, 'created_at': timezone.now()},
+    )
+    return Response({'id': msg.id, 'star': category})
+
+
+@api_view(['GET'])
+@chat_guard(membership=False)
+def chat_my_stars(request):
+    """The caller's starred messages in rooms they are still part of, newest
+    star first. Filters: ?room_id= &category= &q= (text / file / sender)."""
+    me = request.chat_email
+    room_ids = list(ChatMember.objects.filter(employee_email=me).values_list('room_id', flat=True))
+    stars = ChatStar.objects.filter(email=me, room_id__in=room_ids)
+
+    room = (request.GET.get('room_id') or '').strip()
+    if room:
+        try:
+            stars = stars.filter(room_id=int(room))
+        except ValueError:
+            return _deny('room_id must be a number.', 400)
+    category = _norm(request.GET.get('category'))
+    if category:
+        if category not in STAR_CATEGORIES:
+            return _deny('Unknown star category.', 400)
+        stars = stars.filter(category=category)
+
+    live = ChatMessage.objects.filter(is_deleted=False)
+    q = (request.GET.get('q') or '').strip()
+    if q:
+        live = live.filter(Q(message__icontains=q) | Q(attachment_name__icontains=q) | Q(sender_name__icontains=q))
+    stars = list(stars.filter(message_id__in=live.values('id'))
+                 .order_by('-created_at', '-id')[:MAX_STARS_LISTED])
+    if not stars:
+        return Response([])
+
+    msgs = {m.id: m for m in ChatMessage.objects.filter(id__in=[s.message_id for s in stars])
+            .defer('attachment_data').select_related('room')}
+    from .views import _fmt_dt
+    labels = {}
+    out = []
+    for s in stars:
+        m = msgs.get(s.message_id)
+        if not m:
+            continue
+        if m.room_id not in labels:
+            labels[m.room_id] = _room_label(m.room, me)
+        out.append({
+            'id': m.id, 'room_id': m.room_id, 'room_label': labels[m.room_id], 'is_group': bool(m.room.is_group),
+            'sender_email': m.sender_email, 'sender_name': m.sender_name,
+            'text': (m.message or (f'📎 {m.attachment_name}' if m.attachment_name else ''))[:300],
+            'created_at': _fmt_dt(m.created_at), 'starred_at': _fmt_dt(s.created_at),
+            'category': s.category,
+        })
+    return Response(out)
 
 
 # ---------------------------------------------------------------------------
