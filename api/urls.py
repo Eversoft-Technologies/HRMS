@@ -42,6 +42,7 @@ urlpatterns = [
     path('auth/linkedin/preview', linkedin_oauth.linkedin_preview),
     path('auth/linkedin/disconnect', linkedin_oauth.linkedin_disconnect),
 
+    path('recruit/summary', views.recruit_summary),
     path('jobs', views.jobs),
     path('jobs/next-code', views.job_next_code),
     path('jobs/<int:pk>', views.job_detail),

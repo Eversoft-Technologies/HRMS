@@ -782,13 +782,13 @@ def my_expenses(request):
         return _err(str(e))
     raw, mime, name = None, '', ''
     if body.get('receiptData'):
-        raw, why = security.check_upload(body.get('receiptData'), body.get('receiptMime'), 5)
+        raw, why = security.check_upload(body.get('receiptData'), body.get('receiptMime'), 5, allow_word=True)
         if why:
             return _err(why)
         mime = str(body.get('receiptMime')).lower().strip()
         name = os.path.basename(clean_text(body.get('receiptName'), 200).replace('\\', '/')) or 'receipt'
     elif pol.get('receipt_required', True):
-        return _err('Attach the receipt (PDF, PNG or JPG, up to 5 MB).')
+        return _err('Attach the receipt (PDF, Word, PNG or JPG, up to 5 MB).')
     comp = current_comp(email)
     from ..org_views import approver_for
     c = ExpenseClaim.objects.create(

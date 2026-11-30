@@ -15,6 +15,8 @@ Access: HR / admins (employee.edit) create teams, assign leads and manage
 members. Anyone with employee.view can see every team. Everyone else sees only
 the teams they belong to or lead.
 """
+import re
+
 from django.db import transaction
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -23,6 +25,27 @@ from .models import AppUser, Team, TeamMembership, UserProfile
 from .permissions import check_perm
 
 MAX_CHAIN = 50
+
+_BRACKETED = re.compile(r'[(\[{][^)\]}]*[)\]}]')
+
+
+def initials_of(name, fallback='EM'):
+    """Avatar initials: LETTERS only, the first of the first and of the last real word.
+
+    "Sneha Gunisetty (Demo)" -> SG (a bracketed note is not part of the name), "A. Srikanth" -> AS,
+    "Mary-Jane O'Neil" -> MO. Symbols and digits never appear. A name with no letters falls back.
+    """
+    def words(text):
+        out = []
+        for w in str(text or '').split():
+            letters = ''.join(ch for ch in w if ch.isalpha())
+            if letters:
+                out.append(letters)
+        return out
+    ws = words(_BRACKETED.sub(' ', str(name or ''))) or words(name)
+    if not ws:
+        return fallback
+    return (ws[0][0] + (ws[-1][0] if len(ws) > 1 else '')).upper()
 
 
 def _norm(v):
@@ -68,8 +91,7 @@ def person_card(email, profiles=None, accounts=None):
     if p is None and u is None:
         return None
     name = (f'{p.first_name} {p.last_name}'.strip() if p else '') or (u.full_name if u else '') or email.split('@')[0]
-    parts = [w for w in name.split() if w]
-    initials = ((parts[0][0] if parts else '') + (parts[-1][0] if len(parts) > 1 else '')).upper() or 'EM'
+    initials = initials_of(name)
     employee_id = (u.employee_id if u else '') or (p.employee_id if p else '') or ''
     if not employee_id and u is not None:
         from .views import format_employee_number
