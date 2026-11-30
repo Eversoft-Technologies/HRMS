@@ -578,13 +578,6 @@
     // hrms-sidebar.js lights "Settings" while the account drawer is open; leave the sidebar alone.
     if (window.__hrmsSettingsDrawerOpen && window.__hrmsSettingsDrawerOpen()) return;
     var currentPath = (location.pathname || '/').replace(/\/+$/, '') || '/';
-    // These pages sit under "Payroll Run" in the menu, which is what hrms-sidecar.js and
-    // hrms-sidebar.js light for them. Without the same rule here this function switched that
-    // highlight off again and the two fought: the menu flickered on every one of these pages.
-    var PAYROLL_SECTIONS = ['/payroll/compliance', '/payroll/banking', '/payroll/us', '/payroll/separations'];
-    for (var ps = 0; ps < PAYROLL_SECTIONS.length; ps++) {
-      if (currentPath === PAYROLL_SECTIONS[ps] || currentPath.indexOf(PAYROLL_SECTIONS[ps] + '/') === 0) { currentPath = '/payroll/run'; break; }
-    }
     var items = document.querySelectorAll('.nav-item[href]');
     var paths = [];
     var longestMatch = '';

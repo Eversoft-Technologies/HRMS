@@ -127,15 +127,7 @@
   function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function parseIso(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
   function badge(text, cls) { return '<span class="mt-badge mt-c-' + (cls || 'muted') + '">' + esc(text) + '</span>'; }
-  // Letters only (no brackets, dots or digits): the server sends clean initials, this also covers a missing one.
-  function lettersOnly(s) { return String(s || '').replace(/[^\p{L}]/gu, ''); }
-  function initialsFromName(name) {
-    var words = String(name || '').replace(/[(\[{][^)\]}]*[)\]}]/g, ' ').split(/\s+/).map(lettersOnly).filter(Boolean);
-    if (!words.length) words = String(name || '').split(/\s+/).map(lettersOnly).filter(Boolean);
-    if (!words.length) return '?';
-    return (words[0].charAt(0) + (words.length > 1 ? words[words.length - 1].charAt(0) : '')).toUpperCase();
-  }
-  function avatar(p) { return '<span class="mt-av" aria-hidden="true">' + esc(lettersOnly(p.initials).slice(0, 2).toUpperCase() || initialsFromName(p.name)) + '</span>'; }
+  function avatar(p) { return '<span class="mt-av" aria-hidden="true">' + esc(p.initials || (p.name || '?').slice(0, 2).toUpperCase()) + '</span>'; }
   function navTo(href) {
     var path = href.split('?')[0];
     if (SC.has && (SC.has(path) || SC.has('/' + path.split('/')[1]))) { SC.go(href); return; }
@@ -221,9 +213,6 @@
       '.mt-person:hover{border-color:color-mix(in srgb,var(--mt-c) 45%,var(--border2));transform:translateY(-2px);box-shadow:0 6px 16px rgba(15,23,42,.08)}',
       '@media (hover:none){.mt-kpi:hover,.mt-person:hover,.mt-chip:hover{transform:none;box-shadow:none}}',
       '@media (prefers-reduced-motion: reduce){.mt-kpi,.mt-person,.mt-chip{transition:none}}',
-      /* The same blue glow as the Payroll Run boxes (dark theme): a thin accent ring and a soft accent light behind the box. */
-      '.mt-row,.mt-table-wrap,.mt-cal,.mt-th{transition:box-shadow .2s ease,border-color .2s ease}',
-      '@media (hover:hover){:root[data-theme="dark"] .mt-page :is(.mt-kpi,.mt-person,.mt-row,.mt-table-wrap,.mt-cal,.mt-th):hover{border-color:color-mix(in srgb,var(--accent) 62%,var(--border2)) !important;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 34%,transparent),0 10px 30px color-mix(in srgb,var(--accent) 20%,transparent) !important}}',
       '.mt-person .mt-pname,.mt-person .mt-pmeta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.mt-pname{font-size:13.5px;font-weight:650}',
       '.mt-pmeta{font-size:12px;color:var(--text3)}',

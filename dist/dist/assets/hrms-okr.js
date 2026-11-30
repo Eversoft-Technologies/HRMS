@@ -61,8 +61,6 @@
       '.okr-kpi span{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.8px}',
       '.okr-kpi b{display:block;font-size:22px;font-weight:700;margin-top:4px}',
       '.okr-kpi.okr-k-warn b{color:var(--warn)}.okr-kpi.okr-k-danger b{color:var(--danger)}',
-      /* a number that needs attention keeps its warning colour on the stat cards */
-      '.okr-stats .stat-card.okr-k-warn .stat-value{color:var(--warn)}.okr-stats .stat-card.okr-k-danger .stat-value{color:var(--danger)}',
       '.okr-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border2);margin-bottom:14px;overflow-x:auto}',
       '.okr-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font-size:13px;font-weight:600;color:var(--text3);cursor:pointer;font-family:inherit;margin-bottom:-1px;white-space:nowrap;text-decoration:none}',
       '.okr-tab.on{color:var(--accent);border-bottom-color:var(--accent)}',
@@ -298,12 +296,11 @@
             '<button class="btn-sm" data-okr="copy" title="Copy objectives under 100% that you can edit into the next quarter">Copy unfinished → next quarter</button>' +
             '<button class="btn-primary" data-okr="new">+ New objective</button>' +
           '</div></div>' +
-        // The app's own stat cards (as on Employer of Record): coloured top edge, corner icon, gradient, lift on hover.
-        '<div class="stat-grid okr-stats">' +
-          '<div class="stat-card blue"><div class="stat-label">My objectives</div><div class="stat-value">' + (mine.objectiveCount || 0) + '</div></div>' +
-          '<div class="stat-card green"><div class="stat-label">My average progress</div><div class="stat-value">' + (mine.avgProgress == null ? '—' : round(mine.avgProgress) + '%') + '</div></div>' +
-          '<div class="stat-card orange ' + (risk ? 'okr-k-warn' : '') + '"><div class="stat-label">My at-risk key results</div><div class="stat-value">' + risk + '</div></div>' +
-          '<div class="stat-card purple ' + (dueCount ? 'okr-k-danger' : '') + '"><div class="stat-label">Check-ins due this week</div><div class="stat-value">' + dueCount + '</div></div>' +
+        '<div class="okr-kpis">' +
+          '<div class="okr-kpi"><span>My objectives</span><b>' + (mine.objectiveCount || 0) + '</b></div>' +
+          '<div class="okr-kpi"><span>My average progress</span><b>' + (mine.avgProgress == null ? '—' : round(mine.avgProgress) + '%') + '</b></div>' +
+          '<div class="okr-kpi ' + (risk ? 'okr-k-warn' : '') + '"><span>My at-risk key results</span><b>' + risk + '</b></div>' +
+          '<div class="okr-kpi ' + (dueCount ? 'okr-k-danger' : '') + '"><span>Check-ins due this week</span><b>' + dueCount + '</b></div>' +
         '</div>' +
         '<div class="okr-tabs" role="tablist">' + tabs.map(function (t) {
           return '<a class="okr-tab' + (sub === t[0] ? ' on' : '') + '" href="' + esc(path(t[0])) + '" role="tab">' + esc(t[1]) +

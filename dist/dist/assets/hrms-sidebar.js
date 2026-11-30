@@ -189,11 +189,6 @@
 
   function syncActive() {
     var items = document.querySelectorAll('.sidebar a.nav-item[href]');
-    // While the Settings drawer is open it is the page the person is on: Settings is the ONLY lit item,
-    // whatever page (or the Access Control console) is behind it. When it closes the page's link comes back.
-    var settings = settingsNavItem();
-    if (settings && settingsDrawerOpen()) { lightSettings(items, settings); return; }
-    var dimmed = releaseSettings();
     var routePath = String(location.pathname || '').replace(/\/+$/, '') || '/';
     for (var p = 0; p < PAYROLL_SECTION_PATHS.length; p++) {
       if (routePath === PAYROLL_SECTION_PATHS[p] || routePath.indexOf(PAYROLL_SECTION_PATHS[p] + '/') === 0) {
@@ -255,11 +250,7 @@
   // initials the bundle itself shows when there is no picture. (error
   // events do not bubble, hence the capture listener.)
   function initialsOf(name) {
-    // letters only: a bracketed note or a symbol is never an initial
-    function letters(w) { return String(w || '').replace(/[^\p{L}]/gu, ''); }
-    var plain = String(name || '').replace(/[(\[{][^)\]}]*[)\]}]/g, ' ');
-    var parts = plain.trim().split(/\s+/).map(letters).filter(Boolean);
-    if (!parts.length) parts = String(name || '').trim().split(/\s+/).map(letters).filter(Boolean);
+    var parts = String(name || '').trim().split(/\s+/).filter(Boolean);
     var s = parts.slice(0, 2).map(function (w) { return w.charAt(0); }).join('');
     return (s || '?').toUpperCase();
   }

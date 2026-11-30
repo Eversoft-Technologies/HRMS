@@ -13,7 +13,7 @@
     ['/payroll/banking', 'Payouts & Banking'],
     ['/payroll/us', 'US Payroll'],
     ['/payroll/separations', 'Separations & F&F'],
-    ['/my-pay', 'My Pay & Loans'],
+    ['/my-pay', 'My Pay'],
     ['/my-pay/tax', 'Tax Declaration'],
     ['/my-pay/w4', 'W-4']
   ];
