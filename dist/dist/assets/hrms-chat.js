@@ -497,6 +497,18 @@
       "#" + ROOT_ID + " .hcx-menu button:hover{background:var(--hcx-hover);}",
       "#" + ROOT_ID + " .hcx-menu button.danger{color:var(--hcx-danger,#ef4444);}",
       "#" + ROOT_ID + " .hcx-menu button svg{width:15px;height:15px;}",
+      // Zoho Cliq-style room ⋯ menu: section headings (.hcx-msec) + icon tiles (.hcx-mi).
+      "#" + ROOT_ID + " .hcx-menu.cliq{min-width:270px;padding:8px 6px;max-height:calc(100vh - 90px);overflow-y:auto;}",
+      "#" + ROOT_ID + " .hcx-menu.cliq button{gap:12px;padding:6px 10px;font-weight:500;font-size:14px;}",
+      "#" + ROOT_ID + " .hcx-msec{display:flex;align-items:center;gap:10px;padding:8px 10px 4px;font-size:11.5px;font-weight:600;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-msec::after{content:'';flex:1;height:1px;background:var(--hcx-border);}",
+      "#" + ROOT_ID + " .hcx-mi{width:34px;height:34px;border-radius:9px;background:var(--hcx-hover);color:var(--hcx-muted);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}",
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-mi svg{width:17px;height:17px;}",
+      "#" + ROOT_ID + " .hcx-menu.cliq button.danger .hcx-mi{color:var(--hcx-danger,#ef4444);}",
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-chev{margin-left:auto;display:inline-flex;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-chev svg{width:15px;height:15px;}",
+      // Thin line between the sections and Channel settings / Delete / Leave.
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-mdiv{height:1px;background:var(--hcx-border);margin:6px 4px;}",
       // in-conversation search bar
       "#" + ROOT_ID + " .hcx-searchbar{display:flex;align-items:center;gap:8px;padding:8px 16px;background:var(--hcx-surface);border-bottom:1px solid var(--hcx-border);}",
       "#" + ROOT_ID + " .hcx-searchbar .si{display:flex;color:var(--hcx-muted);}",
@@ -3264,6 +3276,7 @@
       if (act === "pick-direct") { closeModal(); return openNewDirect(); }
       if (act === "pick-channel") { closeModal(); return openNewChannel(); }
       if (act === "schedule") return openScheduleMeeting();
+      if (act === "menu-schedule") { closeRoomMenu(); return openScheduleMeeting(); }
       if (act === "meet-now") return startInstantMeeting(actEl);
       if (act === "send") return sendMessage();
       if (act === "tools") { e.stopPropagation(); return toggleToolsMenu(); }
@@ -3728,27 +3741,50 @@
     renderList();
   }
 
-  // ───────────────────────────────────────────── room ⋯ menu (delete / leave)
+  // ───────────────────────────────────────────── room ⋯ menu (Cliq-style sections + delete / leave)
+  // One menu button: icon tile + label. opts.danger = red, opts.attrs = extra
+  // attributes, opts.chev = "›" arrow on the right (needs ICON.chevR).
+  function menuItem(act, icon, label, opts) {
+    opts = opts || {};
+    return '<button data-act="' + act + '"' + (opts.attrs || "") + (opts.danger ? ' class="danger"' : "") + ">" +
+      '<span class="hcx-mi">' + icon + "</span><span>" + label + "</span>" +
+      (opts.chev && ICON.chevR ? '<span class="hcx-chev">' + ICON.chevR + "</span>" : "") + "</button>";
+  }
+  // Small grey section heading ("Plan", "Information", "Actions").
+  function menuSection(title) { return '<div class="hcx-msec">' + title + "</div>"; }
+
   function toggleRoomMenu() {
     var menu = state.root.querySelector('[data-role="room-menu"]');
     if (!menu) return;
     if (menu.style.display !== "none") { closeRoomMenu(); return; }
     var room = state.activeRoom;
     if (!room) return;
-    var items = "";
+
+    // Sections: add items to these lists. A heading shows only if its list has items.
+    var plan = [menuItem("menu-schedule", ICON.calendar, "Schedule Meeting")];
+    var info = [];
+    var actions = [];
+    function section(title, list) { return list.length ? menuSection(title) + list.join("") : ""; }
+    var items = section("Plan", plan) + section("Information", info) + section("Actions", actions);
+
+    // Channel settings / Delete / Leave: same rules as before.
+    var rest = "";
     if (room.is_group) {
       if (room.viewer_is_admin) {
-        items += '<button data-act="room-settings">' + ICON.edit + " Channel settings</button>";
-        items += '<button class="danger" data-act="room-delete">' + ICON.trash + " Delete channel</button>";
+        rest += menuItem("room-settings", ICON.edit, "Channel settings");
+        rest += menuItem("room-delete", ICON.trash, "Delete channel", { danger: true });
       }
       var iAmCreator = ((room.created_by || "").toLowerCase() === state.me.email.toLowerCase());
       if (!iAmCreator) {
-        items += '<button data-act="room-leave">' + ICON.back + " Leave channel</button>";
+        rest += menuItem("room-leave", ICON.back, "Leave channel");
       }
     } else {
-      items += '<button class="danger" data-act="room-delete">' + ICON.trash + " Delete chat</button>";
+      rest += menuItem("room-delete", ICON.trash, "Delete chat", { danger: true });
     }
+    items = items + (items && rest ? '<div class="hcx-mdiv"></div>' : "") + rest;
+
     if (!items) items = '<button disabled style="opacity:.6">No actions</button>';
+    menu.classList.add("cliq");
     menu.innerHTML = items;
     menu.style.display = "block";
   }
