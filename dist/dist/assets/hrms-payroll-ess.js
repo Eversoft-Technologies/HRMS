@@ -24,26 +24,6 @@
 
   function esc(s) { return SC.esc(s); }
   function api(url, opts) { return SC.api(url, opts); }
-
-  /* Money fields are numbers only. They are text boxes (so no spinner arrows and no
-     scroll-wheel changes), which means the browser lets letters in; filter them here.
-     Digits and ONE decimal point, at most 2 decimals. Runs on every input event, so it
-     also cleans pasted text ("1,000.50" -> 1000.50) and autofill. Applies to every
-     decimal field on the My Pay and Separations & F&F pages (claim amount, loan
-     amount, part-prepayment, recovery amount). */
-  var NUMERIC_ROOTS = '.hrms-sc-root[data-sc="/my-pay"], .hrms-sc-root[data-sc="/payroll/separations"]';
-  document.addEventListener('input', function (e) {
-    var el = e.target;
-    if (!el || el.tagName !== 'INPUT' || el.getAttribute('inputmode') !== 'decimal') return;
-    if (!el.closest || !el.closest(NUMERIC_ROOTS)) return;
-    var v = el.value, clean = v.replace(/[^\d.]/g, '');
-    var dot = clean.indexOf('.');
-    if (dot !== -1) clean = clean.slice(0, dot + 1) + clean.slice(dot + 1).replace(/\./g, '').slice(0, 2);
-    if (clean === v) return;
-    var caret = el.selectionStart, removed = v.length - clean.length;
-    el.value = clean;
-    try { var at = Math.max(0, (caret || clean.length) - removed); el.setSelectionRange(at, at); } catch (_) {}
-  }, true);
   function fmtDate(v) {
     if (!v) return '—';
     try { if (window.HRMSCompany && window.HRMSCompany.date) return window.HRMSCompany.date(v); } catch (_) {}
@@ -243,25 +223,13 @@
     for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
     return new Blob([arr], { type: mime || 'application/octet-stream' });
   }
-  var WORD_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  var RECEIPT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'application/msword', WORD_DOCX];
-  var EXT_TYPE = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
-                   doc: 'application/msword', docx: WORD_DOCX };
-  // Browsers often report no type at all (or application/octet-stream) for Word files,
-  // so the file's extension decides then.
-  function receiptType(file) {
-    var type = (file.type || '').toLowerCase();
-    if (RECEIPT_TYPES.indexOf(type) !== -1) return type;
-    var m = /\.([a-z0-9]+)$/i.exec(file.name || '');
-    return (m && EXT_TYPE[m[1].toLowerCase()]) || '';
-  }
   function readFile(file) {
     return new Promise(function (resolve, reject) {
       if (!file) { resolve(null); return; }
       if (file.size > 5 * 1024 * 1024) { reject(new Error('Receipts must be 5 MB or smaller.')); return; }
-      var type = receiptType(file);
-      if (!type) {
-        reject(new Error('Attach a PDF, Word, PNG or JPG receipt.')); return;
+      var type = (file.type || '').toLowerCase();
+      if (['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'].indexOf(type) === -1) {
+        reject(new Error('Attach a PDF, PNG or JPG receipt.')); return;
       }
       var r = new FileReader();
       r.onload = function () { resolve({ data: String(r.result || '').split(',')[1] || '', mime: type, name: file.name }); };
@@ -271,8 +239,7 @@
   }
   function viewReceipt(id) {
     return api('/api/me/pay/expenses/' + id + '/receipt').then(function (d) {
-      var ext = d.mime === 'application/pdf' ? '.pdf' : (d.mime === 'image/png' ? '.png' :
-                (d.mime === WORD_DOCX ? '.docx' : (d.mime === 'application/msword' ? '.doc' : '.jpg')));
+      var ext = d.mime === 'application/pdf' ? '.pdf' : (d.mime === 'image/png' ? '.png' : '.jpg');
       saveBlob(b64ToBlob(d.data, d.mime), (d.name || 'receipt').replace(/\.[a-z0-9]+$/i, '') + ext);
     });
   }
@@ -282,49 +249,21 @@
    * ════════════════════════════════════════════════════════════════════════ */
   var my = { root: null, tab: 'payslips', token: 0, showApprovals: false, canApproveLoans: false, fy: null };
 
-  /* A refresh brings back the same panel: the open tab (and the Total rewards year) live in the
-     address, e.g. /my-pay?tab=loans or /my-pay?tab=rewards&fy=2025-26. Payslips, the default tab,
-     keeps the plain /my-pay. replaceState: no extra Back-button steps. */
-  var MY_TAB_KEYS = ['payslips', 'expenses', 'loans', 'rewards', 'approvals'];
-  var myBooted = false;
-  function myBootFromUrl() {
-    if (myBooted) return;                       // only the first mount after a page load reads the address
-    myBooted = true;
-    try {
-      var sp = new URLSearchParams(location.search), t = sp.get('tab'), fy = sp.get('fy');
-      if (t && MY_TAB_KEYS.indexOf(t) !== -1) my.tab = t;
-      if (fy && fyList().some(function (o) { return o.value === fy; })) my.fy = fy;
-    } catch (_) {}
-  }
-  function mySyncUrl() {
-    try {
-      if (location.pathname.replace(/\/+$/, '') !== '/my-pay') return;
-      var sp = new URLSearchParams(location.search);
-      if (my.tab && my.tab !== 'payslips') sp.set('tab', my.tab); else sp.delete('tab');
-      if (my.tab === 'rewards' && my.fy) sp.set('fy', my.fy); else sp.delete('fy');
-      var qs = sp.toString();
-      var url = location.pathname + (qs ? '?' + qs : '') + location.hash;
-      if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
-    } catch (_) {}
-  }
-
   function mountMyPay(root) {
     injectStyle();
-    myBootFromUrl();
     var bound = root.__pessBound;
     my.root = root;
     root.innerHTML = '<div class="pess-page">' +
-      '<div class="pess-head"><div><h1 class="pess-h1">My Pay &amp; Loans</h1>' +
+      '<div class="pess-head"><div><h1 class="pess-h1">My Pay</h1>' +
       '<div class="pess-sub">Payslips, expense claims, salary advances & loans and your total rewards.</div></div></div>' +
       '<div class="pess-tabs" data-pess="tabs"></div><div data-pess="body"></div></div>';
     if (!root.__pessBound) root.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('[data-tab]') : null;
-      if (t && root.contains(t)) { my.tab = t.getAttribute('data-tab'); mySyncUrl(); renderTabs(); renderMyTab(); }
+      if (t && root.contains(t)) { my.tab = t.getAttribute('data-tab'); renderTabs(); renderMyTab(); }
     });
     root.__pessBound = true;
     renderTabs();
     renderMyTab();
-    mySyncUrl();
     // Approvals tab only for managers / approvers.
     Promise.all([
       api('/api/payroll/ess/expenses/approvals').catch(function () { return null; }),
@@ -333,8 +272,6 @@
       var a = res[0], l = res[1];
       my.canApproveLoans = !!(l && l.canApprove);
       my.showApprovals = !!((a && (a.canApproveAll || a.hasReports || (a.claims || []).length)) || my.canApproveLoans);
-      // an address that points at Approvals, opened by someone who is not an approver
-      if (my.tab === 'approvals' && !my.showApprovals) { my.tab = 'payslips'; renderMyTab(); mySyncUrl(); }
       renderTabs();
     });
   }
@@ -419,8 +356,8 @@
         '<div class="pess-grid2"><div class="pess-field"><label>Amount</label><input class="input-field" data-f="amount" inputmode="decimal" placeholder="0.00"></div>' +
         '<div class="pess-field"><label>Expense date</label><input type="date" class="input-field" data-f="date" max="' + todayIso() + '" value="' + todayIso() + '"></div></div>' +
         '<div class="pess-field"><label>Description</label><textarea class="input-field" data-f="desc" maxlength="1000" placeholder="What was this for?"></textarea></div>' +
-        '<div class="pess-field"><label>Receipt</label><input type="file" class="input-field" data-f="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg">' +
-        '<div class="pess-hint">PDF, Word, PNG or JPG, up to 5 MB. Required.</div></div>' +
+        '<div class="pess-field"><label>Receipt</label><input type="file" class="input-field" data-f="file" accept="application/pdf,image/png,image/jpeg">' +
+        '<div class="pess-hint">PDF, PNG or JPG, up to 5 MB. Required.</div></div>' +
         '<div data-pess="msg"></div><button class="btn-primary" data-pess="submit">Submit claim</button></div>' +
         '<div class="pess-card"><h3>How it works</h3><div class="pess-small" style="line-height:1.6">' +
         'Claims go to your reporting manager (or Finance) for approval. Approved claims are paid with the next payroll run as ' +
@@ -594,7 +531,7 @@
         '<div class="pess-kv"><span>Vested</span><span>' + (g.vested ? badge('Yes', 'success') : badge('After 5 years', 'muted')) + '</span></div>' +
         '<div class="pess-formula" style="margin-top:8px">' + esc(g.formula || '') + '</div>' +
         '<div class="pess-hint">Gratuity becomes payable on leaving after 5 years of continuous service (Payment of Gratuity Act).</div></div></div>';
-      q(body, '[data-f="fy"]').addEventListener('change', function () { my.fy = this.value; mySyncUrl(); renderMyTab(); });
+      q(body, '[data-f="fy"]').addEventListener('change', function () { my.fy = this.value; renderMyTab(); });
     }, function (e) { if (live()) body.innerHTML = '<div class="pess-err">' + esc(errMsg(e)) + '</div>'; });
   }
 
@@ -994,7 +931,7 @@
   function register() {
     SC = window.HRMSSidecar;
     SC.register({
-      base: '/my-pay', title: 'My Pay & Loans',
+      base: '/my-pay', title: 'My Pay',
       mount: function (root) { mountMyPay(root); },
       update: function (root) { mountMyPay(root); },
       unmount: function () { my.token++; my.root = null; }

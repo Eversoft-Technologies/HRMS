@@ -44,27 +44,6 @@
   var st = { root: null, tab: 'employees', meta: null, year: new Date().getFullYear(), token: 0 };
   var me = { root: null, year: new Date().getFullYear(), token: 0 };
 
-  /* A refresh keeps the tax year: /my-pay/w4?year=2025 (the current year keeps the plain address). */
-  var meBooted = false;
-  function meBootFromUrl() {
-    if (meBooted) return;
-    meBooted = true;
-    try {
-      var y = parseInt(new URLSearchParams(location.search).get('year'), 10);
-      if (y >= 2020 && y <= new Date().getFullYear() + 1) me.year = y;
-    } catch (_) {}
-  }
-  function meSyncUrl() {
-    try {
-      if (location.pathname.replace(/\/+$/, '') !== '/my-pay/w4') return;
-      var sp = new URLSearchParams(location.search);
-      if (me.year && me.year !== new Date().getFullYear()) sp.set('year', me.year); else sp.delete('year');
-      var qs = sp.toString();
-      var url = location.pathname + (qs ? '?' + qs : '') + location.hash;
-      if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
-    } catch (_) {}
-  }
-
   /* ── helpers ───────────────────────────────────────────────────────────── */
   function esc(s) { return SC.esc(s); }
   function api(url, opts) { return SC.api(url, opts); }
@@ -848,12 +827,11 @@
         var R = d.reportingCurrency;
         if (!val(b, '[data-f="cur"]')) q(b, '[data-f="cur"]').placeholder = R;
         var h = (d.warnings || []).map(function (w) { return '<div class="pus-banner"><b>Missing rate.</b> ' + esc(w) + '</div>'; }).join('');
-        // The app's own stat cards (as on Employer of Record): coloured top edge, corner icon, gradient, lift on hover.
-        h += '<div class="stat-grid">' +
-          '<div class="stat-card blue"><div class="stat-label">Employer cost (' + esc(R) + ')</div><div class="stat-value">' + money(d.totals.employerCost, R) + '</div></div>' +
-          '<div class="stat-card green"><div class="stat-label">Gross pay</div><div class="stat-value">' + money(d.totals.gross, R) + '</div></div>' +
-          '<div class="stat-card orange"><div class="stat-label">Net pay</div><div class="stat-value">' + money(d.totals.net, R) + '</div></div>' +
-          '<div class="stat-card purple"><div class="stat-label">Headcount</div><div class="stat-value">' + d.totals.headcount + '</div></div></div>';
+        h += '<div class="pus-kpis">' +
+          '<div class="pus-kpi"><span>Employer cost (' + esc(R) + ')</span><b>' + money(d.totals.employerCost, R) + '</b></div>' +
+          '<div class="pus-kpi"><span>Gross pay</span><b>' + money(d.totals.gross, R) + '</b></div>' +
+          '<div class="pus-kpi"><span>Net pay</span><b>' + money(d.totals.net, R) + '</b></div>' +
+          '<div class="pus-kpi"><span>Headcount</span><b>' + d.totals.headcount + '</b></div></div>';
         var max = 0;
         d.months.forEach(function (m) { max = Math.max(max, m.consolidated.employerCost); });
         h += '<div class="pus-grid2"><div class="pus-card"><h4>Monthly employer cost (' + esc(R) + ')</h4>' + (d.months.length ? '<div class="pus-bars">' +
@@ -929,7 +907,6 @@
    * ═════════════════════════════════════════════════════════════════════ */
   function mountMe(root) {
     injectStyle();
-    meBootFromUrl();
     me.root = root;
     var tok = ++me.token;
     root.innerHTML = '<div class="pus-page" style="max-width:860px"><div class="pus-head"><div><h1 class="pus-h1">Form W-4 — Employee’s Withholding Certificate</h1>' +
@@ -937,8 +914,7 @@
       '<div class="pus-bar" style="margin:0"><label class="pus-small pus-muted">Tax year</label><select class="input-field" data-f="year">' + yearOptions(me.year) + '</select></div></div>' +
       '<div data-me="msg"></div><div data-me="body"><div class="pus-empty">Loading…</div></div>' +
       '<div class="pus-card"><h4>My tax forms</h4><div data-me="forms"><div class="pus-empty">Loading…</div></div></div></div>';
-    q(root, '[data-f="year"]').addEventListener('change', function () { me.year = Number(this.value); meSyncUrl(); mountMe(root); });
-    meSyncUrl();
+    q(root, '[data-f="year"]').addEventListener('change', function () { me.year = Number(this.value); mountMe(root); });
     api('/api/me/w4?year=' + me.year).then(function (d) {
       if (tok !== me.token) return;
       var w = d.w4;

@@ -642,28 +642,6 @@
 
   /* ═════════════════════════ EMPLOYEE PAGE ════════════════════════════════ */
   var ME = { root: null, fy: currentFY(), token: 0, d: null, items: [], hra: {}, est: null };
-
-  /* A refresh keeps the financial year: /my-pay/tax?fy=2025-26 (the current year keeps the plain address). */
-  var meBooted = false;
-  function meBootFromUrl() {
-    if (meBooted) return;
-    meBooted = true;
-    try {
-      var fy = new URLSearchParams(location.search).get('fy');
-      var y = parseInt(currentFY().slice(0, 4), 10);
-      if (fy && [fyLabel(y + 1), fyLabel(y), fyLabel(y - 1), fyLabel(y - 2)].indexOf(fy) !== -1) ME.fy = fy;
-    } catch (_) {}
-  }
-  function meSyncUrl() {
-    try {
-      if (location.pathname.replace(/\/+$/, '') !== '/my-pay/tax') return;
-      var sp = new URLSearchParams(location.search);
-      if (ME.fy && ME.fy !== currentFY()) sp.set('fy', ME.fy); else sp.delete('fy');
-      var qs = sp.toString();
-      var url = location.pathname + (qs ? '?' + qs : '') + location.hash;
-      if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
-    } catch (_) {}
-  }
   var SECTION_HELP = {
     '80C': 'PPF, ELSS, LIC premium, children’s tuition fees, home-loan principal, NSC, 5-year FD, Sukanya Samriddhi. Your employee PF is added automatically.',
     '80CCD1B': 'Your own additional NPS contribution (over and above 80C).',
@@ -676,12 +654,10 @@
     ME.root = root;
     ME.token++;
     injectStyle();
-    meBootFromUrl();
     root.innerHTML = '<div class="ptax-page"><div class="ptax-head"><div><h1 class="ptax-h1">Tax Declaration</h1>' +
       '<div class="ptax-sub">Choose your income-tax regime for the year, declare investments and rent, and upload proofs when HR opens the proof window.</div></div>' +
       '<div><select class="input-field ptax-inline" data-me="fy">' + fyOptions(ME.fy) + '</select></div></div><div data-me="body"></div></div>';
-    q(root, '[data-me="fy"]').addEventListener('change', function (e) { ME.fy = e.target.value; meSyncUrl(); meLoad(); });
-    meSyncUrl();
+    q(root, '[data-me="fy"]').addEventListener('change', function (e) { ME.fy = e.target.value; meLoad(); });
     meLoad();
   }
   function meBody() { return ME.root && q(ME.root, '[data-me="body"]'); }

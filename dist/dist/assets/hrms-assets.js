@@ -70,10 +70,6 @@
       '.as-kpi span{display:block;font-size:10.5px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.7px}',
       '.as-kpi b{display:block;font-size:22px;font-weight:700;margin-top:4px}',
       '.as-kpi.as-warn b{color:var(--warn)}.as-kpi.as-danger b{color:var(--danger)}',
-      /* The boxes use the app's stat cards (as on Employer of Record). They are buttons, since a click filters the list. */
-      '.as-stats.stat-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}',
-      'button.stat-card.as-stat{appearance:none;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%;box-sizing:border-box}',
-      '.as-stats .stat-card.as-warn .stat-value{color:var(--warn)}.as-stats .stat-card.as-danger .stat-value{color:var(--danger)}',
       '.as-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border2);margin-bottom:14px;overflow-x:auto}',
       '.as-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font-size:13px;font-weight:600;color:var(--text3);cursor:pointer;font-family:inherit;margin-bottom:-1px;white-space:nowrap}',
       '.as-tab.on{color:var(--accent);border-bottom-color:var(--accent)}',
@@ -239,17 +235,12 @@
 
   function renderShell() {
     var root = st.root, k = st.meta.kpis || {};
-    var KPI_COLOURS = ['blue', 'green', 'orange', 'purple'], kpiN = 0;
-    function kpi(label, n, act, cls) {
-      var colour = KPI_COLOURS[kpiN++ % KPI_COLOURS.length];
-      return '<button type="button" class="stat-card ' + colour + ' as-stat ' + (cls || '') + '" data-kpi="' + act + '">' +
-        '<div class="stat-label">' + esc(label) + '</div><div class="stat-value">' + esc(n) + '</div></button>';
-    }
+    function kpi(label, n, act, cls) { return '<button class="as-kpi ' + (cls || '') + '" data-kpi="' + act + '"><span>' + esc(label) + '</span><b>' + esc(n) + '</b></button>'; }
     root.innerHTML = '<div class="as-page">' +
       '<div class="as-head"><div><h1 class="as-h1">IT Assets</h1><div class="as-sub">Laptops, monitors, phones, access cards and software licences — who holds what, from onboarding to exit.</div></div>' +
       '<div class="as-actions">' + (canManage() ? '<button class="btn-primary btn-sm" data-act="add">+ Add asset</button><button class="as-btn" data-act="import">Import CSV</button>' : '') +
       '<button class="as-btn" data-act="export">Export CSV</button></div></div>' +
-      '<div class="stat-grid as-stats">' + kpi('Total assets', k.total || 0, 'all') + kpi('Assigned', k.assigned || 0, 'assigned') + kpi('In stock', k.inStock || 0, 'in_stock') +
+      '<div class="as-kpis">' + kpi('Total assets', k.total || 0, 'all') + kpi('Assigned', k.assigned || 0, 'assigned') + kpi('In stock', k.inStock || 0, 'in_stock') +
       kpi('In repair', k.inRepair || 0, 'repair', k.inRepair ? 'as-warn' : '') + kpi('Warranty ends ≤30 days', k.warrantyExpiring || 0, 'expiring', k.warrantyExpiring ? 'as-warn' : '') +
       kpi('Licences near seat limit', k.licensesNearLimit || 0, 'licenses', k.licensesNearLimit ? 'as-warn' : '') +
       kpi('Not acknowledged', k.unacknowledged || 0, 'unack', k.unacknowledged ? 'as-warn' : '') + '</div>' +
