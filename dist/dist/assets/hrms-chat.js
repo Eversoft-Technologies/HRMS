@@ -308,6 +308,10 @@
     reply: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>',
     pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14l-1.6-2.1a2 2 0 0 1-.4-1.2V8a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v5.7a2 2 0 0 1-.4 1.2L5 17z"/></svg>',
     pinFill: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 2v2l1 1v6l2 3v2h-6v5l-1 1-1-1v-5H5v-2l2-3V5l1-1V2h8z"/></svg>',
+    printer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>',
+    bellOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="M18.6 13A17 17 0 0 1 18 8a6 6 0 0 0-9.3-5"/><path d="M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+    chevR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>',
+    common: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>',
     // Chevron used by the composer "tools" (^) button — points up when closed.
     caretUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>',
     caretDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
@@ -509,6 +513,8 @@
       "#" + ROOT_ID + " .hcx-menu.cliq .hcx-chev svg{width:15px;height:15px;}",
       // Thin line between the sections and Channel settings / Delete / Leave.
       "#" + ROOT_ID + " .hcx-menu.cliq .hcx-mdiv{height:1px;background:var(--hcx-border);margin:6px 4px;}",
+      "#" + ROOT_ID + " .hcx-ci{display:inline-flex;vertical-align:middle;margin-right:4px;opacity:.7;}",
+      "#" + ROOT_ID + " .hcx-ci svg{width:12px;height:12px;}",
       // in-conversation search bar
       "#" + ROOT_ID + " .hcx-searchbar{display:flex;align-items:center;gap:8px;padding:8px 16px;background:var(--hcx-surface);border-bottom:1px solid var(--hcx-border);}",
       "#" + ROOT_ID + " .hcx-searchbar .si{display:flex;color:var(--hcx-muted);}",
@@ -852,7 +858,7 @@
 
   function updateNavBadge() {
     if (state.rooms && state.rooms.length && state.root && state.root.isConnected) {
-      setNavBadge(state.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0));
+      setNavBadge(state.rooms.reduce(function (n, r) { return isMuted(r.id) ? n : n + (r.unread || 0); }, 0));
       return;
     }
     if (!getSession().email) { setNavBadge(0); return; }
@@ -883,12 +889,13 @@
   // Unread total → message sound / pop-up for other conversations (hrms-sounds.js).
   function reportUnread() {
     if (!window.__hrmsAlerts) return;
-    window.__hrmsAlerts.chatUnread(state.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0), "chat-page");
+    window.__hrmsAlerts.chatUnread(state.rooms.reduce(function (n, r) { return isMuted(r.id) ? n : n + (r.unread || 0); }, 0), "chat-page");
   }
   // A message from someone else in the conversation that is open: sound only
   // when the tab is in the background (hrms-sounds.js decides).
   function reportIncoming(m) {
     if (!window.__hrmsAlerts || !m || m.sender_email === state.me.email) return;
+    if (state.activeRoomId != null && isMuted(state.activeRoomId)) return;
     window.__hrmsAlerts.chatMessage(m, state.activeRoom);
   }
 
@@ -1308,6 +1315,7 @@
     if (state.tab === "threads") return renderThreadsList(list);
     if (state.tab === "people") return renderPeopleList(list);
     var rooms = roomsForTab();
+    rooms = sortPinned(rooms);
 
     if (!rooms.length) {
       var msg =
@@ -1338,7 +1346,7 @@
           '<div class="hcx-row' + (r.id === state.activeRoomId ? " on" : "") + '" data-room="' + r.id + '">' +
           av +
           '<div class="hcx-mid"><div class="hcx-rn">' + esc(name) + '</div><div class="hcx-rl">' + esc(last) + "</div></div>" +
-          '<div class="hcx-right"><span class="hcx-rt">' + esc(time) + "</span>" + badge + "</div>" +
+          '<div class="hcx-right"><span class="hcx-rt">' + convIcons(r) + esc(time) + "</span>" + badge + "</div>" +
           "</div>"
         );
       })
@@ -3246,6 +3254,7 @@
 
       if (act !== "react-open" && !(t.closest && t.closest(".hcx-reactpop"))) closeReactPop();
       if (act !== "mention-pick") closeMentionPop();
+      if (act && act.indexOf("menu-") === 0 && act !== "menu-schedule") return handleMenuAct(act, actEl);
       if (act === "react-open") {
         e.stopPropagation();
         var rm0 = actEl.closest(".hcx-msg");
@@ -3741,6 +3750,117 @@
     renderList();
   }
 
+  // ── per-user browser storage helpers (pins, mutes)
+  function lsKey(name) {
+    return "hcx_" + String(state.me.email || getSession().email || "anon").toLowerCase() + "_" + name;
+  }
+  function lsGet(name, fallback) {
+    try { var v = JSON.parse(localStorage.getItem(lsKey(name)) || "null"); return v == null ? fallback : v; }
+    catch (_) { return fallback; }
+  }
+  function lsSet(name, val) { try { localStorage.setItem(lsKey(name), JSON.stringify(val)); } catch (_) {} }
+
+
+  function toast(msg, actionLabel, actionFn) {
+    var t = document.createElement("div");
+    t.style.cssText = "position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483600;background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font:600 13px Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;gap:14px;align-items:center;max-width:90vw;";
+    var s = document.createElement("span"); s.textContent = msg; t.appendChild(s);
+    if (actionLabel && actionFn) {
+      var b = document.createElement("button");
+      b.textContent = actionLabel;
+      b.style.cssText = "border:0;background:#2f6fe0;color:#fff;border-radius:7px;padding:5px 11px;font:600 12.5px Arial,sans-serif;cursor:pointer;";
+      b.onclick = function () { t.remove(); actionFn(); };
+      t.appendChild(b);
+    }
+    document.body.appendChild(t);
+    setTimeout(function () { if (t.parentNode) t.remove(); }, actionLabel ? 15000 : 2500);
+  }
+
+
+  // ── pin conversation (keeps it at the top of the list)
+  function isPinnedRoom(id) { return lsGet("pinrooms", []).indexOf(String(id)) !== -1; }
+  function togglePinnedRoom(id) {
+    var p = lsGet("pinrooms", []), i = p.indexOf(String(id));
+    if (i === -1) p.push(String(id)); else p.splice(i, 1);
+    lsSet("pinrooms", p);
+    renderList();
+    toast(i === -1 ? "Conversation pinned to the top" : "Conversation unpinned");
+  }
+  function sortPinned(rooms) {
+    var p = lsGet("pinrooms", []);
+    return rooms.slice().sort(function (a, b) {
+      return (p.indexOf(String(a.id)) !== -1 ? 0 : 1) - (p.indexOf(String(b.id)) !== -1 ? 0 : 1);
+    });
+  }
+
+  // ── mute
+  function isMuted(id) { var m = lsGet("muted", {}); return !!m[String(id)] && m[String(id)] > Date.now(); }
+  function muteRoom(id, mins) {
+    var m = lsGet("muted", {});
+    m[String(id)] = mins > 0 ? Date.now() + mins * 60000 : 8.64e15;   // 0 = until turned back on
+    lsSet("muted", m); renderList(); reportUnread(); updateNavBadge();
+    toast("Conversation muted");
+  }
+  function unmuteRoom(id) {
+    var m = lsGet("muted", {}); delete m[String(id)];
+    lsSet("muted", m); renderList(); reportUnread(); updateNavBadge();
+    toast("Conversation unmuted");
+  }
+
+  // small pin / muted icons shown in the sidebar row
+  function convIcons(r) {
+    return (isPinnedRoom(r.id) ? '<span class="hcx-ci" title="Pinned">' + ICON.pinFill + "</span>" : "") +
+           (isMuted(r.id) ? '<span class="hcx-ci" title="Muted">' + ICON.bellOff + "</span>" : "");
+  }
+
+  function simpleModal(title, body, foot) {
+    return openModal(
+      '<div class="hcx-modal-h"><h3>' + title + '</h3><button class="hcx-modal-x" data-act="modal-close">' + ICON.close + "</button></div>" +
+      '<div class="hcx-modal-b">' + body + "</div>" +
+      (foot ? '<div class="hcx-modal-f">' + foot + "</div>" : ""));
+  }
+
+  function openChatsInCommon() {
+    var room = state.activeRoom;
+    if (!room || room.is_group) return;
+    var other = String(room.other_email || "").toLowerCase(), me = String(state.me.email || "").toLowerCase();
+    var common = state.rooms.filter(function (r) {
+      if (!r.is_group) return false;
+      var em = (r.member_emails || []).map(function (e) { return String(e).toLowerCase(); });
+      return em.indexOf(other) !== -1 && em.indexOf(me) !== -1;
+    });
+    var html = common.length ? '<div class="hcx-picklist">' + common.map(function (r) {
+      return '<div class="hcx-pick" data-act="menu-open-room" data-room-id="' + esc(r.id) + '">' +
+        '<span class="hcx-av sm ch">' + ICON.hash + "</span>" +
+        '<div class="hcx-mid"><div class="hcx-rn">' + esc(r.display_name || r.name) + '</div><div class="hcx-rl">' +
+        (r.member_emails || []).length + " members</div></div></div>";
+    }).join("") + "</div>" : '<div class="hcx-empty">You and ' + esc(room.display_name || room.name || "this person") + " have no channels in common.</div>";
+    simpleModal("Chats in common", html);
+  }
+
+  function printConversation() {
+    var room = state.activeRoom;
+    var msgs = state.messages.filter(function (m) { return !m.is_deleted; });
+    if (!room || !msgs.length) { toast("Nothing to print yet"); return; }
+    var title = room.display_name || room.name || "Chat";
+    var rows = msgs.map(function (m) {
+      var d = msgDate(m);
+      var who = m.sender_email === state.me.email ? "You" : (m.sender_name || m.sender_email);
+      var line = esc(m.message || "").replace(/\n/g, "<br>");
+      if (m.attachment_name) line += (line ? "<br>" : "") + "Attachment: " + esc(m.attachment_name);
+      return "<tr><td class='t'>" + esc(dayLabelOf(d) + " " + fmtTimeOf(d)) + "</td><td class='w'>" + esc(who) + "</td><td>" + line + "</td></tr>";
+    }).join("");
+    var w = window.open("", "_blank");
+    if (!w) { toast("Allow pop-ups to print"); return; }
+    w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>" + esc(title) + "</title><style>" +
+      "body{font-family:Arial,sans-serif;font-size:13px;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}" +
+      "p{color:#666;margin:0 0 16px}table{border-collapse:collapse;width:100%}td{padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top}" +
+      ".t{white-space:nowrap;color:#666;width:150px}.w{font-weight:700;white-space:nowrap;width:130px}</style></head><body>" +
+      "<h1>" + esc(title) + "</h1><p>Printed " + esc(new Date().toLocaleString('en-US')) + "</p><table>" + rows + "</table></body></html>");
+    w.document.close(); w.focus();
+    setTimeout(function () { w.print(); }, 300);
+  }
+
   // ───────────────────────────────────────────── room ⋯ menu (Cliq-style sections + delete / leave)
   // One menu button: icon tile + label. opts.danger = red, opts.attrs = extra
   // attributes, opts.chev = "›" arrow on the right (needs ICON.chevR).
@@ -3753,40 +3873,79 @@
   // Small grey section heading ("Plan", "Information", "Actions").
   function menuSection(title) { return '<div class="hcx-msec">' + title + "</div>"; }
 
-  function toggleRoomMenu() {
-    var menu = state.root.querySelector('[data-role="room-menu"]');
-    if (!menu) return;
-    if (menu.style.display !== "none") { closeRoomMenu(); return; }
+  // Builds the ⋯ menu. state.menuView is "main" or "mute" (the Mute for… sub-list).
+  function renderRoomMenu() {
+    var menu = state.root && state.root.querySelector('[data-role="room-menu"]');
     var room = state.activeRoom;
-    if (!room) return;
+    if (!menu || !room) return;
 
-    // Sections: add items to these lists. A heading shows only if its list has items.
-    var plan = [menuItem("menu-schedule", ICON.calendar, "Schedule Meeting")];
-    var info = [];
-    var actions = [];
-    function section(title, list) { return list.length ? menuSection(title) + list.join("") : ""; }
-    var items = section("Plan", plan) + section("Information", info) + section("Actions", actions);
-
-    // Channel settings / Delete / Leave: same rules as before.
-    var rest = "";
-    if (room.is_group) {
-      if (room.viewer_is_admin) {
-        rest += menuItem("room-settings", ICON.edit, "Channel settings");
-        rest += menuItem("room-delete", ICON.trash, "Delete channel", { danger: true });
-      }
-      var iAmCreator = ((room.created_by || "").toLowerCase() === state.me.email.toLowerCase());
-      if (!iAmCreator) {
-        rest += menuItem("room-leave", ICON.back, "Leave channel");
-      }
+    var items = "";
+    if (state.menuView === "mute") {
+      items += menuItem("menu-back", ICON.back, "Mute for…");
+      [["1 hour", 60], ["8 hours", 480], ["1 week", 10080], ["Until I turn it back on", 0]].forEach(function (o) {
+        items += menuItem("menu-mute-set", ICON.bellOff, o[0], { attrs: ' data-mins="' + o[1] + '"' });
+      });
     } else {
-      rest += menuItem("room-delete", ICON.trash, "Delete chat", { danger: true });
+      // Sections: add items to these lists. A heading shows only if its list has items.
+      var plan = [menuItem("menu-schedule", ICON.calendar, "Schedule Meeting")];
+      var info = [];
+      var actions = [
+        menuItem("menu-print", ICON.printer, "Print"),
+        menuItem("menu-pinconv", ICON.pin, isPinnedRoom(room.id) ? "Unpin Conversation" : "Pin Conversation")
+      ];
+      if (!room.is_group) actions.push(menuItem("menu-common", ICON.common, "Chats In Common"));
+      actions.push(isMuted(room.id)
+        ? menuItem("menu-mute-off", ICON.bellOff, "Unmute")
+        : menuItem("menu-mute-open", ICON.bellOff, "Mute", { chev: true }));
+      function section(title, list) { return list.length ? menuSection(title) + list.join("") : ""; }
+      items = section("Plan", plan) + section("Information", info) + section("Actions", actions);
+
+      // Channel settings / Delete / Leave: same rules as before.
+      var rest = "";
+      if (room.is_group) {
+        if (room.viewer_is_admin) {
+          rest += menuItem("room-settings", ICON.edit, "Channel settings");
+          rest += menuItem("room-delete", ICON.trash, "Delete channel", { danger: true });
+        }
+        var iAmCreator = ((room.created_by || "").toLowerCase() === state.me.email.toLowerCase());
+        if (!iAmCreator) {
+          rest += menuItem("room-leave", ICON.back, "Leave channel");
+        }
+      } else {
+        rest += menuItem("room-delete", ICON.trash, "Delete chat", { danger: true });
+      }
+      items = items + (items && rest ? '<div class="hcx-mdiv"></div>' : "") + rest;
     }
-    items = items + (items && rest ? '<div class="hcx-mdiv"></div>' : "") + rest;
 
     if (!items) items = '<button disabled style="opacity:.6">No actions</button>';
     menu.classList.add("cliq");
     menu.innerHTML = items;
+  }
+
+  function toggleRoomMenu() {
+    var menu = state.root.querySelector('[data-role="room-menu"]');
+    if (!menu) return;
+    if (menu.style.display !== "none") { closeRoomMenu(); return; }
+    if (!state.activeRoom) return;
+    state.menuView = "main";
+    renderRoomMenu();
     menu.style.display = "block";
+  }
+
+  // Click handler for the Actions items (every data-act starting with "menu-"
+  // except menu-schedule, which main already handles in wireEvents).
+  function handleMenuAct(act, el) {
+    var room = state.activeRoom;
+    if (act === "menu-mute-open") { state.menuView = "mute"; renderRoomMenu(); return; }
+    if (act === "menu-back") { state.menuView = "main"; renderRoomMenu(); return; }
+    if (act === "menu-open-room") { closeRoomMenu(); closeModal(); return openRoom(el.getAttribute("data-room-id")); }
+    closeRoomMenu();
+    if (!room) return;
+    if (act === "menu-print") return printConversation();
+    if (act === "menu-pinconv") return togglePinnedRoom(room.id);
+    if (act === "menu-common") return openChatsInCommon();
+    if (act === "menu-mute-set") return muteRoom(room.id, parseInt(el.getAttribute("data-mins"), 10));
+    if (act === "menu-mute-off") return unmuteRoom(room.id);
   }
 
   function closeRoomMenu() {
