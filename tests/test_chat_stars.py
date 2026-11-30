@@ -92,6 +92,13 @@ class ChatStarTests(ChatTestBase):
         self.assertEqual((first['room_id'], first['room_label'], first['text'], first['category']),
                          (other.id, '#Ops', '📎 roadmap.pdf', 'todo'))
         self.assertTrue(first['starred_at'] and first['created_at'])
+        # Every item says how many seconds ago its message was sent. All three
+        # were created moments ago (stamped with _chat_now(), the same clock
+        # age_seconds is measured against), so each is well under two minutes.
+        for x in listed:
+            self.assertIsInstance(x['age_seconds'], int)
+            self.assertGreaterEqual(x['age_seconds'], 0)
+            self.assertLess(x['age_seconds'], 120)
         self.assertEqual((listed[2]['sender_email'], listed[2]['sender_name']), ('bob@co.com', 'Bob Ray'))
 
         ids = lambda qs: [x['id'] for x in self.ann.get('/api/chat/stars' + qs).json()]  # noqa: E731

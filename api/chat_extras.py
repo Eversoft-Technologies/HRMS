@@ -310,6 +310,19 @@ def chat_message_star(request, msg_id):
     return Response({'id': msg.id, 'star': category})
 
 
+def _age_seconds(created_at):
+    """Seconds since ``created_at``. Measured against local_now() — the same
+    business-timezone clock _chat_now() stamps messages with — so the age is
+    right whatever timezone the host machine runs in."""
+    if not created_at:
+        return None
+    try:
+        from .timeutil import local_now
+        return max(0, int((local_now() - created_at).total_seconds()))
+    except Exception:
+        return None
+
+
 @api_view(['GET'])
 @chat_guard(membership=False)
 def chat_my_stars(request):
@@ -356,6 +369,7 @@ def chat_my_stars(request):
             'sender_email': m.sender_email, 'sender_name': m.sender_name,
             'text': (m.message or (f'📎 {m.attachment_name}' if m.attachment_name else ''))[:300],
             'created_at': _fmt_dt(m.created_at), 'starred_at': _fmt_dt(s.created_at),
+            'age_seconds': _age_seconds(m.created_at),
             'category': s.category,
         })
     return Response(out)
