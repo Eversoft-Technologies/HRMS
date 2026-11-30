@@ -1,0 +1,304 @@
+/* ============================================================================
+   12 - REFINEMENTS
+   Small-laptop header (1021-1200px), 4K scaling, stat-box hover, role
+   dropdown animation, and the solid white phone sign-in button. Loaded last.
+   ============================================================================ */
+
+/* small laptops (1021-1200px): keep header on one line */
+@media (min-width: 1021px) and (max-width: 1200px) {
+  header .wrap {
+    gap: 14px;
+  }
+  .brand {
+    font-size: 17px;
+    white-space: nowrap;
+  }
+  nav {
+    gap: 16px;
+    font-size: 13.5px;
+  }
+  nav a {
+    white-space: nowrap;
+  }
+  header .hbook,
+  header .header-cta {
+    white-space: nowrap;
+    padding: 9px 14px;
+    font-size: 13px;
+    flex: none;
+  }
+  header .hbook + .header-cta {
+    margin-left: 0;
+  }
+}
+
+/* large screens (QHD / 4K): scale the whole page up so it fills the screen */
+@media (min-width: 1920px) {
+  html {
+    zoom: 1.25;
+  }
+}
+@media (min-width: 2560px) {
+  html {
+    zoom: 1.75;
+  }
+}
+@media (min-width: 3200px) {
+  html {
+    zoom: 2.4;
+  }
+}
+
+/* hover on the four stat boxes (Roles / Work areas / Screens / Offices) */
+.stats .s::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(27, 160, 242, 0.1), rgba(27, 178, 85, 0.12));
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+.stats .s::after {
+  content: '';
+  position: absolute;
+  left: 30px;
+  right: 30px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--grad);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.4s var(--ease);
+}
+.stats .s:first-child::before {
+  border-radius: 20px 0 0 20px;
+}
+.stats .s:last-child::before {
+  border-radius: 0 20px 20px 0;
+}
+.stats .s b,
+.stats .s span {
+  position: relative;
+  transition:
+    transform 0.35s var(--ease),
+    color 0.3s;
+}
+.stats .s b {
+  transform-origin: 0 50%;
+}
+@media (hover: hover) {
+  .stats .s {
+    cursor: default;
+  }
+  .stats .s:hover::before {
+    opacity: 1;
+  }
+  .stats .s:hover::after {
+    transform: scaleX(1);
+  }
+  .stats .s:hover b {
+    transform: scale(1.1);
+  }
+  .stats .s:hover span {
+    color: var(--ink);
+  }
+}
+
+@media (max-width: 1020px) {
+  .stats .s::before {
+    border-radius: 0 !important;
+  }
+  .stats .s:nth-child(1)::before {
+    border-radius: 16px 0 0 0 !important;
+  }
+  .stats .s:nth-child(2)::before {
+    border-radius: 0 16px 0 0 !important;
+  }
+  .stats .s:nth-child(3)::before {
+    border-radius: 0 0 0 16px !important;
+  }
+  .stats .s:nth-child(4)::before {
+    border-radius: 0 0 16px 0 !important;
+  }
+  .stats .s::after {
+    left: 16px;
+    right: 16px;
+  }
+}
+
+/* ---- sign-in role dropdown: one clean list that slides down and fades items in ---- */
+.rolepop {
+  display: block;
+  grid-template-columns: none;
+  padding: 6px;
+  border-radius: 14px;
+  max-height: 272px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #d9e8f2;
+  box-shadow:
+    0 24px 44px -18px rgba(10, 50, 90, 0.5),
+    0 2px 6px rgba(10, 50, 90, 0.06);
+  transform-origin: top center;
+  animation: rdown 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  scrollbar-width: thin;
+  scrollbar-color: #c9dbe8 transparent;
+}
+.rolepop.closing {
+  animation: rup 0.17s ease-in both;
+  pointer-events: none;
+}
+@keyframes rdown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scaleY(0.92);
+    clip-path: inset(0 0 100% 0 round 14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0 round 14px);
+  }
+}
+@keyframes rup {
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scaleY(0.94);
+    clip-path: inset(0 0 100% 0 round 14px);
+  }
+}
+.rolepop .ropt {
+  width: 100%;
+  position: relative;
+  padding: 10px 12px;
+  gap: 12px;
+  border-radius: 9px;
+  opacity: 0;
+  animation: ritem 0.24s ease both;
+  animation-delay: calc(var(--k, 0) * 26ms + 60ms);
+  transition:
+    background 0.15s,
+    padding-left 0.2s var(--ease);
+}
+@keyframes ritem {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rolepop .ropt .rico {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent);
+  flex: none;
+}
+.rolepop .ropt b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.rolepop .ropt:hover,
+.rolepop .ropt:focus-visible {
+  background: color-mix(in srgb, var(--c) 9%, #fff);
+  padding-left: 16px;
+}
+.rolepop .ropt:hover .rico,
+.rolepop .ropt:focus-visible .rico {
+  background: var(--c);
+}
+.rolepop .ropt[aria-selected='true'] {
+  background: color-mix(in srgb, var(--c) 12%, #fff);
+}
+.rolepop .ropt[aria-selected='true'] .rico {
+  background: var(--c);
+}
+.rolepop .ropt[aria-selected='true'] b {
+  color: var(--ink);
+}
+.rolepop .ropt[aria-selected='true']::after {
+  content: '';
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  flex: none;
+  background: var(--c);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+}
+.rolepop .ropt + .ropt {
+  margin-top: 1px;
+}
+@media (max-width: 480px) {
+  .rolepop .ropt {
+    padding: 10px;
+  }
+  .rolepop {
+    max-height: 240px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rolepop,
+  .rolepop .ropt {
+    animation: none !important;
+    opacity: 1;
+  }
+}
+
+/* phone: hero "Sign in to HRMS" is a solid white button so it stands out from the photo */
+@media (max-width: 620px) {
+  .hero .ctas .btn.w {
+    background: #fff;
+    color: var(--teal-d);
+    border: 0;
+    font-weight: 700;
+    box-shadow: 0 14px 26px -12px rgba(0, 20, 50, 0.55);
+  }
+  .hero .ctas .btn.w svg {
+    stroke: currentColor;
+  }
+}
+
+/* Softer icon colour (85%) for "For your role", "Inside HRMS" and "How it works".
+   The white icon or number on top stays sharp. */
+:root {
+  --grad-soft: linear-gradient(
+    90deg,
+    rgba(30, 123, 200, 0.85),
+    rgba(20, 132, 166, 0.85) 50%,
+    rgba(30, 148, 78, 0.85)
+  );
+}
+#svc .sv .icw,
+#inside .ft .icw,
+.st.now .n,
+.st:hover .n {
+  background: var(--grad-soft);
+}
+
+/* "For your role" tags (Role-based access, One-time email codes, ...):
+   same hover as the cards inside the HRMS app - a 2px lift, a soft shadow and a
+   lightly tinted border, over 0.2s */
+.inds span {
+  cursor: default;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+@media (hover: hover) {
+  .inds span:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 26px rgba(12, 20, 40, 0.1);
+    border-color: color-mix(in srgb, var(--teal) 20%, var(--line));
+  }
+}
+

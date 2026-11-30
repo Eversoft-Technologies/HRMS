@@ -1,0 +1,73 @@
+/* ============================================================================
+   01 - TOKENS AND BASE
+   Design tokens (colours, fonts, easing, photos) as CSS variables, plus the
+   reset and the base element styles every other file builds on.
+   ============================================================================ */
+
+/* v4: the first design, unchanged in structure and styling, with (1) the real logo, (2) the colour grading turned
+   down so it does not compete with the logo, (3) 3D motion — see the v4 block at the end of this sheet. */
+:root {
+  color-scheme: light;
+  /* the logo's own colours: squares #1f93f2, ring #1392e1 -> #0f9ec8 -> #1bb255, letter E #13a87e */
+  --teal: #1f93f2;
+  --teal-d: #1672c2;
+  --green: #13a87e;
+  --lime: #1bb255;
+  --ink: #1c3144;
+  --mute: #566a7a;
+  --mint: #f1f8fc;
+  --line: #d9e8f1;
+  --white: #fff;
+  --grad: linear-gradient(90deg, #1e7bc8, #1484a6 50%, #1e944e);
+  --body: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --head: 'Sora', 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --i-hero: url(../assets/img/hero.jpg);
+  --i-att: url(../assets/img/attendance.jpg);
+  --i-pay: url(../assets/img/payroll.jpg);
+  --i-rec: url(../assets/img/recruiting.jpg);
+  --i-onb: url(../assets/img/onboarding.jpg);
+  --i-flow: url(../assets/img/workflow.jpg);
+  --i-para: url(../assets/img/closing-band.jpg);
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+body {
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 2px;
+}
+.wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding-inline: 32px;
+}
