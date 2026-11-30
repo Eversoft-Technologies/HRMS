@@ -22,8 +22,6 @@
  *
  * Public entry point: window.__hrmsOpenChat()  (called by the React route).
  */
-/* VARIANT 2 of 2: the ⋮ menu shows ONLY  Actions (Print, Pin Conversation, Chats In Common, Mute, Delete chat).
-   Everything else in this file is the complete chat.js. */
 (function (global) {
   "use strict";
 
@@ -287,7 +285,7 @@
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
     send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
-    //video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>',
+    video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>',
     calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
     video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>',
     hash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>',
@@ -310,6 +308,10 @@
     reply: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>',
     pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14l-1.6-2.1a2 2 0 0 1-.4-1.2V8a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v5.7a2 2 0 0 1-.4 1.2L5 17z"/></svg>',
     pinFill: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 2v2l1 1v6l2 3v2h-6v5l-1 1-1-1v-5H5v-2l2-3V5l1-1V2h8z"/></svg>',
+    printer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>',
+    bellOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="M18.6 13A17 17 0 0 1 18 8a6 6 0 0 0-9.3-5"/><path d="M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+    chevR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>',
+    common: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>',
     // Chevron used by the composer "tools" (^) button — points up when closed.
     caretUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>',
     caretDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
@@ -317,14 +319,6 @@
     globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
     smile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>',
     paperclip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
-    reminder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.5"/><polyline points="12 9.5 12 13 14.5 14.5"/><path d="M4.5 5.5 7.5 3M19.5 5.5 16.5 3"/></svg>',
-    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.5 9.5 16.7 14.1 17.9 20.7 12 17.5 6.1 20.7 7.3 14.1 2.5 9.5 9.1 8.6 12 2.5"/></svg>',
-    starFill: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.5 9.5 16.7 14.1 17.9 20.7 12 17.5 6.1 20.7 7.3 14.1 2.5 9.5 9.1 8.6 12 2.5"/></svg>',
-    link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
-    printer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>',
-    bellOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="M18.6 13A17 17 0 0 1 18 8a6 6 0 0 0-9.3-5"/><path d="M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
-    chevR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>',
-    common: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>',
   };
 
   // Languages offered by the Translate tool (code → label). Must match the
@@ -507,6 +501,7 @@
       "#" + ROOT_ID + " .hcx-menu button:hover{background:var(--hcx-hover);}",
       "#" + ROOT_ID + " .hcx-menu button.danger{color:var(--hcx-danger,#ef4444);}",
       "#" + ROOT_ID + " .hcx-menu button svg{width:15px;height:15px;}",
+      // Zoho Cliq-style room ⋯ menu: section headings (.hcx-msec) + icon tiles (.hcx-mi).
       "#" + ROOT_ID + " .hcx-menu.cliq{min-width:270px;padding:8px 6px;max-height:calc(100vh - 90px);overflow-y:auto;}",
       "#" + ROOT_ID + " .hcx-menu.cliq button{gap:12px;padding:6px 10px;font-weight:500;font-size:14px;}",
       "#" + ROOT_ID + " .hcx-msec{display:flex;align-items:center;gap:10px;padding:8px 10px 4px;font-size:11.5px;font-weight:600;color:var(--hcx-muted);}",
@@ -516,6 +511,8 @@
       "#" + ROOT_ID + " .hcx-menu.cliq button.danger .hcx-mi{color:var(--hcx-danger,#ef4444);}",
       "#" + ROOT_ID + " .hcx-menu.cliq .hcx-chev{margin-left:auto;display:inline-flex;color:var(--hcx-muted);}",
       "#" + ROOT_ID + " .hcx-menu.cliq .hcx-chev svg{width:15px;height:15px;}",
+      // Thin line between the sections and Channel settings / Delete / Leave.
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-mdiv{height:1px;background:var(--hcx-border);margin:6px 4px;}",
       "#" + ROOT_ID + " .hcx-ci{display:inline-flex;vertical-align:middle;margin-right:4px;opacity:.7;}",
       "#" + ROOT_ID + " .hcx-ci svg{width:12px;height:12px;}",
       // in-conversation search bar
@@ -1077,7 +1074,7 @@
       "      <div><h2>Chat</h2><p>Team messaging</p></div>" +
       '      <button class="hcx-newbtn" data-act="new-menu" title="New chat / channel">' + ICON.plus + "</button>" +
       "    </div>" +
-
+  
       "  </div>" +
       '  <div class="hcx-searchwrap"><div class="hcx-searchbox">' + ICON.search +
       '    <input type="search" placeholder="Search…" data-role="search" autocomplete="off"></div></div>' +
@@ -1430,6 +1427,8 @@
       '  <div class="hcx-hinfo"><div class="hcx-hn">' + esc(name) + '</div><div class="hcx-hm">' + esc(sub) + "</div></div>" +
       '  <button class="hcx-hicon" data-act="search-toggle" title="Search in conversation">' + ICON.search + "</button>" +
       membersBtn +
+      '  <button class="hcx-hbtn primary" data-act="meet-now" title="Start a video meeting now and invite everyone in this conversation">' + ICON.video + " Meet now</button>" +
+      '  <button class="hcx-hbtn" data-act="schedule">' + ICON.calendar + " Schedule meeting</button>" +
       '  <div class="hcx-menuwrap"><button class="hcx-hicon" data-act="room-menu" title="More">' + ICON.dots + "</button>" +
       '    <div class="hcx-menu" data-role="room-menu" style="display:none"></div></div>' +
       "</div>" +
@@ -1687,7 +1686,6 @@
     }
     var editedLabel = m.edited ? '<span class="hcx-edited">edited</span>' : "";
     var pinnedTag = isActivePin(m) ? '<span class="hcx-pinnedtag" title="Pinned">' + ICON.pinFill + "</span>" : "";
-    pinnedTag += isStarred(m) ? '<span class="hcx-pinnedtag" title="Starred">' + ICON.starFill + "</span>" : "";
 
     // Quote block for a reply.
     var quote = "";
@@ -1709,8 +1707,6 @@
     var active = isActivePin(m);
     var btns = '<button class="hcx-actbtn" data-act="react-open" title="Add reaction" aria-label="Add reaction">' + ICON.smile + "</button>" +
       '<button class="hcx-actbtn" data-act="msg-reply" title="Reply" aria-label="Reply">' + ICON.reply + "</button>";
-    btns += '<button class="hcx-actbtn" data-act="msg-star" title="' + (isStarred(m) ? "Unstar" : "Star") + '" aria-label="Star message">' +
-      (isStarred(m) ? ICON.starFill : ICON.star) + "</button>";
     if (!active) {
       // Not pinned → anyone can pin.
       btns += '<button class="hcx-actbtn" data-act="msg-pin" title="Pin" aria-label="Pin message">' + ICON.pin + "</button>";
@@ -3258,8 +3254,7 @@
 
       if (act !== "react-open" && !(t.closest && t.closest(".hcx-reactpop"))) closeReactPop();
       if (act !== "mention-pick") closeMentionPop();
-      if (act && act.indexOf("menu-") === 0) return handleMenuAct(act, actEl);
-      if (act === "msg-star") { var rs0 = actEl.closest(".hcx-msg"); if (rs0) toggleStar(rs0.getAttribute("data-mid")); return; }
+      if (act && act.indexOf("menu-") === 0 && act !== "menu-schedule") return handleMenuAct(act, actEl);
       if (act === "react-open") {
         e.stopPropagation();
         var rm0 = actEl.closest(".hcx-msg");
@@ -3290,6 +3285,7 @@
       if (act === "pick-direct") { closeModal(); return openNewDirect(); }
       if (act === "pick-channel") { closeModal(); return openNewChannel(); }
       if (act === "schedule") return openScheduleMeeting();
+      if (act === "menu-schedule") { closeRoomMenu(); return openScheduleMeeting(); }
       if (act === "meet-now") return startInstantMeeting(actEl);
       if (act === "send") return sendMessage();
       if (act === "tools") { e.stopPropagation(); return toggleToolsMenu(); }
@@ -3754,8 +3750,7 @@
     renderList();
   }
 
-  // ───────────────────────────────────────────── room ⋯ menu (delete / leave)
-  // ── per-user browser storage helpers (stars, pins, mutes, reminders)
+  // ── per-user browser storage helpers (pins, mutes)
   function lsKey(name) {
     return "hcx_" + String(state.me.email || getSession().email || "anon").toLowerCase() + "_" + name;
   }
@@ -3764,6 +3759,7 @@
     catch (_) { return fallback; }
   }
   function lsSet(name, val) { try { localStorage.setItem(lsKey(name), JSON.stringify(val)); } catch (_) {} }
+
 
   function toast(msg, actionLabel, actionFn) {
     var t = document.createElement("div");
@@ -3780,59 +3776,6 @@
     setTimeout(function () { if (t.parentNode) t.remove(); }, actionLabel ? 15000 : 2500);
   }
 
-  // onOk (optional) runs after a successful copy instead of the default bottom toast.
-  function copyText(text, okMsg, onOk) {
-    function done() { if (onOk) onOk(); else toast(okMsg || "Copied"); }
-    function fallback() {
-      var ta = document.createElement("textarea");
-      ta.value = text; ta.style.cssText = "position:fixed;opacity:0;";
-      document.body.appendChild(ta); ta.select();
-      var ok = false;
-      try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
-      ta.remove();
-      if (ok) done(); else toast("Could not copy");
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, fallback);
-    } else { fallback(); }
-  }
-
-  // Top-middle confirmation with a thumbs-up (used by Copy Profile Link).
-  // Slides in, stays about 2 seconds, fades out. A new one replaces any showing.
-  function notifyTop(text) {
-    var old = document.getElementById("hcx-topnote");
-    if (old) old.remove();
-    var n = document.createElement("div");
-    n.id = "hcx-topnote";
-    n.setAttribute("role", "status");
-    n.style.cssText = "position:fixed;top:22px;left:50%;transform:translateX(-50%);z-index:2147483600;display:flex;align-items:center;gap:10px;" +
-      "background:#111827;color:#fff;padding:9px 20px 9px 10px;border-radius:999px;font:600 14px Arial,sans-serif;" +
-      "box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:90vw;pointer-events:none;";
-    var badge = document.createElement("span");
-    badge.style.cssText = "width:28px;height:28px;border-radius:50%;background:#22a06b;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;";
-    badge.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>';
-    var label = document.createElement("span");
-    label.textContent = text;
-    n.appendChild(badge); n.appendChild(label);
-    document.body.appendChild(n);
-    var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (n.animate && !calm) {
-      n.animate([{ opacity: 0, transform: "translate(-50%,-14px)" }, { opacity: 1, transform: "translate(-50%,0)" }],
-        { duration: 180, easing: "ease-out" });
-    }
-    setTimeout(function () {
-      if (!n.parentNode) return;
-      if (n.animate && !calm) {
-        var a = n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
-        a.onfinish = function () { n.remove(); };
-      } else { n.remove(); }
-    }, 2200);
-  }
-
-  // CHANGE THIS to your real employee-profile URL when you have one.
-  // Until then it copies a link that reopens this conversation.
-  function profileLinkFor(room) { return location.origin + "/employees/chat?room=" + room.id; }
 
   // ── pin conversation (keeps it at the top of the list)
   function isPinnedRoom(id) { return lsGet("pinrooms", []).indexOf(String(id)) !== -1; }
@@ -3870,88 +3813,11 @@
            (isMuted(r.id) ? '<span class="hcx-ci" title="Muted">' + ICON.bellOff + "</span>" : "");
   }
 
-  // ── starred messages
-  var starCache = null;
-  function starIds() {
-    if (!starCache) { starCache = {}; lsGet("stars", []).forEach(function (s) { starCache[String(s.mid)] = 1; }); }
-    return starCache;
-  }
-  function isStarred(m) { return !!(m && m.id != null && starIds()[String(m.id)]); }
-  function toggleStar(mid) {
-    var m = findMsgById(mid);
-    if (!m) return;
-    var stars = lsGet("stars", []), at = -1;
-    stars.forEach(function (s, k) { if (String(s.mid) === String(mid)) at = k; });
-    if (at !== -1) stars.splice(at, 1);
-    else stars.push({
-      mid: m.id, room: state.activeRoomId, text: snippetOf(m), at: m.created_at,
-      who: m.sender_email === state.me.email ? "You" : (m.sender_name || m.sender_email),
-    });
-    lsSet("stars", stars); starCache = null;
-    state.keepScroll = true; renderMessages();
-  }
-
-  // ── reminders (fire while any HRMS page is open in this browser)
-  function checkReminders() {
-    var list = lsGet("reminders", []), now = Date.now();
-    var due = list.filter(function (r) { return r.at <= now; });
-    if (!due.length) return;
-    lsSet("reminders", list.filter(function (r) { return r.at > now; }));
-    due.forEach(function (r) {
-      var title = "Reminder: " + r.label;
-      toast(title + (r.note ? " — " + r.note : ""), "Open chat", function () {
-        location.assign("/employees/chat?room=" + r.room);
-      });
-      try { if (window.Notification && Notification.permission === "granted") new Notification(title, { body: r.note || "" }); } catch (_) {}
-    });
-  }
-  function startReminderTimer() {
-    if (state._remTimer) return;
-    state._remTimer = setInterval(checkReminders, 20000);
-    checkReminders();
-  }
-
   function simpleModal(title, body, foot) {
     return openModal(
       '<div class="hcx-modal-h"><h3>' + title + '</h3><button class="hcx-modal-x" data-act="modal-close">' + ICON.close + "</button></div>" +
       '<div class="hcx-modal-b">' + body + "</div>" +
       (foot ? '<div class="hcx-modal-f">' + foot + "</div>" : ""));
-  }
-
-  function openReminder() {
-    var room = state.activeRoom;
-    if (!room) return;
-    var d = new Date(Date.now() + 3600000);
-    var val = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
-    var bg = simpleModal("Set reminder",
-      '<div class="hcx-field"><label>Remind me on</label><input type="datetime-local" class="hcx-input" data-role="rm-at" value="' + val + '"></div>' +
-      '<div class="hcx-field" style="margin-bottom:0"><label>Note (optional)</label><textarea class="hcx-input" data-role="rm-note" placeholder="e.g. Follow up on the leave request"></textarea></div>',
-      '<button class="hcx-btn" data-act="modal-close">Cancel</button><button class="hcx-btn primary" data-role="rm-save">Save reminder</button>');
-    bg.querySelector('[data-role="rm-save"]').addEventListener("click", function () {
-      var at = new Date(bg.querySelector('[data-role="rm-at"]').value).getTime();
-      if (!at || at <= Date.now()) { alert("Pick a date and time in the future."); return; }
-      var list = lsGet("reminders", []);
-      list.push({ id: Date.now(), room: room.id, label: room.display_name || room.name || "Chat", at: at,
-                  note: (bg.querySelector('[data-role="rm-note"]').value || "").trim() });
-      lsSet("reminders", list);
-      try { if (window.Notification && Notification.permission === "default") Notification.requestPermission(); } catch (_) {}
-      closeModal();
-      toast("Reminder set for " + new Date(at).toLocaleString('en-US', { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
-    });
-  }
-
-  function openStarred() {
-    var room = state.activeRoom;
-    if (!room) return;
-    var list = lsGet("stars", []).filter(function (s) { return String(s.room) === String(room.id); });
-    var html = list.length ? list.map(function (s) {
-      return '<div class="hcx-trow" data-act="menu-star-jump" data-mid="' + esc(s.mid) + '">' +
-        '<div class="room">' + esc(s.who) + "</div>" +
-        '<div class="txt">' + esc(s.text) + "</div>" +
-        '<div class="meta">' + esc(relTime(s.at)) +
-        ' · <button class="hcx-mini danger" data-act="menu-star-del" data-mid="' + esc(s.mid) + '">Unstar</button></div></div>';
-    }).join("") : '<div class="hcx-empty">No starred messages here.<small>Hover a message and click the star to save it.</small></div>';
-    simpleModal("Starred messages", html);
   }
 
   function openChatsInCommon() {
@@ -3995,47 +3861,65 @@
     setTimeout(function () { w.print(); }, 300);
   }
 
-  // ── the menu itself
+  // ───────────────────────────────────────────── room ⋯ menu (Cliq-style sections + delete / leave)
+  // One menu button: icon tile + label. opts.danger = red, opts.attrs = extra
+  // attributes, opts.chev = "›" arrow on the right (needs ICON.chevR).
   function menuItem(act, icon, label, opts) {
     opts = opts || {};
     return '<button data-act="' + act + '"' + (opts.attrs || "") + (opts.danger ? ' class="danger"' : "") + ">" +
       '<span class="hcx-mi">' + icon + "</span><span>" + label + "</span>" +
-      (opts.chev ? '<span class="hcx-chev">' + ICON.chevR + "</span>" : "") + "</button>";
+      (opts.chev && ICON.chevR ? '<span class="hcx-chev">' + ICON.chevR + "</span>" : "") + "</button>";
   }
+  // Small grey section heading ("Plan", "Information", "Actions").
   function menuSection(title) { return '<div class="hcx-msec">' + title + "</div>"; }
 
+  // Builds the ⋯ menu. state.menuView is "main" or "mute" (the Mute for… sub-list).
   function renderRoomMenu() {
     var menu = state.root && state.root.querySelector('[data-role="room-menu"]');
     var room = state.activeRoom;
     if (!menu || !room) return;
-    menu.classList.add("cliq");
-    var h = "";
+
+    var items = "";
     if (state.menuView === "mute") {
-      h += menuItem("menu-back", ICON.back, "Mute for…");
+      items += menuItem("menu-back", ICON.back, "Mute for…");
       [["1 hour", 60], ["8 hours", 480], ["1 week", 10080], ["Until I turn it back on", 0]].forEach(function (o) {
-        h += menuItem("menu-mute-set", ICON.bellOff, o[0], { attrs: ' data-mins="' + o[1] + '"' });
+        items += menuItem("menu-mute-set", ICON.bellOff, o[0], { attrs: ' data-mins="' + o[1] + '"' });
       });
     } else {
-      var direct = !room.is_group;
-      h += menuSection("Actions");
-      h += menuItem("menu-print", ICON.printer, "Print");
-      h += menuItem("menu-pinconv", ICON.pin, isPinnedRoom(room.id) ? "Unpin Conversation" : "Pin Conversation");
-      if (direct) h += menuItem("menu-common", ICON.common, "Chats In Common");
-      h += isMuted(room.id)
+      // Sections: add items to these lists. A heading shows only if its list has items.
+      var plan = [menuItem("menu-schedule", ICON.calendar, "Schedule Meeting")];
+      var info = [];
+      var actions = [
+        menuItem("menu-print", ICON.printer, "Print"),
+        menuItem("menu-pinconv", ICON.pin, isPinnedRoom(room.id) ? "Unpin Conversation" : "Pin Conversation")
+      ];
+      if (!room.is_group) actions.push(menuItem("menu-common", ICON.common, "Chats In Common"));
+      actions.push(isMuted(room.id)
         ? menuItem("menu-mute-off", ICON.bellOff, "Unmute")
-        : menuItem("menu-mute-open", ICON.bellOff, "Mute", { chev: true });
+        : menuItem("menu-mute-open", ICON.bellOff, "Mute", { chev: true }));
+      function section(title, list) { return list.length ? menuSection(title) + list.join("") : ""; }
+      items = section("Plan", plan) + section("Information", info) + section("Actions", actions);
+
+      // Channel settings / Delete / Leave: same rules as before.
+      var rest = "";
       if (room.is_group) {
         if (room.viewer_is_admin) {
-          h += menuItem("room-settings", ICON.edit, "Channel settings");
-          h += menuItem("room-delete", ICON.trash, "Delete channel", { danger: true });
+          rest += menuItem("room-settings", ICON.edit, "Channel settings");
+          rest += menuItem("room-delete", ICON.trash, "Delete channel", { danger: true });
         }
-        if ((room.created_by || "").toLowerCase() !== state.me.email.toLowerCase())
-          h += menuItem("room-leave", ICON.back, "Leave channel");
+        var iAmCreator = ((room.created_by || "").toLowerCase() === state.me.email.toLowerCase());
+        if (!iAmCreator) {
+          rest += menuItem("room-leave", ICON.back, "Leave channel");
+        }
       } else {
-        h += menuItem("room-delete", ICON.trash, "Delete chat", { danger: true });
+        rest += menuItem("room-delete", ICON.trash, "Delete chat", { danger: true });
       }
+      items = items + (items && rest ? '<div class="hcx-mdiv"></div>' : "") + rest;
     }
-    menu.innerHTML = h;
+
+    if (!items) items = '<button disabled style="opacity:.6">No actions</button>';
+    menu.classList.add("cliq");
+    menu.innerHTML = items;
   }
 
   function toggleRoomMenu() {
@@ -4048,23 +3932,15 @@
     menu.style.display = "block";
   }
 
-  // every data-act that starts with "menu-" lands here (see STEP 4)
+  // Click handler for the Actions items (every data-act starting with "menu-"
+  // except menu-schedule, which main already handles in wireEvents).
   function handleMenuAct(act, el) {
     var room = state.activeRoom;
     if (act === "menu-mute-open") { state.menuView = "mute"; renderRoomMenu(); return; }
     if (act === "menu-back") { state.menuView = "main"; renderRoomMenu(); return; }
+    if (act === "menu-open-room") { closeRoomMenu(); closeModal(); return openRoom(el.getAttribute("data-room-id")); }
     closeRoomMenu();
-    if (act === "menu-open-room") { closeModal(); return openRoom(el.getAttribute("data-room-id")); }
-    if (act === "menu-star-jump") { closeModal(); return jumpToMessage(el.getAttribute("data-mid")); }
-    if (act === "menu-star-del") { toggleStar(el.getAttribute("data-mid")); return openStarred(); }
     if (!room) return;
-    if (act === "menu-meetnow") return startInstantMeeting(null);
-    if (act === "menu-schedule") return openScheduleMeeting();
-    if (act === "menu-reminder") return openReminder();
-    if (act === "menu-starred") return openStarred();
-    if (act === "menu-copylink") return copyText(profileLinkFor(room), null, function () {
-      notifyTop(room.is_group ? "Channel link copied" : "Profile link copied");
-    });
     if (act === "menu-print") return printConversation();
     if (act === "menu-pinconv") return togglePinnedRoom(room.id);
     if (act === "menu-common") return openChatsInCommon();
@@ -4136,7 +4012,6 @@
   // Keep the sidebar badge current on every page (cheap: one counted query).
   setInterval(updateNavBadge, 30000);
   setTimeout(updateNavBadge, 2500);
-  setTimeout(startReminderTimer, 3000);
   window.addEventListener("focus", updateNavBadge);
 
   // Auto-mount when the chat page appears (covers navigation without an
