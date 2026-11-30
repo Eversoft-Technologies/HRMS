@@ -282,8 +282,35 @@
    * ════════════════════════════════════════════════════════════════════════ */
   var my = { root: null, tab: 'payslips', token: 0, showApprovals: false, canApproveLoans: false, fy: null };
 
+  /* A refresh brings back the same panel: the open tab (and the Total rewards year) live in the
+     address, e.g. /my-pay?tab=loans or /my-pay?tab=rewards&fy=2025-26. Payslips, the default tab,
+     keeps the plain /my-pay. replaceState: no extra Back-button steps. */
+  var MY_TAB_KEYS = ['payslips', 'expenses', 'loans', 'rewards', 'approvals'];
+  var myBooted = false;
+  function myBootFromUrl() {
+    if (myBooted) return;                       // only the first mount after a page load reads the address
+    myBooted = true;
+    try {
+      var sp = new URLSearchParams(location.search), t = sp.get('tab'), fy = sp.get('fy');
+      if (t && MY_TAB_KEYS.indexOf(t) !== -1) my.tab = t;
+      if (fy && fyList().some(function (o) { return o.value === fy; })) my.fy = fy;
+    } catch (_) {}
+  }
+  function mySyncUrl() {
+    try {
+      if (location.pathname.replace(/\/+$/, '') !== '/my-pay') return;
+      var sp = new URLSearchParams(location.search);
+      if (my.tab && my.tab !== 'payslips') sp.set('tab', my.tab); else sp.delete('tab');
+      if (my.tab === 'rewards' && my.fy) sp.set('fy', my.fy); else sp.delete('fy');
+      var qs = sp.toString();
+      var url = location.pathname + (qs ? '?' + qs : '') + location.hash;
+      if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
+    } catch (_) {}
+  }
+
   function mountMyPay(root) {
     injectStyle();
+    myBootFromUrl();
     var bound = root.__pessBound;
     my.root = root;
     root.innerHTML = '<div class="pess-page">' +
@@ -292,11 +319,12 @@
       '<div class="pess-tabs" data-pess="tabs"></div><div data-pess="body"></div></div>';
     if (!root.__pessBound) root.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('[data-tab]') : null;
-      if (t && root.contains(t)) { my.tab = t.getAttribute('data-tab'); renderTabs(); renderMyTab(); }
+      if (t && root.contains(t)) { my.tab = t.getAttribute('data-tab'); mySyncUrl(); renderTabs(); renderMyTab(); }
     });
     root.__pessBound = true;
     renderTabs();
     renderMyTab();
+    mySyncUrl();
     // Approvals tab only for managers / approvers.
     Promise.all([
       api('/api/payroll/ess/expenses/approvals').catch(function () { return null; }),
@@ -305,6 +333,8 @@
       var a = res[0], l = res[1];
       my.canApproveLoans = !!(l && l.canApprove);
       my.showApprovals = !!((a && (a.canApproveAll || a.hasReports || (a.claims || []).length)) || my.canApproveLoans);
+      // an address that points at Approvals, opened by someone who is not an approver
+      if (my.tab === 'approvals' && !my.showApprovals) { my.tab = 'payslips'; renderMyTab(); mySyncUrl(); }
       renderTabs();
     });
   }
@@ -564,7 +594,7 @@
         '<div class="pess-kv"><span>Vested</span><span>' + (g.vested ? badge('Yes', 'success') : badge('After 5 years', 'muted')) + '</span></div>' +
         '<div class="pess-formula" style="margin-top:8px">' + esc(g.formula || '') + '</div>' +
         '<div class="pess-hint">Gratuity becomes payable on leaving after 5 years of continuous service (Payment of Gratuity Act).</div></div></div>';
-      q(body, '[data-f="fy"]').addEventListener('change', function () { my.fy = this.value; renderMyTab(); });
+      q(body, '[data-f="fy"]').addEventListener('change', function () { my.fy = this.value; mySyncUrl(); renderMyTab(); });
     }, function (e) { if (live()) body.innerHTML = '<div class="pess-err">' + esc(errMsg(e)) + '</div>'; });
   }
 
