@@ -2763,11 +2763,11 @@ h1, h2, h3, h4 {
     font-size: 12px !important;
   }
 
-  /* Export dropdown alignment */
+  /* Export dropdown: hrms-onboarding.js keeps it inside the screen (it hangs from the
+     button's right edge by default and flips to the left edge when the button is near
+     the left of the screen), so left/right are no longer forced here. */
   .ob-menu,
   #hrms-ob-export-menu {
-    right: 0 !important;
-    left: auto !important;
     max-width: calc(100vw - 24px) !important;
     box-sizing: border-box !important;
     z-index: 1000 !important;

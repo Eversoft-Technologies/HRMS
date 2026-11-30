@@ -9,6 +9,29 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <script>
+    /* Landing page and sign-in pop-up. Runs before the app loads; replaces the history entry so
+       Back does not bounce.
+       - Not signed in, opening "/": the landing page (served from /landing/).
+       - Not signed in, opening "/login": the landing page with its sign-in pop-up open.
+       - The pop-up itself is this app's login screen inside a frame (/login?embed=1). There it gets
+         the "hrms-embed" class (transparent page, see hrms-login-skin.css); once signed in, the
+         whole window (not the frame) goes to the app.
+       Anyone with a session goes straight to the app; every other route is untouched. */
+    (function () {
+      try {
+        var framed = window.top !== window.self;
+        var signedIn = !!(localStorage.getItem('hrms_session') || localStorage.getItem('hrms_token'));
+        if (framed) {
+          if (/[?&]embed=1/.test(location.search)) document.documentElement.classList.add('hrms-embed');
+          if (signedIn && location.pathname !== '/login') window.top.location.replace('/');
+          return;
+        }
+        if (signedIn) return;
+        if (location.pathname === '/') location.replace('/landing/' + location.search + location.hash);
+      } catch (e) { /* storage blocked: fall through to the app */ }
+    })();
+  </script>
+  <script>
     (function () {
       var P = [
         ['/onboarding/verification', 'onboarding.verify'],
@@ -399,9 +422,8 @@
   <!-- Must run BEFORE the app bundle: the bundle draws the Leave page on its first
        render, and if this file is not there yet it falls back to the old built-in
        page (cards + table only) and stays on it until you navigate away and back. -->
-  <script defer src="/assets/hrms-leaveui.js?v=24"></script>
-  <script defer src="/assets/hrms-regularize.js?v=1"></script>
-  <script type="module" crossorigin src="/assets/index-DCh6bk0Rv4.js?v=114"></script>
+  <script defer src="/assets/hrms-leaveui.js?v=23"></script>
+  <script type="module" crossorigin src="/assets/index-DCh6bk0Rv4.js?v=116"></script>
   <script defer src="/assets/hrms-net.js?v=2"></script>
   <script defer src="/assets/hrms-company.js?v=2"></script>
   <script defer src="/assets/hrms-live.js?v=9"></script>
@@ -412,12 +434,13 @@
   <script defer src="/assets/hrms-mobile.js?v=4"></script>
   <script defer src="/assets/hrms-tab-scroll.js?v=3"></script>
   <script defer src="/assets/hrms-popup-dismiss.js?v=2"></script>
-  <script defer src="/assets/hrms-sidebar.js?v=10"></script>
+  <script defer src="/assets/hrms-sidebar.js?v=11"></script>
   <script defer src="/assets/hrms-checkin.js?v=37"></script>
   <script defer src="/assets/hrms-attendance-admin.js?v=30"></script>
   <script defer src="/assets/hrms-chat.js?v=19"></script>
-  <script defer src="/assets/hrms-chat-dock.js?v=15"></script>
-  <script defer src="/assets/hrms-status.js?v=19"></script>
+  <script defer src="/assets/hrms-chat-dock.js?v=16"></script>
+  <script defer src="/assets/hrms-login-skin.js?v=4"></script>
+  <script defer src="/assets/hrms-status.js?v=18"></script>
   <script defer src="/assets/hrms-attendance.js?v=6"></script>
   <script defer src="/assets/hrms-rbac.js?v=18"></script>
   <script defer src="/assets/hrms-perms.js?v=39"></script>
@@ -426,7 +449,7 @@
   <script defer src="/assets/hrms-tickets.js?v=3"></script>
   <script defer src="/assets/hrms-timesheets.js?v=4"></script>
   <script defer src="/assets/hrms-orgchart.js?v=4"></script>
-  <script defer src="/assets/hrms-careers.js?v=2"></script>
+  <script defer src="/assets/hrms-careers.js?v=4"></script>
   <script defer src="/assets/hrms-assets.js?v=1"></script>
   <script defer src="/assets/hrms-okr.js?v=3"></script>
   <script defer src="/assets/hrms-myteam.js?v=11"></script>
@@ -439,7 +462,7 @@
   <script defer src="/assets/hrms-payroll-ess.js?v=5"></script>
   <script defer src="/assets/hrms-payroll-pending.js?v=1"></script>
   <script defer src="/assets/hrms-payroll-tabs.js?v=3"></script>
-  <script defer src="/assets/hrms-onboarding.js?v=43"></script>
+  <script defer src="/assets/hrms-onboarding.js?v=45"></script>
   <script defer src="/assets/hrms-candidate-portal.js?v=3"></script>
   <script defer src="/assets/hrms-sounds.js?v=8"></script>
   <script defer src="/assets/hrms-notifications.js?v=8"></script>
@@ -454,8 +477,8 @@
   <script defer src="/assets/hrms-f2f-employee-detail.js?v=11"></script>
   <script defer src="/assets/hrms-f2f-candidate-info.js?v=19"></script>
   <script defer src="/assets/hrms-job-form-builder.js?v=19"></script>
-  <script defer src="/assets/hrms-search-dd.js?v=6"></script>
-  <script defer src="/assets/hrms-dashboard.js?v=25"></script>
+  <script defer src="/assets/hrms-search-dd.js?v=9"></script>
+  <script defer src="/assets/hrms-dashboard.js?v=24"></script>
   <script defer src="/assets/hrms-usa-nav.js?v=8"></script>
   <script defer src="/assets/hrms-company-settings.js?v=10"></script>
   <script defer src="/assets/hrms-leave-policy.js?v=2"></script>
@@ -463,7 +486,7 @@
   <script defer src="/assets/hrms-interview-guard.js?v=2"></script>
   <script defer src="/assets/hrms-eva-voice.js?v=4"></script>
   <script defer src="/assets/hrms-video-player.js?v=8"></script>
-  <script defer src="/assets/hrms-payroll.js?v=7"></script>
+  <script defer src="/assets/hrms-payroll.js?v=10"></script>
   <script defer src="/assets/hrms-employee-tabs.js?v=6"></script>
   <script defer src="/assets/hrms-settings-panels.js?v=10"></script>
   <script defer src="/assets/hrms-hris.js?v=18"></script>
@@ -475,10 +498,11 @@
   <script defer src="/assets/hrms-submission-discussion.js?v=1"></script>
   <script defer src="/assets/hrms-avatars.js?v=5"></script>
   <link rel="stylesheet" crossorigin href="/assets/index-C53rmAEs.css?v=2">
-  <link rel="stylesheet" crossorigin href="/assets/theme-overrides.css?v=104">
-  <link rel="stylesheet" crossorigin href="/assets/responsive.css?v=75">
+  <link rel="stylesheet" crossorigin href="/assets/theme-overrides.css?v=100">
+  <link rel="stylesheet" crossorigin href="/assets/responsive.css?v=120">
   <link rel="stylesheet" crossorigin href="/assets/hrms-task-stats.css?v=1">
   <link rel="stylesheet" crossorigin href="/assets/hrms-attendance-hover.css?v=1">
+  <link rel="stylesheet" href="/assets/hrms-login-skin.css?v=6">
 </head>
 
 <body>
