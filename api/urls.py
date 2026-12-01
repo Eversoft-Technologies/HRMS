@@ -497,6 +497,8 @@ urlpatterns += [
     path("chat/channels/browse", chat_extras.chat_browse_channels),
     path("chat/rooms/<int:room_id>/join", chat_extras.chat_join_channel),
     path("chat/message/<int:msg_id>/react", chat_extras.chat_message_react),
+    path("chat/message/<int:msg_id>/star", chat_extras.chat_message_star),
+    path("chat/stars", chat_extras.chat_my_stars),
     path("chat/meetings", views.chat_meetings),
     path("chat/meetings/<int:meeting_id>", views.chat_meeting_detail),
     # Payroll extensions (tax, statutory, payouts, US, ESS, F&F) — api/payroll_ext
