@@ -1,0 +1,81 @@
+/* ============================================================
+   hrms-hris-hover.css — hover feedback for the Employee Profile
+   overview tiles (Attendance, Open tasks, Pending leave, Last net
+   pay), the Work Setup cells (Arrangement, Shift, WFH Requests,
+   Home Location, Today) and the Team & Reporting Structure stats
+   (Direct Reports, Total Team Size, Departments) on the HRIS
+   Employee Profile page.
+
+   These carry `.hp-tile`, `.hp-ws-cell` and `.hp-ostat` (added in
+   hrms-hris.js) and were not covered by the site-wide `.stat-card`
+   hover rule in theme-overrides.css because they use their own
+   class names. The treatments mirror that rule — and the Employer
+   of Record overview cards — so the app feels consistent.
+   ============================================================ */
+
+.hp-tile {
+  border: 1px solid transparent;
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1),
+              box-shadow .2s ease, border-color .2s ease;
+}
+.hp-tile:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 26px rgba(12, 20, 40, .14);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border2, #e5e7eb));
+}
+.hp-tile-ic {
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+.hp-tile:hover .hp-tile-ic {
+  transform: scale(1.08);
+}
+
+/* ---------- Work Setup cells: Arrangement, Shift, WFH Requests,
+   Home Location, Today — share borders, so a lift would look odd;
+   a tinted wash plus an accent-colored label reads as "hovered"
+   without disturbing the grid. ---------- */
+.hp-ws-cell {
+  transition: background-color .18s ease;
+}
+.hp-ws-cell:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.hp-ws-cell:hover .hp-ws-k {
+  color: var(--accent, #4f8ef7);
+}
+
+/* ---------- Team & Reporting Structure stats: Direct Reports,
+   Total Team Size, Departments — same row treatment, with the
+   icon box picking up the tile's hover scale. ---------- */
+.hp-ostat {
+  transition: background-color .18s ease;
+  cursor: default;
+}
+.hp-ostat:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.hp-ostat:hover .hp-tile-ic {
+  transform: scale(1.08);
+}
+
+/* touch devices: no hover state, so no lift */
+@media (hover: none) {
+  .hp-tile:hover {
+    transform: none;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
+  }
+  .hp-tile:hover .hp-tile-ic { transform: none; }
+  .hp-ws-cell:hover,
+  .hp-ostat:hover { background: transparent; }
+  .hp-ostat:hover .hp-tile-ic { transform: none; }
+}
+
+/* respect the OS setting */
+@media (prefers-reduced-motion: reduce) {
+  .hp-tile,
+  .hp-tile-ic,
+  .hp-ws-cell,
+  .hp-ostat {
+    transition-duration: .001ms !important;
+  }
+}
