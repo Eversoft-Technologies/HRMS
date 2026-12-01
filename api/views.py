@@ -10299,7 +10299,7 @@ def attendance_analytics(request):
 
 
 from .models import (  # noqa: E402,F811
-    ChatRoom, ChatMember, ChatMessage, ChatMeeting,
+    ChatRoom, ChatMember, ChatMessage, ChatMeeting, ChatStar,
     AppUser, UserProfile, OnboardingCandidate, EmployeeAttendance,
 )
 from .serializers import (  # noqa: E402
@@ -10745,9 +10745,14 @@ def chat_messages(request, room_id):
             ChatMessage.objects.filter(room_id=room_id, reply_to_id__in=ids, is_deleted=False)
             .values("reply_to_id").annotate(n=Count("id")).values_list("reply_to_id", "n")
         )
+        # The viewer's own stars (private): one query for the whole list.
+        stars = dict(
+            ChatStar.objects.filter(email=viewer, message_id__in=ids).values_list("message_id", "category")
+        ) if viewer else {}
         for i, msg in enumerate(msgs):
             data[i]["reactions"] = reactions.get(msg.id, [])
             data[i]["reply_count"] = reply_counts.get(msg.id, 0)
+            data[i]["star"] = stars.get(msg.id)
         return Response(data)
 
     # POST — persist + broadcast (REST fallback for the WebSocket). Supports an
