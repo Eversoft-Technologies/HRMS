@@ -131,6 +131,9 @@
 
       /* Stat Cards */
       '.pr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }',
+      /* The boxes are the app's stat cards (as on Employer of Record). Keep this page's column sizing and the currency font. */
+      '.pr-stat-grid.stat-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }',
+      '.pr-stat-grid .stat-value { font-family: "Syne", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
       '.pr-stat-card { background: var(--bg2, #161b26); border: 1px solid var(--border, rgba(255,255,255,0.08)); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 5px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); transition: transform .2s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease, border-color .2s ease; }',
       '.pr-stat-card:hover { transform: none; box-shadow: 0 10px 26px rgba(0,0,0,.28); border-color: var(--accent, #4f8ef7); }',
       '.pr-stat-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text3, #8a9bb8); font-weight: 600; }',
@@ -460,13 +463,13 @@
     var out = [];
 
     // KPI Cards
-    out.push('<div class="pr-stats">');
-    out.push('  <div class="pr-stat-card"><span class="pr-stat-label">Total Staff</span><span class="pr-stat-val">' + (d.total_employees || state.compensations.length || 0) + '</span><span class="pr-stat-sub">Active Compensation Records</span></div>');
-    out.push('  <div class="pr-stat-card"><span class="pr-stat-label">Total Gross Salary</span><span class="pr-stat-val">' + formatCurrency(d.total_gross || 0) + '</span><span class="pr-stat-sub">Latest Pay Run</span></div>');
-    out.push('  <div class="pr-stat-card"><span class="pr-stat-label">Total Net Disbursable</span><span class="pr-stat-val" style="color:#10b981;">' + formatCurrency(d.total_net || 0) + '</span><span class="pr-stat-sub">Net Pay After Deductions</span></div>');
-    out.push('  <div class="pr-stat-card"><span class="pr-stat-label">Total Statutory Deductions</span><span class="pr-stat-val" style="color:#f59e0b;">' + formatCurrency(d.total_deductions || 0) + '</span><span class="pr-stat-sub">PF, ESI, PT, TDS</span></div>');
-    out.push('  <div class="pr-stat-card"><span class="pr-stat-label">Pending Runs</span><span class="pr-stat-val" style="color:#2563eb;">' + (d.pending_payroll_runs || 0) + '</span><span class="pr-stat-sub">In Draft or Review</span></div>');
-    out.push('  <div class="pr-stat-card"><span class="pr-stat-label">Pending Approvals</span><span class="pr-stat-val" style="color:#ec4899;">' + (d.pending_approvals || 0) + '</span><span class="pr-stat-sub">Multi-level Workflow</span></div>');
+    out.push('<div class="stat-grid pr-stat-grid">');
+    out.push('  <div class="stat-card blue"><div class="stat-label">Total Staff</div><div class="stat-value">' + (d.total_employees || state.compensations.length || 0) + '</div><div class="stat-sub">Active Compensation Records</div></div>');
+    out.push('  <div class="stat-card purple"><div class="stat-label">Total Gross Salary</div><div class="stat-value">' + formatCurrency(d.total_gross || 0) + '</div><div class="stat-sub">Latest Pay Run</div></div>');
+    out.push('  <div class="stat-card green"><div class="stat-label">Total Net Disbursable</div><div class="stat-value" style="color:#10b981;">' + formatCurrency(d.total_net || 0) + '</div><div class="stat-sub">Net Pay After Deductions</div></div>');
+    out.push('  <div class="stat-card orange"><div class="stat-label">Total Statutory Deductions</div><div class="stat-value" style="color:#f59e0b;">' + formatCurrency(d.total_deductions || 0) + '</div><div class="stat-sub">PF, ESI, PT, TDS</div></div>');
+    out.push('  <div class="stat-card blue"><div class="stat-label">Pending Runs</div><div class="stat-value" style="color:#2563eb;">' + (d.pending_payroll_runs || 0) + '</div><div class="stat-sub">In Draft or Review</div></div>');
+    out.push('  <div class="stat-card purple"><div class="stat-label">Pending Approvals</div><div class="stat-value" style="color:#ec4899;">' + (d.pending_approvals || 0) + '</div><div class="stat-sub">Multi-level Workflow</div></div>');
     out.push('</div>');
 
     // Charts Grid
@@ -962,10 +965,10 @@
     var pendingPayments = state.payments.filter(function(p){ return p.status === 'pending'; });
     var successPayments = state.payments.filter(function(p){ return p.status === 'successful'; });
 
-    out.push('<div class="pr-stats" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom:16px;">');
-    out.push('  <div class="pr-stat-card"><span class="pr-stat-label">Pending Payouts</span><span class="pr-stat-val" style="color:#d97706;">' + pendingPayments.length + '</span></div>');
-    out.push('  <div class="pr-stat-card"><span class="pr-stat-label">Disbursed Payouts</span><span class="pr-stat-val" style="color:#10b981;">' + successPayments.length + '</span></div>');
-    out.push('  <div class="pr-stat-card"><span class="pr-stat-label">Disbursal Action</span><button class="pr-btn pr-btn-primary pr-btn-sm" id="pr-btn-disburse-all" style="margin-top:4px;">Disburse All Pending</button></div>');
+    out.push('<div class="stat-grid pr-stat-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom:16px;">');
+    out.push('  <div class="stat-card orange"><div class="stat-label">Pending Payouts</div><div class="stat-value" style="color:#d97706;">' + pendingPayments.length + '</div></div>');
+    out.push('  <div class="stat-card green"><div class="stat-label">Disbursed Payouts</div><div class="stat-value" style="color:#10b981;">' + successPayments.length + '</div></div>');
+    out.push('  <div class="stat-card blue"><div class="stat-label">Disbursal Action</div><button class="pr-btn pr-btn-primary pr-btn-sm" id="pr-btn-disburse-all" style="margin-top:4px;">Disburse All Pending</button></div>');
     out.push('</div>');
 
     out.push('<div class="pr-card">');

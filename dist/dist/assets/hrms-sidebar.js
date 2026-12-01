@@ -256,7 +256,11 @@
   // initials the bundle itself shows when there is no picture. (error
   // events do not bubble, hence the capture listener.)
   function initialsOf(name) {
-    var parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    // letters only: a bracketed note or a symbol is never an initial
+    function letters(w) { return String(w || '').replace(/[^\p{L}]/gu, ''); }
+    var plain = String(name || '').replace(/[(\[{][^)\]}]*[)\]}]/g, ' ');
+    var parts = plain.trim().split(/\s+/).map(letters).filter(Boolean);
+    if (!parts.length) parts = String(name || '').trim().split(/\s+/).map(letters).filter(Boolean);
     var s = parts.slice(0, 2).map(function (w) { return w.charAt(0); }).join('');
     return (s || '?').toUpperCase();
   }
