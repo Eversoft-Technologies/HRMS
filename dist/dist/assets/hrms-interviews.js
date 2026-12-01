@@ -221,13 +221,15 @@
       '.hrms-iv-toolbar{display:flex;gap:8px;margin-bottom:12px;padding-right:10px;box-sizing:border-box;flex-wrap:wrap;}',
       '.hrms-iv-toolbar select{flex:0 1 150px;width:150px;min-width:0;max-width:45%;box-sizing:border-box;margin-right:2px;}',
       '.hrms-iv-status-card .badge{display:inline-flex;align-items:center;justify-content:flex-start;text-align:left;width:96px;min-width:96px;height:24px;padding-left:10px;box-sizing:border-box;flex:0 0 96px;white-space:nowrap;}',
+      '.hrms-iv-status-card:hover{transform:none!important;border-color:var(--border2)!important;background-color:var(--bg2)!important;box-shadow:none!important;}',
       '.hrms-iv-toolbar input,.hrms-iv-toolbar select{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:7px 10px;color:var(--text);font-size:12px;outline:none;}',
       '.hrms-iv-toolbar input{flex:1 1 140px;min-width:0;}',
       '.hrms-iv-toolbar input:focus,.hrms-iv-toolbar select:focus{border-color:var(--accent);}',
       /* Six rows fit without a scrollbar; when one appears it sits in the card's
          padding, so the toolbar selects and the rows keep the same right edge. */
       '.hrms-iv-scroll{max-height:324px;overflow-y:auto;scrollbar-gutter:stable;margin-right:-12px;padding-right:12px;}',
-      '.hrms-iv-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border2);}',
+      '.hrms-iv-row{display:flex;align-items:center;gap:10px;padding:10px 8px 10px 10px;border-left:3px solid transparent;border-bottom:1px solid var(--border2);box-sizing:border-box;}',
+      '.hrms-iv-row:hover{background:color-mix(in srgb,var(--accent) 8%,transparent);border-left-color:var(--accent);box-shadow:none!important;}',
       '.hrms-iv-row:last-child{border-bottom:none;}',
       '.hrms-ai-step-icon{display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;flex:0 0 28px;background:#dbeafe;border:1px solid #0284c7;border-radius:7px;font-size:0!important;line-height:1;box-shadow:0 1px 4px rgba(2,132,199,.24);}',
       '.hrms-ai-step-icon::before{content:"";display:block;width:17px;height:17px;background:#111827;-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94L14.7 6.3z%22/%3E%3C/svg%3E");-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain;mask-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94L14.7 6.3z%22/%3E%3C/svg%3E");mask-repeat:no-repeat;mask-position:center;mask-size:contain;}',
