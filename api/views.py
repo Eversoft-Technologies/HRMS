@@ -343,6 +343,33 @@ def resolve_color(type_value):
 # ---------------------------------------------------------------------------
 # Jobs
 # ---------------------------------------------------------------------------
+@api_view(['GET'])
+@require_perm('recruitment.view')
+def recruit_summary(request):
+    """Everything the Recruit page needs, in ONE small request.
+
+    The page used to download three full lists (jobs, interviews, resume scores) and draw
+    nothing until the slowest had finished. Those lists carry whole resumes, job descriptions
+    and interview question sets, megabytes once there is real data, yet the page only reads a
+    handful of short fields from each. ``.values()`` over just those columns never loads the
+    big ones. Same permission as the three list endpoints; same order as each of them.
+    """
+    jobs_qs = JobPost.objects.values('id', 'code', 'title', 'dept', 'status', 'openings')
+    interviews_qs = InterviewLink.objects.order_by('-id').values(
+        'id', 'name', 'initials', 'role', 'email', 'score', 'status',
+        'interview_date', 'interview_time', 'outcome')
+    scores_qs = ResumeScore.objects.values('id', 'name', 'initials', 'role', 'score')
+    return Response({
+        'jobs': list(jobs_qs),
+        'interviews': [{
+            'id': r['id'], 'name': r['name'], 'initials': r['initials'], 'role': r['role'],
+            'email': r['email'], 'score': r['score'], 'status': r['status'],
+            'interviewDate': r['interview_date'], 'time': r['interview_time'], 'outcome': r['outcome'],
+        } for r in interviews_qs],
+        'resumeScores': list(scores_qs),
+    })
+
+
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
 def jobs(request):
