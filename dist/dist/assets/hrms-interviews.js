@@ -19,7 +19,36 @@
   'use strict';
 
   var IV_PATH = '/recruit/interview';
-  var PAGE = 6;
+  /* One pager for every list in F2F Interview, the same as the Dashboard's employee directory:
+     "10 / page", Prev, the current page number, Next. The size is remembered (localStorage) and is
+     also read by the app's own lists (index bundle), so all panels agree. */
+  var PAGE_SIZES = [10, 25, 50];
+  function loadPageSize() {
+    try { var v = parseInt(localStorage.getItem('hrms_f2f_page_size'), 10); if (PAGE_SIZES.indexOf(v) !== -1) return v; } catch (_) {}
+    return 10;
+  }
+  var PAGE = loadPageSize();
+  function pagerHtml(total, page, size) {
+    var pages = Math.max(1, Math.ceil(total / size));
+    var from = total ? page * size + 1 : 0, to = Math.min(page * size + size, total);
+    return '<div class="hrms-dir-pagination hrms-iv-dirpager">' +
+      '<div class="hrms-iv-pg-count">Showing ' + from + '\u2013' + to + ' of ' + total + '</div>' +
+      '<div class="hrms-dir-pagination-controls">' +
+        '<label class="hrms-dir-page-size"><select data-pg="size" aria-label="Rows per page">' +
+          PAGE_SIZES.map(function (n) { return '<option value="' + n + '"' + (n === size ? ' selected' : '') + '>' + n + ' / page</option>'; }).join('') +
+        '</select></label>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="prev" aria-label="Previous page"' + (page <= 0 ? ' disabled' : '') + '>Prev</button>' +
+        '<span class="hrms-dir-page-current" aria-current="page">' + (page + 1) + '</span>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="next" aria-label="Next page"' + (page >= pages - 1 ? ' disabled' : '') + '>Next</button>' +
+      '</div></div>';
+  }
+  // wires a pager's three controls; size changes go through setPageSize (all lists follow)
+  function wirePager(el, onPrev, onNext) {
+    var prev = el.querySelector('[data-pg="prev"]'), next = el.querySelector('[data-pg="next"]'), sel = el.querySelector('[data-pg="size"]');
+    if (prev) prev.addEventListener('click', onPrev);
+    if (next) next.addEventListener('click', onNext);
+    if (sel) sel.addEventListener('change', function () { setPageSize(Number(sel.value)); });
+  }
   var STYLE_ID = 'hrms-iv-style';
 
   var DATA = [];            // /api/interviews cache
@@ -218,6 +247,12 @@
       'html[data-theme="light"] .hrms-eml-hint{background:rgba(59,130,246,.05)!important;',
       '  border-color:rgba(59,130,246,.18)!important;color:#374151!important;}',
       '.hrms-iv-body{margin-top:4px;}',
+      /* The app stretches the two cards to one height and spaces their content out, which pushed a short list
+         down and left a gap under the title. Keep the content at the top and the pager at the bottom. */
+      '.hrms-iv-card{justify-content:flex-start !important;}',
+      '.hrms-iv-card > .hrms-iv-body{flex:1 1 auto;display:flex;flex-direction:column;}',
+      '.hrms-iv-card .hrms-iv-body > .hrms-iv-scroll{flex:1 1 auto;}',
+      '.hrms-iv-card .hrms-iv-body > .hrms-iv-pagerwrap{margin-top:auto;}',
       '.hrms-iv-toolbar{display:flex;gap:8px;margin-bottom:12px;padding-right:10px;box-sizing:border-box;flex-wrap:wrap;}',
       '.hrms-iv-toolbar select{flex:0 1 150px;width:150px;min-width:0;max-width:45%;box-sizing:border-box;margin-right:2px;}',
       '.hrms-iv-status-card .badge{display:inline-flex;align-items:center;justify-content:flex-start;text-align:left;width:96px;min-width:96px;height:24px;padding-left:10px;box-sizing:border-box;flex:0 0 96px;white-space:nowrap;}',
@@ -228,7 +263,7 @@
       /* Six rows fit without a scrollbar; when one appears it sits in the card's
          padding, so the toolbar selects and the rows keep the same right edge. */
       '.hrms-iv-scroll{max-height:324px;overflow-y:auto;scrollbar-gutter:stable;margin-right:-12px;padding-right:12px;}',
-      '.hrms-iv-row{display:flex;align-items:center;gap:10px;padding:10px 8px 10px 10px;border-left:3px solid transparent;border-bottom:1px solid var(--border2);box-sizing:border-box;}',
+      '.hrms-iv-row{display:flex;align-items:center;gap:10px;padding:10px 8px 10px 14px;border-left:3px solid transparent;border-bottom:1px solid var(--border2);box-sizing:border-box;}',
       '.hrms-iv-row:hover{background:color-mix(in srgb,var(--accent) 8%,transparent);border-left-color:var(--accent);box-shadow:none!important;}',
       '.hrms-iv-row:last-child{border-bottom:none;}',
       '.hrms-ai-step-icon{display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;flex:0 0 28px;background:#dbeafe;border:1px solid #0284c7;border-radius:7px;font-size:0!important;line-height:1;box-shadow:0 1px 4px rgba(2,132,199,.24);}',
@@ -239,6 +274,8 @@
       '.hrms-ai-technical-title::after{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:18px;height:18px;background:#111827;-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94L14.7 6.3z%22/%3E%3C/svg%3E");-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain;mask-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94L14.7 6.3z%22/%3E%3C/svg%3E");mask-repeat:no-repeat;mask-position:center;mask-size:contain;}',
       'html[data-theme="dark"] .hrms-ai-technical-title::after{background:#e0f2fe;}',
       '.hrms-iv-fu-row{display:grid!important;grid-template-columns:34px minmax(120px,1fr) 110px 225px 130px 28px;column-gap:12px!important;align-items:center!important;}',
+      /* Keep the candidate's icon clear of the row's left edge, where the hover highlight draws its blue line. */
+      '@media(min-width:761px){.hrms-iv-fu-row{padding-left:14px!important;}}',
       '.hrms-iv-fu-row>.hrms-iv-fu-score{width:110px!important;min-width:110px!important;justify-content:center!important;}',
       '.hrms-iv-fu-row>.hrms-iv-fu-outcomes{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px!important;width:225px;min-width:225px;}',
       '.hrms-iv-fu-row>.hrms-iv-fu-outcomes button{display:inline-flex;align-items:center;justify-content:center;width:100%!important;max-width:100%;min-width:0!important;box-sizing:border-box!important;padding:4px 1px!important;font-size:10px!important;line-height:1.2;white-space:nowrap;overflow:hidden;}',
@@ -273,6 +310,15 @@
       'border-radius:5px;padding:3px 9px;font-size:10px;font-family:inherit;cursor:pointer;}',
       '.hrms-iv-copy:hover{background:rgba(79,142,247,0.2);}',
       '.hrms-iv-empty{font-size:12px;color:var(--text3);padding:12px 0;text-align:center;}',
+      '.hrms-dir-pagination { display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;min-height:70px;box-sizing:border-box;padding:16px 2px;color:var(--text2);font-size:12px;border-top:1px solid var(--border2);border-bottom:1px solid var(--border2); }',
+      '.hrms-dir-pagination-controls { display:flex;align-items:center;gap:10px; }',
+      '.hrms-dir-page-size select,.hrms-dir-page-btn { height:36px;color:var(--text2);background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:0 12px;font:inherit;font-weight:600; }',
+      '.hrms-dir-page-size select { min-width:112px;cursor:pointer; }',
+      '.hrms-dir-page-btn { min-width:64px;cursor:pointer; }',
+      '.hrms-dir-page-btn:disabled { opacity:.45;cursor:not-allowed; }',
+      '.hrms-dir-page-current { display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:36px;box-sizing:border-box;padding:0 12px;border-radius:10px;background:#315eea;color:#fff;font-size:13px;font-weight:700; }',
+      '.hrms-iv-dirpager{justify-content:space-between;margin-top:10px;}',
+      '.hrms-iv-pg-count{font-size:11.5px;color:var(--text3);}',
       '.hrms-iv-pager{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:11.5px;color:var(--text3);}',
       '.hrms-iv-pager button{background:var(--bg3);border:1px solid var(--border2);border-radius:7px;color:var(--text);font-size:12px;padding:4px 10px;cursor:pointer;}',
       '.hrms-iv-pager button:disabled{opacity:.45;cursor:not-allowed;}',
@@ -368,7 +414,7 @@
    * Screening keeps its handler); rows that are not on the current page are
    * only marked data-ivs-off, which one CSS rule hides. When the set of
    * candidates changes the list goes back to page 1. */
-  var SCREEN_PAGE = 5;
+  var SCREEN_PAGE = PAGE;
   var SCREEN_PAGER_ID = 'hrms-iv-screen-pager';
   var screenPage = 0, screenSig = '';
 
@@ -399,23 +445,20 @@
     }
 
     var pager = document.getElementById(SCREEN_PAGER_ID);
-    if (total <= SCREEN_PAGE) { if (pager) pager.remove(); return; }
-    var html = '<button type="button" data-ivs="prev"' + (screenPage <= 0 ? ' disabled' : '') + '>‹ Prev</button>' +
-      '<span>Page ' + (screenPage + 1) + ' of ' + pages + ' · ' + total + ' candidates</span>' +
-      '<button type="button" data-ivs="next"' + (screenPage >= pages - 1 ? ' disabled' : '') + '>Next ›</button>';
+    if (!total) { if (pager) pager.remove(); return; }
+    var html = pagerHtml(total, screenPage, SCREEN_PAGE);
     if (!pager) {
       pager = document.createElement('div');
       pager.id = SCREEN_PAGER_ID;
-      pager.className = 'hrms-iv-pager';
-      pager.addEventListener('click', function (e) {
-        var b = e.target && e.target.closest ? e.target.closest('button[data-ivs]') : null;
-        if (!b || b.disabled) return;
-        screenPage += b.getAttribute('data-ivs') === 'prev' ? -1 : 1;
-        tagCandidateScreeningCard();
-      });
     }
     if (pager.parentNode !== card || card.lastElementChild !== pager) card.appendChild(pager);
-    if (pager.__html !== html) { pager.__html = html; pager.innerHTML = html; }
+    if (pager.__html !== html) {
+      pager.__html = html;
+      pager.innerHTML = html;
+      wirePager(pager,
+        function () { screenPage--; tagCandidateScreeningCard(); },
+        function () { screenPage++; tagCandidateScreeningCard(); });
+    }
   }
 
   /* ── list filtering ───────────────────────────────────────────────────── */
@@ -494,6 +537,15 @@
       '<select class="hrms-iv-sel">' + sel + '</select></div>';
   }
 
+  function setPageSize(size) {
+    if (PAGE_SIZES.indexOf(size) === -1) return;
+    PAGE = SCREEN_PAGE = size;
+    try { localStorage.setItem('hrms_f2f_page_size', String(size)); } catch (_) {}
+    state.up.page = 0; state.done.page = 0; screenPage = 0;
+    renderList('up'); renderList('done');
+    tagCandidateScreeningCard();
+  }
+
   /* Builds the card shell once (toolbar + list container + pager). */
   function renderShell(body, kind) {
     body.innerHTML = toolbarHtml(kind) + '<div class="hrms-iv-scroll"></div>' + '<div class="hrms-iv-pagerwrap"></div>';
@@ -526,16 +578,8 @@
       ? pageItems.map(function (iv) { return rowHtml(kind, iv); }).join('')
       : '<div class="hrms-iv-empty">' + (loaded ? 'No matching interviews.' : 'Loading…') + '</div>';
 
-    pager.innerHTML = total > PAGE
-      ? '<div class="hrms-iv-pager"><button type="button" class="hrms-iv-prev"' + (st.page <= 0 ? ' disabled' : '') + '>‹ Prev</button>' +
-        '<span>Page ' + (st.page + 1) + ' of ' + pages + ' · ' + total + '</span>' +
-        '<button type="button" class="hrms-iv-next"' + (st.page >= pages - 1 ? ' disabled' : '') + '>Next ›</button></div>'
-      : '';
-
-    // wire pager
-    var prev = pager.querySelector('.hrms-iv-prev'), next = pager.querySelector('.hrms-iv-next');
-    if (prev) prev.addEventListener('click', function () { st.page--; renderList(kind); });
-    if (next) next.addEventListener('click', function () { st.page++; renderList(kind); });
+    pager.innerHTML = pagerHtml(total, st.page, PAGE);      // always shown, also for an empty list: both cards line up
+    wirePager(pager, function () { st.page--; renderList(kind); }, function () { st.page++; renderList(kind); });
 
     // wire note pencils
     scroll.querySelectorAll('[data-note]').forEach(function (b) {
@@ -551,6 +595,7 @@
   function ensureReplaced(card, kind) {
     var id = 'hrms-iv-' + kind;
     var body = document.getElementById(id);
+    card.classList.add('hrms-iv-card');
     if (!body || body.parentElement !== card) {
       body = document.createElement('div');
       body.id = id; body.className = 'hrms-iv-body';
