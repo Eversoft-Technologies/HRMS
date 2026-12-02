@@ -343,6 +343,33 @@ def resolve_color(type_value):
 # ---------------------------------------------------------------------------
 # Jobs
 # ---------------------------------------------------------------------------
+@api_view(['GET'])
+@require_perm('recruitment.view')
+def recruit_summary(request):
+    """Everything the Recruit page needs, in ONE small request.
+
+    The page used to download three full lists (jobs, interviews, resume scores) and draw
+    nothing until the slowest had finished. Those lists carry whole resumes, job descriptions
+    and interview question sets, megabytes once there is real data, yet the page only reads a
+    handful of short fields from each. ``.values()`` over just those columns never loads the
+    big ones. Same permission as the three list endpoints; same order as each of them.
+    """
+    jobs_qs = JobPost.objects.values('id', 'code', 'title', 'dept', 'status', 'openings')
+    interviews_qs = InterviewLink.objects.order_by('-id').values(
+        'id', 'name', 'initials', 'role', 'email', 'score', 'status',
+        'interview_date', 'interview_time', 'outcome')
+    scores_qs = ResumeScore.objects.values('id', 'name', 'initials', 'role', 'score')
+    return Response({
+        'jobs': list(jobs_qs),
+        'interviews': [{
+            'id': r['id'], 'name': r['name'], 'initials': r['initials'], 'role': r['role'],
+            'email': r['email'], 'score': r['score'], 'status': r['status'],
+            'interviewDate': r['interview_date'], 'time': r['interview_time'], 'outcome': r['outcome'],
+        } for r in interviews_qs],
+        'resumeScores': list(scores_qs),
+    })
+
+
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
 def jobs(request):
@@ -10299,7 +10326,7 @@ def attendance_analytics(request):
 
 
 from .models import (  # noqa: E402,F811
-    ChatRoom, ChatMember, ChatMessage, ChatMeeting,
+    ChatRoom, ChatMember, ChatMessage, ChatMeeting, ChatStar,
     AppUser, UserProfile, OnboardingCandidate, EmployeeAttendance,
 )
 from .serializers import (  # noqa: E402
@@ -10745,9 +10772,14 @@ def chat_messages(request, room_id):
             ChatMessage.objects.filter(room_id=room_id, reply_to_id__in=ids, is_deleted=False)
             .values("reply_to_id").annotate(n=Count("id")).values_list("reply_to_id", "n")
         )
+        # The viewer's own stars (private): one query for the whole list.
+        stars = dict(
+            ChatStar.objects.filter(email=viewer, message_id__in=ids).values_list("message_id", "category")
+        ) if viewer else {}
         for i, msg in enumerate(msgs):
             data[i]["reactions"] = reactions.get(msg.id, [])
             data[i]["reply_count"] = reply_counts.get(msg.id, 0)
+            data[i]["star"] = stars.get(msg.id)
         return Response(data)
 
     # POST — persist + broadcast (REST fallback for the WebSocket). Supports an

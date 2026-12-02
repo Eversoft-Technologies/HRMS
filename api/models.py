@@ -2543,6 +2543,24 @@ class ChatReaction(models.Model):
         ordering = ['created_at', 'id']
 
 
+class ChatStar(models.Model):
+    """One person's private star on one chat message, with one category
+    (important / todo / note / manager / followup — see
+    api/chat_extras.STAR_CATEGORIES). ``message_id`` / ``room_id`` are plain
+    ids: the chat tables are unmanaged."""
+    message_id = models.IntegerField(db_index=True)
+    room_id = models.IntegerField(db_index=True)
+    email = models.CharField(max_length=255)
+    category = models.CharField(max_length=16)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        db_table = 'chat_stars'
+        unique_together = (('message_id', 'email'),)
+        indexes = [models.Index(fields=['email', '-created_at'])]
+        ordering = ['-created_at', '-id']
+
+
 # ---------------------------------------------------------------------------
 # Phase 3 — service desk tickets (api/tickets.py)
 # ---------------------------------------------------------------------------

@@ -201,12 +201,37 @@ _MAGIC = {
 }
 
 
-def check_upload(b64, mime, max_mb=5):
-    """Decode a base64 upload and make sure it is really a PDF/PNG/JPEG of an
-    acceptable size. Returns (bytes, '') or (None, error)."""
+# Word files, accepted only where a caller asks for them (expense receipts).
+DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+DOC_MIME = 'application/msword'
+_MAGIC_WORD = {
+    DOCX_MIME: [b'PK\x03\x04'],                          # a .docx is a zip file ...
+    DOC_MIME: [b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'],      # ... a .doc is an OLE2 file
+}
+
+
+def _is_real_docx(raw):
+    """A zip that holds word/document.xml. A bare zip renamed .docx is refused."""
+    import io
+    import zipfile
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            return 'word/document.xml' in z.namelist()
+    except Exception:
+        return False
+
+
+def check_upload(b64, mime, max_mb=5, allow_word=False):
+    """Decode a base64 upload and make sure it is really a PDF/PNG/JPEG (or, when
+    ``allow_word``, a Word .doc/.docx) of an acceptable size.
+    Returns (bytes, '') or (None, error)."""
     mime = str(mime or '').lower().strip()
-    if mime not in _MAGIC:
-        return None, 'Only PDF, PNG or JPG files are allowed.'
+    magic = dict(_MAGIC)
+    if allow_word:
+        magic.update(_MAGIC_WORD)
+    if mime not in magic:
+        return None, ('Only PDF, Word, PNG or JPG files are allowed.' if allow_word
+                      else 'Only PDF, PNG or JPG files are allowed.')
     s = str(b64 or '')
     if ',' in s[:80] and s.startswith('data:'):
         s = s.split(',', 1)[1]
@@ -218,7 +243,9 @@ def check_upload(b64, mime, max_mb=5):
         return None, 'The file is empty.'
     if len(raw) > max_mb * 1024 * 1024:
         return None, f'Files must be {max_mb} MB or smaller.'
-    if not any(raw.startswith(m) for m in _MAGIC[mime]):
+    if not any(raw.startswith(m) for m in magic[mime]):
+        return None, 'The file content does not match its type.'
+    if mime == DOCX_MIME and not _is_real_docx(raw):
         return None, 'The file content does not match its type.'
     return raw, ''
 

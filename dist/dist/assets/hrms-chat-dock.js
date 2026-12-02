@@ -450,6 +450,19 @@
     var r = side && side.getBoundingClientRect();
     var cs = side && getComputedStyle(side);
     var z = cs ? parseInt(cs.zIndex, 10) : NaN;
+    /* On a phone (<= 768px, matching responsive.css) the sidebar is an off-canvas drawer that
+       slides in and out over .26s. Reading its rect while it slides gave a bar placed partly
+       off the left edge, and nothing re-measured once the slide ended, so the bar stayed cut
+       off ("...ls Threads People") for a second or two after every menu tap. Use the drawer's
+       final state instead: open = the drawer's full width at the left edge, closed = float. */
+    if (side && window.innerWidth <= 768) {
+      if (document.body.classList.contains('sidebar-open')) {
+        var dw = Math.min(side.offsetWidth || 264, window.innerWidth);
+        return { mode: 'wide', el: side, r: { left: 0, width: dw, right: dw, bottom: window.innerHeight }, z: isNaN(z) ? 100 : z };
+      }
+      var fw = Math.min(300, window.innerWidth);
+      return { mode: 'float', z: isNaN(z) ? 100 : z, r: { left: 0, width: fw, right: fw, bottom: window.innerHeight } };
+    }
     var shown = side && r && r.width >= 40 && r.right > 0 && cs.display !== 'none' && cs.visibility !== 'hidden';
     if (!shown) {
       var w = Math.min(300, window.innerWidth);
@@ -968,6 +981,10 @@
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
     window.addEventListener('resize', schedule);
     window.addEventListener('popstate', function () { setTimeout(schedule, 50); });
+    // the drawer finishing its slide changes nothing in the DOM, so re-place the bar then
+    document.addEventListener('transitionend', function (e) {
+      if (e.target && e.target.classList && e.target.classList.contains('sidebar')) schedule();
+    });
     window.addEventListener('focus', refreshUnread);
     setTimeout(refreshUnread, 2000);
     setInterval(refreshUnread, 30000);

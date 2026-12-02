@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <base href="/landing/" />
+    <!-- same browser-tab title and icon as the HRMS app (name comes from Company settings when known) -->
+    <title>Eversoft Technologies · HRMS</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      try {
+        var c = JSON.parse(localStorage.getItem('hrms_company') || '{}');
+        if (c && c.companyName) document.title = String(c.companyName).trim() + ' · HRMS';
+      } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="css/01-tokens-base.css" />
+    <link rel="stylesheet" href="css/02-motion.css" />
+    <link rel="stylesheet" href="css/03-header-hero.css" />
+    <link rel="stylesheet" href="css/04-sections.css" />
+    <link rel="stylesheet" href="css/05-signin-modal.css" />
+    <link rel="stylesheet" href="css/06-3d-motion-and-type.css" />
+    <link rel="stylesheet" href="css/07-dashboard-preview.css" />
+    <link rel="stylesheet" href="css/08-section-layouts.css" />
+    <link rel="stylesheet" href="css/09-book-demo-and-role-picker.css" />
+    <link rel="stylesheet" href="css/10-phones.css" />
+    <link rel="stylesheet" href="css/11-phone-type-scale.css" />
+    <link rel="stylesheet" href="css/12-refinements.css?v=4" />
+  </head>
+  <body>
+    <!--
+      EverSoft HRMS landing page.
+      Styles: css/ (loaded in numbered order; later files override earlier ones).
+      Scripts: js/ (each file is one feature). Images: assets/.
+    -->
+    <!-- ==== Icon and gradient sprite (referenced with <use>) ==== -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <linearGradient id="dg" x1="0" x2="1">
+          <stop offset="0" stop-color="#1f93f2" />
+          <stop offset="1" stop-color="#1bb255" />
+        </linearGradient>
+        <symbol id="ic-train" viewBox="0 0 24 24">
+          <path d="M3 8l9-4 9 4-9 4-9-4z" />
+          <path d="M7 10v5c0 1.5 2.5 3 5 3s5-1.5 5-3v-5" />
+        </symbol>
+        <symbol id="ic-cons" viewBox="0 0 24 24">
+          <path d="M4 19h16" />
+          <path d="M6 16l4-5 3 3 5-7" />
+        </symbol>
+        <symbol id="ic-staff" viewBox="0 0 24 24">
+          <circle cx="9" cy="8" r="3" />
+          <path d="M3 19a6 6 0 0 1 12 0" />
+          <circle cx="17" cy="9" r="2.4" />
+          <path d="M15.5 14.2A5 5 0 0 1 21 19" />
+        </symbol>
+        <symbol id="ic-qa" viewBox="0 0 24 24">
+          <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" />
+          <path d="M9 12l2 2 4-4" />
+        </symbol>
+        <symbol id="ic-pin" viewBox="0 0 24 24">
+          <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" />
+          <circle cx="12" cy="10" r="2.5" />
+        </symbol>
+        <symbol id="ic-cash" viewBox="0 0 24 24">
+          <rect x="3" y="6" width="18" height="12" rx="2" />
+          <circle cx="12" cy="12" r="2.6" />
+        </symbol>
+        <symbol id="ic-target" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="4" />
+          <circle cx="12" cy="12" r=".8" />
+        </symbol>
+        <symbol id="ic-doc" viewBox="0 0 24 24">
+          <path d="M7 3h7l5 5v13H7z" />
+          <path d="M14 3v5h5M10 13h6M10 17h6" />
+        </symbol>
+        <symbol id="ic-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+        <symbol id="G" viewBox="0 0 48 48">
+          <path
+            fill="#EA4335"
+            d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+          />
+          <path
+            fill="#4285F4"
+            d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+          />
+          <path
+            fill="#34A853"
+            d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.36-8.16 2.36-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+          />
+        </symbol>
+      </defs>
+    </svg>
+
+    <!-- ==== Scroll progress bar and top colour strip ==== -->
+    <div class="prog" id="prog"></div>
+    <div class="strip" aria-hidden="true"><div class="wrap"></div></div>
+    <!-- ==== Header: logo, navigation, Book a demo, Sign in, phone menu ==== -->
+    <header id="hdr">
+      <div class="wrap">
+        <a class="brand" href="#top"
+          ><img src="assets/img/eversoft-logo.png" alt="EverSoft" />EverSoft <b>HRMS</b></a
+        >
+        <nav>
+          <a href="#mods">Modules</a><a href="#about">Why HRMS</a><a href="#svc">For your role</a
+          ><a href="#inside">Features</a><a href="#careers">How it works</a>
+        </nav>
+        <button class="btn hbook" type="button" data-book>Book a demo</button>
+        <a class="btn g header-cta" href="/login">Sign in</a>
+        <button
+          class="navbtn"
+          id="navbtn"
+          type="button"
+          aria-label="Menu"
+          aria-expanded="false"
+          aria-controls="mnav"
+        >
+          <i></i><i></i><i></i>
+        </button>
+      </div>
+      <div class="mnav" id="mnav" hidden>
+        <a href="#mods">Modules</a><a href="#about">Why HRMS</a><a href="#svc">For your role</a
+        ><a href="#inside">Features</a><a href="#careers">How it works</a><a href="#contact">Contact</a>
+        <button class="btn g" type="button" data-book>Book a demo</button>
+      </div>
+    </header>
+
+    <!-- ==== Hero: headline, call to action, dashboard preview, phone role slides ==== -->
+    <section class="hero" id="top">
+      <div class="bg"></div>
+      <div class="blob a"></div>
+      <div class="blob b"></div>
+      <div class="scene3d" aria-hidden="true">
+        <div class="floor"></div>
+        <div class="pane p1"></div>
+        <div class="pane p2"></div>
+        <div class="pane p3"></div>
+        <div class="pane p4"></div>
+        <div class="pane p5"></div>
+      </div>
+      <div class="wrap">
+        <div>
+          <span class="kick"><i></i>Your people. One platform.</span>
+          <h1 aria-label="One sign-in for your whole workday.">
+            <span class="w" style="animation-delay: 0.3s">One</span>
+            <span class="w" style="animation-delay: 0.38s">sign&#8209;in</span>
+            <span class="w" style="animation-delay: 0.46s">for</span>
+            <span class="w" style="animation-delay: 0.54s">your</span>
+            <span class="w hl" style="animation-delay: 0.62s">whole</span>
+            <span class="w hl" style="animation-delay: 0.7s">workday.</span>
+          </h1>
+          <p class="sub">
+            Check in, apply for leave, see payslips, track tasks and chat with your team across our USA and
+            India offices.
+          </p>
+          <div class="ctas">
+            <a class="btn w" href="/login">
+              Sign in to HRMS <svg><use href="#ic-arrow" /></svg>
+            </a>
+          </div>
+          <div class="chips">
+            <span>✓ GPS check-in</span><span>✓ Payroll &amp; payslips</span><span>✓ AI resume scoring</span
+            ><span>✓ Role-based access</span>
+          </div>
+        </div>
+        <div class="preview" role="group" aria-label="Dashboard preview with sample data, one for each role">
+          <div class="app" id="app">
+            <div class="bar"><i></i><i></i><i></i><span id="pv-title">HR DASHBOARD</span></div>
+            <div class="bd pvx">
+              <div class="sd" id="pv-sd">
+                <div class="bi"><img src="assets/img/eversoft-logo.png" alt="EverSoft" />Eversoft</div>
+              </div>
+              <div class="mn" id="pv-mn"></div>
+            </div>
+          </div>
+          <span class="tag">PEEK INSIDE HRMS</span>
+          <div class="pvnav" id="pvnav"></div>
+          <div class="fl f1"><b>92%</b>on time this month</div>
+
+          <div class="fl f2"><i>✓</i>Leave approved</div>
+        </div>
+        <div class="mroles" id="mroles" aria-label="What each role sees in HRMS. Swipe sideways.">
+          <div class="mr-hint">
+            <b>HRMS for every role</b><span>Swipe <i aria-hidden="true">→</i></span>
+          </div>
+          <div class="mr-track" id="mr-track">
+            <article class="mr-card" style="--c: #3b82f6">
+              <div class="mr-top">
+                <span class="mr-role">Employee</span><span class="mr-page">Check In / Out</span>
+              </div>
+              <div class="mr-big mr-clock">09:02:00</div>
+              <div class="mr-sub"><i class="mr-ok"></i>Checked in at 9:02 AM</div>
+              <div class="mr-3">
+                <div><b>6h 40m</b><small>Working</small></div>
+                <div><b>0h 35m</b><small>Break</small></div>
+                <div><b>12</b><small>Leave left</small></div>
+              </div>
+              <div class="mr-cta">■ Check Out</div>
+            </article>
+            <article class="mr-card" style="--c: #06b6d4">
+              <div class="mr-top">
+                <span class="mr-role">Team Lead</span><span class="mr-page">Work Submissions</span>
+              </div>
+              <div class="mr-big">7 <small>to review</small></div>
+              <div class="mr-sub">3 leave requests are also waiting</div>
+              <div class="mr-3">
+                <div><b>3</b><small>Leave requests</small></div>
+                <div><b>31</b><small>Approved</small></div>
+                <div><b>12</b><small>This week</small></div>
+              </div>
+              <ul class="mr-list">
+                <li>
+                  <i style="background: #7c6cf2">AS</i
+                  ><span><b>Weekly status report</b><small>Aarav Sharma</small></span
+                  ><em class="o">Pending</em>
+                </li>
+                <li>
+                  <i style="background: #10b981">RM</i
+                  ><span><b>Client deck v2</b><small>Rohan Mehta</small></span
+                  ><em class="g">Approved</em>
+                </li>
+              </ul>
+            </article>
+            <article class="mr-card" style="--c: #7c6cf2">
+              <div class="mr-top"><span class="mr-role">HR</span><span class="mr-page">Dashboard</span></div>
+              <div class="mr-big">148 <small>employees</small></div>
+              <div class="mr-sub">↑ 7 joined this month</div>
+              <div class="mr-3">
+                <div><b>92%</b><small>Attendance</small></div>
+                <div><b>9</b><small>Open roles</small></div>
+                <div><b>11</b><small>To review</small></div>
+              </div>
+              <div class="mr-bars" aria-hidden="true">
+                <i style="height: 38%"></i><i style="height: 52%"></i><i style="height: 46%"></i
+                ><i style="height: 66%"></i><i style="height: 78%"></i><i style="height: 100%"></i>
+              </div>
+            </article>
+            <article class="mr-card" style="--c: #f59e0b">
+              <div class="mr-top">
+                <span class="mr-role">Recruiter</span><span class="mr-page">Recruit</span>
+              </div>
+              <div class="mr-big">214 <small>applications</small></div>
+              <div class="mr-sub">AI scores every resume against the role</div>
+              <div class="mr-3">
+                <div><b>38</b><small>Applied</small></div>
+                <div><b>21</b><small>Screening</small></div>
+                <div><b>9</b><small>Interview</small></div>
+              </div>
+              <div class="mr-pipe">
+                <div><span>Applied</span><i style="width: 100%"></i><b>38</b></div>
+                <div><span>Screening</span><i style="width: 58%"></i><b>21</b></div>
+                <div><span>Interview</span><i style="width: 28%"></i><b>9</b></div>
+                <div><span>Offer</span><i style="width: 16%"></i><b>5</b></div>
+              </div>
+            </article>
+            <article class="mr-card" style="--c: #10b981">
+              <div class="mr-top">
+                <span class="mr-role">Payroll Admin</span><span class="mr-page">Payroll</span>
+              </div>
+              <div class="mr-big">₹48.2L <small>net pay</small></div>
+              <div class="mr-sub">November 2026 pay run · Draft</div>
+              <div class="mr-3">
+                <div><b>138</b><small>Employees</small></div>
+                <div><b>11</b><small>Pay runs</small></div>
+                <div><b>2</b><small>On hold</small></div>
+              </div>
+              <div class="mr-cta">+ Generate Pay Run</div>
+            </article>
+          </div>
+          <div class="mr-dots" id="mr-dots" aria-hidden="true"></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="stats">
+      <div class="wrap">
+        <div class="box rv z">
+          <div class="s"><b data-c="9" data-s="">9</b><span>Roles, each with its own access</span></div>
+          <div class="s"><b data-c="5" data-s="">5</b><span>Work areas in one place</span></div>
+          <div class="s"><b data-c="30" data-s="+">30+</b><span>Screens, from check-in to payslip</span></div>
+          <div class="s"><b data-c="2" data-s="">2</b><span>Offices, USA and India</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==== Modules: Everything HR, in one place ==== -->
+    <section class="band" id="mods">
+      <div class="wrap ctr">
+        <div class="eyebrow rv">EverSoft HRMS</div>
+        <h2 class="h2 rv d1">Everything HR, in one place</h2>
+        <p class="lead rv d2">
+          Every module shares one employee record, so nothing is typed twice and every team sees the same
+          numbers.
+        </p>
+        <div class="mods">
+          <div class="mod rv">
+            <div class="im im-att"></div>
+            <span class="ic"
+              ><svg><use href="#ic-pin" /></svg
+            ></span>
+            <div class="t">
+              <b>Attendance</b><span>GPS check-in, WFH requests and a live team map</span
+              ><em>OPEN IN HRMS →</em>
+            </div>
+          </div>
+          <div class="mod rv d1">
+            <div class="im im-pay"></div>
+            <span class="ic"
+              ><svg><use href="#ic-cash" /></svg
+            ></span>
+            <div class="t">
+              <b>Payroll</b><span>Payslips, deductions and bank-ready exports</span><em>OPEN IN HRMS →</em>
+            </div>
+          </div>
+          <div class="mod rv d2">
+            <div class="im im-rec"></div>
+            <span class="ic"
+              ><svg><use href="#ic-target" /></svg
+            ></span>
+            <div class="t">
+              <b>Recruitment</b><span>Job board, AI resume scoring and live interviews</span
+              ><em>OPEN IN HRMS →</em>
+            </div>
+          </div>
+          <div class="mod rv d3">
+            <div class="im im-onb"></div>
+            <span class="ic"
+              ><svg><use href="#ic-doc" /></svg
+            ></span>
+            <div class="t">
+              <b>Onboarding</b><span>Documents, work authorization and approvals</span><em>OPEN IN HRMS →</em>
+            </div>
+          </div>
+        </div>
+        <div class="plus rv">
+          <span>Leave management</span><span>Task tracker</span><span>Work submissions</span
+          ><span>Team chat</span><span>Notifications</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==== About: why HRMS ==== -->
+    <section class="band mint about" id="about">
+      <div class="wrap">
+        <div class="pic">
+          <div class="p1 rv l"></div>
+          <div class="p2 rv r d2"></div>
+          <div class="yrs rv z d3"><b>9 roles</b><span>each sees only its own work</span></div>
+        </div>
+        <div>
+          <div class="eyebrow rv">Why HRMS</div>
+          <h2 class="h2 rv d1">One record for every employee</h2>
+          <p class="lead rv d2">
+            EverSoft HRMS keeps each person's profile, attendance, leave, payroll and documents together.
+            Something entered once is seen by every team that needs it, so nothing is typed twice.
+          </p>
+          <div class="vm">
+            <div class="vmc rv d2">
+              <b>For employees</b
+              ><span
+                >Check in, apply for leave, download payslips and chat with your team from one place.</span
+              >
+            </div>
+            <div class="vmc rv d3">
+              <b>For HR and admins</b
+              ><span
+                >Approve requests, run payroll, hire and onboard without switching tools or re-entering
+                data.</span
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==== For your role ==== -->
+    <section class="band" id="svc">
+      <div class="wrap ctr">
+        <div class="eyebrow rv">For your role</div>
+        <h2 class="h2 rv d1">The right screens for each person</h2>
+        <p class="lead rv d2">Everyone signs in to the same HRMS and sees only what their role needs.</p>
+        <div class="rtabs" id="rtabs" role="tablist" aria-label="Choose a role">
+          <button type="button" role="tab" class="on" data-i="0">Employees</button
+          ><button type="button" role="tab" data-i="1">Managers</button
+          ><button type="button" role="tab" data-i="2">HR &amp; payroll</button
+          ><button type="button" role="tab" data-i="3">Recruiters</button>
+        </div>
+        <div class="svc">
+          <div class="sv rv">
+            <span class="icw"
+              ><svg><use href="#ic-staff" /></svg></span
+            ><b>Employees</b
+            ><span>Check in and out, apply for leave, see payslips, track tasks and submit your work.</span>
+            <ul>
+              <li>Check in and out</li>
+              <li>Leave requests</li>
+              <li>Payslips</li>
+              <li>Tasks and work reports</li>
+            </ul>
+          </div>
+          <div class="sv rv d1">
+            <span class="icw"
+              ><svg><use href="#ic-cons" /></svg></span
+            ><b>Managers &amp; team leads</b
+            ><span
+              >Approve leave and corrections, review work submissions and follow your team's attendance.</span
+            >
+            <ul>
+              <li>Leave approvals</li>
+              <li>Attendance corrections</li>
+              <li>Work reviews</li>
+              <li>Team attendance</li>
+            </ul>
+          </div>
+          <div class="sv rv d2">
+            <span class="icw"
+              ><svg><use href="#ic-qa" /></svg></span
+            ><b>HR &amp; payroll</b
+            ><span>Employee records, leave policy, pay runs, payslips and salary components.</span>
+            <ul>
+              <li>Employee records</li>
+              <li>Leave policy</li>
+              <li>Pay runs and payslips</li>
+              <li>Onboarding</li>
+            </ul>
+          </div>
+          <div class="sv rv d3">
+            <span class="icw"
+              ><svg><use href="#ic-target" /></svg></span
+            ><b>Recruiters</b
+            ><span>Job board, AI resume scoring, live interviews, bench sales and candidate onboarding.</span>
+            <ul>
+              <li>Job board</li>
+              <li>AI resume scoring</li>
+              <li>F2F interviews</li>
+              <li>Bench sales</li>
+            </ul>
+          </div>
+        </div>
+        <div class="inds rv">
+          <span>Role-based access</span><span>One-time email codes</span><span>Works on your phone</span
+          ><span>Live notifications</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==== Inside HRMS: features ==== -->
+    <section class="band mint" id="inside">
+      <div class="wrap ctr">
+        <div class="eyebrow rv">Inside HRMS</div>
+        <h2 class="h2 rv d1">Built for the whole employee journey</h2>
+        <p class="lead rv d2">
+          From the day a candidate applies to the day their payslip arrives, every step happens in the same
+          place.
+        </p>
+        <div class="fts">
+          <div class="ft rv">
+            <span class="icw"
+              ><svg><use href="#ic-pin" /></svg></span
+            ><b>Attendance you can trust</b
+            ><span
+              >GPS check-in inside office geofences, work-from-home requests, live team presence and
+              correction requests when someone forgets to check out.</span
+            >
+          </div>
+          <div class="ft rv d1">
+            <span class="icw"
+              ><svg><use href="#ic-doc" /></svg></span
+            ><b>Leave without the emails</b
+            ><span
+              >Leave types and balances follow the company policy. Employees apply in a few taps and managers
+              approve from the same screen.</span
+            >
+          </div>
+          <div class="ft rv d2">
+            <span class="icw"
+              ><svg><use href="#ic-cash" /></svg></span
+            ><b>Payroll in a few clicks</b
+            ><span
+              >Generate the monthly pay run, review salary components and deductions, and publish payslips
+              that employees can download.</span
+            >
+          </div>
+          <div class="ft rv">
+            <span class="icw"
+              ><svg><use href="#ic-target" /></svg></span
+            ><b>Hiring with AI help</b
+            ><span
+              >Post jobs, let AI score every resume against the role, run face-to-face interviews and keep
+              bench sales moving.</span
+            >
+          </div>
+          <div class="ft rv d1">
+            <span class="icw"
+              ><svg><use href="#ic-staff" /></svg></span
+            ><b>Onboarding before day one</b
+            ><span
+              >Documents, work authorization, verification, IT assets and payroll details are collected and
+              checked before a new joiner starts.</span
+            >
+          </div>
+          <div class="ft rv d2">
+            <span class="icw"
+              ><svg><use href="#ic-cons" /></svg></span
+            ><b>Work that stays visible</b
+            ><span
+              >Task tracker, work submissions with reviews, employee chat and live notifications keep every
+              team in step.</span
+            >
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==== How it works: steps ==== -->
+    <section class="band" id="careers">
+      <div class="wrap ctr">
+        <div class="eyebrow rv">How it works</div>
+        <h2 class="h2 rv d1">Your day in three steps</h2>
+        <p class="lead rv d2">From signing in to getting your work done.</p>
+        <div class="steps rv" id="steps">
+          <span class="line"></span>
+          <div class="st">
+            <div class="n">1</div>
+            <b>Sign in</b><span>Use your work email and the one-time code sent to your inbox.</span>
+          </div>
+          <div class="st">
+            <div class="n">2</div>
+            <b>Check in</b><span>Mark your day from the office or from home, with your location.</span>
+          </div>
+          <div class="st">
+            <div class="n">3</div>
+            <b>Get things done</b
+            ><span>Apply for leave, update tasks, see payslips and message your team.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==== Closing band ==== -->
+    <section class="para">
+      <div class="pbg" id="pbg"></div>
+      <div class="wrap">
+        <h2 class="rv">Less paperwork. More people.</h2>
+        <p class="rv d1">
+          EverSoft HRMS handles attendance, leave, payroll and hiring in one place, so everyone spends less
+          time on forms.
+        </p>
+        <a class="btn w rv d2" href="/login">
+          Sign in to your workspace <svg><use href="#ic-arrow" /></svg></a
+        ><button class="btn o rv d2 pbook" type="button" data-book>Book a demo</button>
+      </div>
+    </section>
+
+    <!-- ==== Company logos strip ==== -->
+    <div class="marq" aria-label="Companies we work with">
+      <div>
+        <span class="lg tall"
+          ><img
+            src="assets/logos/wells-fargo.svg"
+            alt="Wells Fargo"
+            onerror="this.parentNode.textContent=this.alt" /></span
+        ><span class="lg"
+          ><img
+            src="assets/logos/lpl-financial.svg"
+            alt="LPL Financial"
+            onerror="this.parentNode.textContent=this.alt" /></span
+        ><span class="lg"
+          ><img
+            src="assets/logos/capgemini.svg"
+            alt="Capgemini"
+            onerror="this.parentNode.textContent=this.alt" /></span
+        ><span class="lg"
+          ><img
+            src="assets/logos/deloitte.svg"
+            alt="Deloitte"
+            onerror="this.parentNode.textContent=this.alt" /></span
+        ><span class="lg"
+          ><img
+            src="assets/logos/coforge.png"
+            alt="Coforge"
+            onerror="this.parentNode.textContent=this.alt" /></span
+        ><span class="lg">R2 Global</span><span class="lg">TechRealty LLC</span
+        ><span class="lg tall"
+          ><img
+            src="assets/logos/wells-fargo.svg"
+            alt="Wells Fargo"
+            onerror="this.parentNode.textContent=this.alt" /></span
+        ><span class="lg"
+          ><img
+            src="assets/logos/lpl-financial.svg"
+            alt="LPL Financial"
+            onerror="this.parentNode.textContent=this.alt" /></span
+        ><span class="lg"
+          ><img
+            src="assets/logos/capgemini.svg"
+            alt="Capgemini"
+            onerror="this.parentNode.textContent=this.alt" /></span
+        ><span class="lg"
+          ><img
+            src="assets/logos/deloitte.svg"
+            alt="Deloitte"
+            onerror="this.parentNode.textContent=this.alt" /></span
+        ><span class="lg"
+          ><img
+            src="assets/logos/coforge.png"
+            alt="Coforge"
+            onerror="this.parentNode.textContent=this.alt" /></span
+        ><span class="lg">R2 Global</span><span class="lg">TechRealty LLC</span>
+      </div>
+    </div>
+
+    <!-- ==== Footer: help desk, offices, contact ==== -->
+    <footer id="contact">
+      <div class="wrap">
+        <div>
+          <a class="brand" href="#top"
+            ><img src="assets/img/eversoft-logo.png" alt="EverSoft" />EverSoft <b>HRMS</b></a
+          >
+          <p style="margin-top: 12px">
+            The HR platform for everyone at EverSoft Technologies, across our USA and India offices.
+          </p>
+        </div>
+        <div>
+          <h4>HR help desk</h4>
+          <ul>
+            <li>Mon – Fri: 9:00 am – 5:00 pm (EST)</li>
+            <li>Sat &amp; Sun: closed</li>
+          </ul>
+        </div>
+        <div>
+          <h4>USA office</h4>
+          <p>University Business Park, 10150 Mallard Creek Rd, Ste 107, Charlotte, NC 28262</p>
+          <p>+1 704 385 5541</p>
+        </div>
+        <div>
+          <h4>India office</h4>
+          <p>Manjeera Trinity Corporate, KPHB, Hyderabad 500072</p>
+          <p>+91 90630 07585</p>
+        </div>
+        <div class="copy"><span>© 2026 EverSoft Technologies</span><span>hr@eversoftit.com</span></div>
+      </div>
+    </footer>
+
+    <button class="totop" id="totop" type="button" aria-label="Back to top">↑</button>
+
+    <!-- ==== Pop-up: Book a demo ==== -->
+    <div class="modal" id="book" hidden role="dialog" aria-modal="true" aria-labelledby="bk-title">
+      <div class="mbox bbox">
+        <button class="mclose" type="button" aria-label="Close" data-book-close>×</button>
+        <div class="mside">
+          <div class="brand">
+            <img src="assets/img/eversoft-logo.png" alt="EverSoft" />EverSoft <b>HRMS</b>
+          </div>
+          <blockquote>See HRMS in action.</blockquote>
+          <ul class="bpts">
+            <li>A live walkthrough with our team</li>
+            <li>Focused on the screens your role uses</li>
+            <li>Time for your questions</li>
+          </ul>
+        </div>
+        <div class="login bform">
+          <form id="bk-form" novalidate data-endpoint="">
+            <h2 id="bk-title">Book a demo</h2>
+            <p class="lsub">Leave your details and we'll get in touch to arrange it.</p>
+            <div class="f">
+              <label for="bk-name">Full name <i class="req" aria-hidden="true">*</i></label
+              ><input
+                id="bk-name"
+                name="name"
+                type="text"
+                placeholder="Your name"
+                autocomplete="name"
+                required
+              /><small class="err" id="bk-name-e"></small>
+            </div>
+            <div class="f">
+              <label for="bk-email">Email <i class="req" aria-hidden="true">*</i></label
+              ><input
+                id="bk-email"
+                name="email"
+                type="email"
+                placeholder="you@company.com"
+                autocomplete="email"
+                required
+              /><small class="err" id="bk-email-e"></small>
+            </div>
+            <div class="f">
+              <label for="bk-phone">Phone number <i class="opt">(optional)</i></label
+              ><input
+                id="bk-phone"
+                name="phone"
+                type="tel"
+                placeholder="+91 98765 43210"
+                autocomplete="tel"
+                inputmode="tel"
+              /><small class="err" id="bk-phone-e"></small>
+            </div>
+            <button class="btn g" type="submit" id="bk-submit">Book my demo</button>
+            <p class="secure">
+              <i class="req" aria-hidden="true">*</i> Name and email are required. We use these details only
+              to arrange your demo.
+            </p>
+            <p class="err bk-fail" id="bk-fail" role="alert"></p>
+          </form>
+          <div class="bdone" id="bk-done" hidden>
+            <span class="bok" aria-hidden="true">✓</span>
+            <h2 id="bk-done-h"></h2>
+            <p id="bk-done-p"></p>
+            <button class="btn g" type="button" data-book-close>Done</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="js/page-behaviour.js?v=3"></script>
+    <script src="js/depth-and-scroll-motion.js"></script>
+    <script src="js/dashboard-preview.js"></script>
+    <script src="js/book-demo.js?v=2"></script>
+    <script src="js/phone-menu.js"></script>
+    <script src="js/phone-role-cards.js?v=2"></script>
+    <script src="js/phone-sections.js"></script>
+  </body>
+</html>

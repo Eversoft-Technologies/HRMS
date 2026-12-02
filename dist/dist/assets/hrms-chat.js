@@ -308,6 +308,13 @@
     reply: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>',
     pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14l-1.6-2.1a2 2 0 0 1-.4-1.2V8a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v5.7a2 2 0 0 1-.4 1.2L5 17z"/></svg>',
     pinFill: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 2v2l1 1v6l2 3v2h-6v5l-1 1-1-1v-5H5v-2l2-3V5l1-1V2h8z"/></svg>',
+    printer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>',
+    bellOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="M18.6 13A17 17 0 0 1 18 8a6 6 0 0 0-9.3-5"/><path d="M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+    chevR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>',
+    common: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>',
+    // Starred messages: outline and filled star; the colour comes from CSS.
+    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.5 9.4 16.6 13.9 17.9 20.5 12 17.2 6.1 20.5 7.4 13.9 2.5 9.4 9.1 8.6 12 2.5"/></svg>',
+    starFill: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.5 9.4 16.6 13.9 17.9 20.5 12 17.2 6.1 20.5 7.4 13.9 2.5 9.4 9.1 8.6 12 2.5"/></svg>',
     // Chevron used by the composer "tools" (^) button — points up when closed.
     caretUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>',
     caretDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
@@ -427,6 +434,16 @@
       "#" + ROOT_ID + " .hcx-reactpop{position:absolute;z-index:40;display:flex;gap:2px;padding:4px;border-radius:12px;background:var(--hcx-surface,#fff);border:1px solid var(--hcx-line,#e2e8f0);box-shadow:0 8px 24px rgba(0,0,0,.18);}",
       "#" + ROOT_ID + " .hcx-reactpop button{border:none;background:transparent;font-size:18px;width:32px;height:32px;border-radius:8px;cursor:pointer;}",
       "#" + ROOT_ID + " .hcx-reactpop button:hover{background:rgba(37,99,235,.1);}",
+      // Star picker: one row of 5 coloured stars with labels underneath (Cliq-style).
+      "#" + ROOT_ID + " .hcx-starpop{position:absolute;z-index:40;padding:4px;border-radius:12px;background:var(--hcx-surface,#fff);border:1px solid var(--hcx-line,#e2e8f0);box-shadow:0 8px 24px rgba(0,0,0,.18);}",
+      "#" + ROOT_ID + " .hcx-starpop .row{display:flex;}",
+      "#" + ROOT_ID + " .hcx-starpop .row button{display:flex;flex-direction:column;align-items:center;gap:3px;border:none;background:transparent;color:var(--hcx-text);font:500 11.5px inherit;font-family:inherit;padding:6px 9px;border-radius:8px;cursor:pointer;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-starpop .row button + button{border-left:1px solid var(--hcx-line,#eef2f7);border-radius:0;}",
+      "#" + ROOT_ID + " .hcx-starpop .row button:hover{background:var(--hcx-hover,rgba(37,99,235,.08));}",
+      "#" + ROOT_ID + " .hcx-starpop .row button.on{background:rgba(37,99,235,.12);font-weight:700;}",
+      "#" + ROOT_ID + " .hcx-starpop .row svg{width:18px;height:18px;}",
+      "#" + ROOT_ID + " .hcx-starpop .rm{display:block;width:100%;border:none;border-top:1px solid var(--hcx-line,#eef2f7);background:transparent;color:#ef4444;font:600 11.5px inherit;font-family:inherit;padding:6px 0 3px;margin-top:3px;cursor:pointer;}",
+      "#" + ROOT_ID + " .hcx-starpop .rm:hover{text-decoration:underline;}",
       "#" + ROOT_ID + " .hcx-mention{font-weight:700;color:var(--hcx-primary);}",
       "#" + ROOT_ID + " .hcx-msg.sent .hcx-mention{color:inherit;text-decoration:underline;}",
       "#" + ROOT_ID + " .hcx-mention.me{background:rgba(234,179,8,.25);border-radius:4px;padding:0 2px;}",
@@ -497,6 +514,20 @@
       "#" + ROOT_ID + " .hcx-menu button:hover{background:var(--hcx-hover);}",
       "#" + ROOT_ID + " .hcx-menu button.danger{color:var(--hcx-danger,#ef4444);}",
       "#" + ROOT_ID + " .hcx-menu button svg{width:15px;height:15px;}",
+      // Zoho Cliq-style room ⋯ menu: section headings (.hcx-msec) + icon tiles (.hcx-mi).
+      "#" + ROOT_ID + " .hcx-menu.cliq{min-width:270px;padding:8px 6px;max-height:calc(100vh - 90px);overflow-y:auto;}",
+      "#" + ROOT_ID + " .hcx-menu.cliq button{gap:12px;padding:6px 10px;font-weight:500;font-size:14px;}",
+      "#" + ROOT_ID + " .hcx-msec{display:flex;align-items:center;gap:10px;padding:8px 10px 4px;font-size:11.5px;font-weight:600;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-msec::after{content:'';flex:1;height:1px;background:var(--hcx-border);}",
+      "#" + ROOT_ID + " .hcx-mi{width:34px;height:34px;border-radius:9px;background:var(--hcx-hover);color:var(--hcx-muted);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}",
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-mi svg{width:17px;height:17px;}",
+      "#" + ROOT_ID + " .hcx-menu.cliq button.danger .hcx-mi{color:var(--hcx-danger,#ef4444);}",
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-chev{margin-left:auto;display:inline-flex;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-chev svg{width:15px;height:15px;}",
+      // Thin line between the sections and Channel settings / Delete / Leave.
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-mdiv{height:1px;background:var(--hcx-border);margin:6px 4px;}",
+      "#" + ROOT_ID + " .hcx-ci{display:inline-flex;vertical-align:middle;margin-right:4px;opacity:.7;}",
+      "#" + ROOT_ID + " .hcx-ci svg{width:12px;height:12px;}",
       // in-conversation search bar
       "#" + ROOT_ID + " .hcx-searchbar{display:flex;align-items:center;gap:8px;padding:8px 16px;background:var(--hcx-surface);border-bottom:1px solid var(--hcx-border);}",
       "#" + ROOT_ID + " .hcx-searchbar .si{display:flex;color:var(--hcx-muted);}",
@@ -583,6 +614,30 @@
       "#" + ROOT_ID + " .hcx-meta .tm{font-size:10.5px;opacity:.72;}",
       "#" + ROOT_ID + " .hcx-msg.sent .hcx-meta .tm{color:rgba(255,255,255,.85);}",
       "#" + ROOT_ID + " .hcx-meta svg{width:14px;height:14px;}",
+      // Star button next to the time: outline shows on hover, filled stays when starred.
+      "#" + ROOT_ID + " .hcx-starbtn{visibility:hidden;width:16px;height:16px;padding:0;border:none;border-radius:50%;background:transparent;color:inherit;opacity:.75;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;}",
+      "#" + ROOT_ID + " .hcx-msg:hover .hcx-starbtn,#" + ROOT_ID + " .hcx-starbtn:focus-visible,#" + ROOT_ID + " .hcx-starbtn.on{visibility:visible;}",
+      "#" + ROOT_ID + " .hcx-starbtn:hover{opacity:1;}",
+      "#" + ROOT_ID + " .hcx-starbtn.on{opacity:1;}",
+      "#" + ROOT_ID + " .hcx-meta .hcx-starbtn svg{width:12px;height:12px;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-starbtn.on{background:#fff;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-starbtn.on svg{width:11px;height:11px;}",
+      // Starred messages popup
+      "#" + ROOT_ID + " .hcx-modal.hcx-starmodal{max-width:720px;height:80%;}",
+      "#" + ROOT_ID + " .hcx-starmodal .hcx-modal-b{padding:0;flex:1;}",
+      "#" + ROOT_ID + " .hcx-startabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px 18px 0;}",
+      "#" + ROOT_ID + " .hcx-startabs .hcx-chip{display:inline-flex;align-items:center;gap:4px;}",
+      "#" + ROOT_ID + " .hcx-startabs .hcx-chip svg{width:12px;height:12px;}",
+      "#" + ROOT_ID + " .hcx-startabs .hcx-chip.on svg{filter:drop-shadow(0 0 1px #fff);}",
+      "#" + ROOT_ID + " .hcx-startools{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid var(--hcx-border);}",
+      "#" + ROOT_ID + " .hcx-startools .hcx-input{flex:1;padding:7px 11px;}",
+      "#" + ROOT_ID + " .hcx-starrow{display:flex !important;gap:10px;align-items:flex-start;}",
+      "#" + ROOT_ID + " .hcx-starrow .lead{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-starrow .lead svg{width:13px;height:13px;}",
+      "#" + ROOT_ID + " .hcx-starrow .body{flex:1;min-width:0;}",
+      "#" + ROOT_ID + " .hcx-starrow .who{font-size:12.5px;font-weight:700;color:var(--hcx-text);}",
+      "#" + ROOT_ID + " .hcx-starrow .who small{font-weight:400;color:var(--hcx-muted);margin-left:8px;font-size:11px;}",
+      "#" + ROOT_ID + " .hcx-starrow .hcx-mini{flex:none;align-self:center;}",
       "#" + ROOT_ID + " .hcx-tick{color:rgba(255,255,255,.85);display:inline-flex;align-items:center;margin-left:3px;}",
       "#" + ROOT_ID + " .hcx-tick svg{height:11px;width:auto;display:block;}",
       "#" + ROOT_ID + " .hcx-tick.read{color:#bfe0ff;}",
@@ -727,6 +782,11 @@
       "#" + ROOT_ID + " .hcx-mini.danger{color:#ef4444;border-color:rgba(239,68,68,.4);}",
       "#" + ROOT_ID + " .hcx-hint{font-size:12.5px;color:var(--hcx-muted);background:var(--hcx-bg);border:1px solid var(--hcx-border);border-radius:9px;padding:8px 10px;margin-bottom:12px;}",
 
+      // Touch screens (no hover): keep the outline star faintly visible so it can be tapped.
+      "@media (hover: none){",
+      "  #" + ROOT_ID + " .hcx-starbtn{visibility:visible;opacity:.5;}",
+      "}",
+
       // responsive
       "@media (max-width:820px){",
       "  #" + ROOT_ID + " .hcx-side{width:100%;min-width:0;position:absolute;inset:0;z-index:20;}",
@@ -840,7 +900,7 @@
 
   function updateNavBadge() {
     if (state.rooms && state.rooms.length && state.root && state.root.isConnected) {
-      setNavBadge(state.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0));
+      setNavBadge(state.rooms.reduce(function (n, r) { return isMuted(r.id) ? n : n + (r.unread || 0); }, 0));
       return;
     }
     if (!getSession().email) { setNavBadge(0); return; }
@@ -871,12 +931,13 @@
   // Unread total → message sound / pop-up for other conversations (hrms-sounds.js).
   function reportUnread() {
     if (!window.__hrmsAlerts) return;
-    window.__hrmsAlerts.chatUnread(state.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0), "chat-page");
+    window.__hrmsAlerts.chatUnread(state.rooms.reduce(function (n, r) { return isMuted(r.id) ? n : n + (r.unread || 0); }, 0), "chat-page");
   }
   // A message from someone else in the conversation that is open: sound only
   // when the tab is in the background (hrms-sounds.js decides).
   function reportIncoming(m) {
     if (!window.__hrmsAlerts || !m || m.sender_email === state.me.email) return;
+    if (state.activeRoomId != null && isMuted(state.activeRoomId)) return;
     window.__hrmsAlerts.chatMessage(m, state.activeRoom);
   }
 
@@ -1296,6 +1357,7 @@
     if (state.tab === "threads") return renderThreadsList(list);
     if (state.tab === "people") return renderPeopleList(list);
     var rooms = roomsForTab();
+    rooms = sortPinned(rooms);
 
     if (!rooms.length) {
       var msg =
@@ -1326,7 +1388,7 @@
           '<div class="hcx-row' + (r.id === state.activeRoomId ? " on" : "") + '" data-room="' + r.id + '">' +
           av +
           '<div class="hcx-mid"><div class="hcx-rn">' + esc(name) + '</div><div class="hcx-rl">' + esc(last) + "</div></div>" +
-          '<div class="hcx-right"><span class="hcx-rt">' + esc(time) + "</span>" + badge + "</div>" +
+          '<div class="hcx-right"><span class="hcx-rt">' + convIcons(r) + esc(time) + "</span>" + badge + "</div>" +
           "</div>"
         );
       })
@@ -1705,7 +1767,7 @@
       '<div class="hcx-msg ' + (sent ? "sent" : "recv") + (consecutive ? " cons" : "") + '"' + rowAttr + ">" +
       av +
       '<div class="hcx-bubble">' + senderLabel + body +
-      '<div class="hcx-meta">' + pinnedTag + editedLabel + '<span class="tm">' + esc(fmtTimeOf(msgDate(m))) + "</span>" + tick + "</div>" +
+      '<div class="hcx-meta">' + pinnedTag + editedLabel + starBtnHTML(m) + '<span class="tm">' + esc(fmtTimeOf(msgDate(m))) + "</span>" + tick + "</div>" +
       "</div>" + actions + "</div>"
     );
   }
@@ -1765,6 +1827,208 @@
     apiPost("/api/chat/message/" + mid + "/react", { emoji: emoji })
       .then(function (res) { applyReactions(mid, res.reactions || []); })
       .catch(function (e) { console.warn("[hcx] reaction failed", e); });
+  }
+
+  // ── starred messages (private to me; one category per message)
+  // The only source of star colours and labels. Keys match the backend
+  // (api/chat_extras.STAR_CATEGORIES).
+  var STAR_CATS = [
+    { key: "important", label: "Important", color: "#ef4444" },
+    { key: "todo", label: "To-do", color: "#22c55e" },
+    { key: "note", label: "Note", color: "#f59e0b" },
+    { key: "manager", label: "Manager", color: "#06b6d4" },
+    { key: "followup", label: "Follow-up", color: "#3b4fd8" }
+  ];
+
+  function starCat(key) {
+    for (var i = 0; i < STAR_CATS.length; i++) if (STAR_CATS[i].key === key) return STAR_CATS[i];
+    return null;
+  }
+
+  // The star button inside the bubble, just left of the time. Outline (shown
+  // on hover) when not starred; filled in the category colour when starred.
+  function starBtnHTML(m) {
+    if (!m || m.id == null || m.is_deleted) return "";
+    var c = starCat(m.star);
+    if (!c) {
+      return '<button type="button" class="hcx-starbtn" data-act="star-open" aria-label="Star message" title="Star">' + ICON.star + "</button>";
+    }
+    return '<button type="button" class="hcx-starbtn on" data-act="star-open" aria-label="Star message" title="Starred: ' +
+      esc(c.label) + '" style="color:' + c.color + '">' + ICON.starFill + "</button>";
+  }
+
+  function closeStarPop() {
+    var old = state.root && state.root.querySelector(".hcx-starpop");
+    if (old) old.remove();
+  }
+
+  // Same placement as openReactPop(): above the button, or below if no room.
+  function openStarPop(btn, mid) {
+    closeStarPop();
+    var m = findMsgById(mid);
+    if (!m || !state.root) return;
+    var cur = starCat(m.star) ? m.star : null;
+    var pop = document.createElement("div");
+    pop.className = "hcx-starpop";
+    pop.setAttribute("role", "group");
+    pop.setAttribute("aria-label", "Star category");
+    pop.innerHTML = '<div class="row">' + STAR_CATS.map(function (c) {
+      var on = c.key === cur;
+      return '<button type="button" data-act="star-pick" data-mid="' + esc(mid) + '" data-cat="' + c.key + '"' +
+        (on ? ' class="on"' : "") + ' aria-pressed="' + (on ? "true" : "false") + '">' +
+        '<span style="color:' + c.color + '">' + ICON.star + "</span>" + esc(c.label) + "</button>";
+    }).join("") + "</div>" +
+      (cur ? '<button type="button" class="rm" data-act="star-pick" data-mid="' + esc(mid) + '" data-cat="">Remove star</button>' : "");
+    state.root.appendChild(pop);
+    var r = btn.getBoundingClientRect(), base = state.root.getBoundingClientRect();
+    var top = r.top - base.top - pop.offsetHeight - 6;
+    if (top < 4) top = r.bottom - base.top + 6;
+    pop.style.top = top + "px";
+    pop.style.left = Math.max(4, Math.min(r.left - base.left - pop.offsetWidth / 2, base.width - pop.offsetWidth - 4)) + "px";
+  }
+
+  // Save a star (category key) or remove it (null). Like toggleReaction():
+  // update the screen first, then tell the server; put the old value back if
+  // the server says no. Works for messages outside the open chat too (popup).
+  function setStar(mid, cat) {
+    cat = starCat(cat) ? cat : null;
+    var m = findMsgById(mid);
+    var old = m ? (m.star || null) : null;
+    if (m) { m.star = cat; state.keepScroll = true; renderMessages(); }
+    var url = "/api/chat/message/" + encodeURIComponent(mid) + "/star";
+    var call = cat ? apiPost(url, { category: cat }) : apiFetch("DELETE", url);
+    return call.catch(function (e) {
+      console.warn("[hcx] star failed", e);
+      var m2 = findMsgById(mid);
+      if (m2) { m2.star = old; state.keepScroll = true; renderMessages(); }
+      toast("Couldn't update the star");
+      throw e;
+    });
+  }
+
+  // ── Starred Messages popup (⋯ menu → Starred Messages)
+  function openStarred() {
+    var room = state.activeRoom;
+    state.starView = { cat: "", scope: room ? "room" : "all", roomId: room ? room.id : null, q: "", items: [], loading: true, error: false, seq: 0, timer: null };
+    var tabs = [{ key: "", label: "All" }].concat(STAR_CATS).map(function (c) {
+      return '<button type="button" class="hcx-chip' + (c.key ? "" : " on") + '" data-act="star-tab" data-cat="' + c.key + '">' +
+        (c.color ? '<span style="color:' + c.color + ';display:inline-flex">' + ICON.starFill + "</span>" : "") + esc(c.label) + "</button>";
+    }).join("");
+    var scope = room
+      ? '<button type="button" class="hcx-chip on" data-act="star-scope" data-scope="room">This chat</button>' +
+        '<button type="button" class="hcx-chip" data-act="star-scope" data-scope="all">All chats</button>'
+      : "";
+    var bg = openModal(
+      '<div class="hcx-modal-h"><h3>Starred Messages</h3><button class="hcx-modal-x" data-act="modal-close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="hcx-startabs" data-role="star-tabs">' + tabs + "</div>" +
+      '<div class="hcx-startools"><input class="hcx-input" data-role="star-search" type="search" placeholder="Search in starred messages" aria-label="Search in starred messages">' +
+      '<span data-role="star-scopes">' + scope + "</span></div>" +
+      '<div class="hcx-modal-b" data-role="star-list"></div>');
+    var box = bg.querySelector(".hcx-modal");
+    if (box) box.classList.add("hcx-starmodal");
+    loadStarred();
+  }
+
+  function starListEl() { return state.root && state.root.querySelector('[data-role="star-list"]'); }
+
+  function loadStarred() {
+    var sv = state.starView;
+    if (!sv) return;
+    var seq = ++sv.seq;
+    sv.loading = true; sv.error = false;
+    renderStarred();
+    var qs = [];
+    if (sv.scope === "room" && sv.roomId != null) qs.push("room_id=" + encodeURIComponent(sv.roomId));
+    if (sv.cat) qs.push("category=" + encodeURIComponent(sv.cat));
+    if (sv.q) qs.push("q=" + encodeURIComponent(sv.q));
+    apiGet("/api/chat/stars" + (qs.length ? "?" + qs.join("&") : ""))
+      .then(function (list) {
+        if (state.starView !== sv || seq !== sv.seq) return;   // a newer search took over
+        sv.items = (Array.isArray(list) ? list : []).map(stampMsg);
+        sv.loading = false;
+        renderStarred();
+      })
+      .catch(function () {
+        if (state.starView !== sv || seq !== sv.seq) return;
+        sv.items = []; sv.loading = false; sv.error = true;
+        renderStarred();
+      });
+  }
+
+  // "Sender » Chat", like Cliq: channel → "Sender » #name";
+  // direct chat → "Other » You" or "You » Other".
+  function starRowTitle(x) {
+    var mine = x.sender_email === state.me.email;
+    var who = mine ? "You" : (x.sender_name || x.sender_email || "");
+    var where = x.is_group ? "#" + (x.room_label || "") : (mine ? (x.room_label || "") : "You");
+    return esc(who) + " » " + esc(where);
+  }
+
+  function renderStarred() {
+    var sv = state.starView, list = starListEl();
+    if (!sv || !list) return;
+    if (sv.loading && !sv.items.length) { list.innerHTML = '<div class="hcx-empty">Loading…</div>'; return; }
+    if (sv.error) { list.innerHTML = '<div class="hcx-empty">Couldn\'t load starred messages.<small>Please try again.</small></div>'; return; }
+    if (!sv.items.length) {
+      list.innerHTML = (sv.cat || sv.q)
+        ? '<div class="hcx-empty">No starred messages match.<small>Try another category or search.</small></div>'
+        : '<div class="hcx-empty">No starred messages yet.<small>Hover a message and tap the ☆ next to its time.</small></div>';
+      return;
+    }
+    list.innerHTML = sv.items.map(function (x) {
+      var c = starCat(x.category);
+      var d = msgDate(x);
+      var when = dayLabelOf(d) === "Today" ? fmtTimeOf(d) : dayLabelOf(d) + " " + fmtTimeOf(d);
+      var name = x.sender_name || (x.sender_email || "").split("@")[0];
+      return '<div class="hcx-trow hcx-starrow" data-act="star-row" data-room-id="' + esc(x.room_id) + '" data-mid="' + esc(x.id) + '">' +
+        '<div class="lead">' + avatarHTML(name, x.sender_email, "", "sm") +
+        (c ? '<span style="color:' + c.color + ';display:inline-flex" title="' + esc(c.label) + '">' + ICON.starFill + "</span>" : "") + "</div>" +
+        '<div class="body"><div class="who">' + starRowTitle(x) + "<small>" + esc(when) + "</small></div>" +
+        '<div class="txt">' + esc(x.text) + "</div></div>" +
+        '<button type="button" class="hcx-mini" data-act="star-un" data-mid="' + esc(x.id) + '">Un-star</button></div>';
+    }).join("");
+  }
+
+  function setStarTab(cat) {
+    var sv = state.starView;
+    if (!sv) return;
+    sv.cat = starCat(cat) ? cat : "";
+    var tabs = state.root.querySelectorAll('[data-role="star-tabs"] .hcx-chip');
+    tabs.forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-cat") === sv.cat); });
+    loadStarred();
+  }
+
+  function setStarScope(scope) {
+    var sv = state.starView;
+    if (!sv) return;
+    sv.scope = scope === "room" && sv.roomId != null ? "room" : "all";
+    var btns = state.root.querySelectorAll('[data-role="star-scopes"] .hcx-chip');
+    btns.forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-scope") === sv.scope); });
+    loadStarred();
+  }
+
+  // Search waits 0.3 s after the last key press.
+  function onStarSearch(val) {
+    var sv = state.starView;
+    if (!sv) return;
+    if (sv.timer) clearTimeout(sv.timer);
+    sv.timer = setTimeout(function () {
+      sv.timer = null;
+      sv.q = String(val || "").trim();
+      loadStarred();
+    }, 300);
+  }
+
+  // Un-star from the popup: drop the row now, put it back if saving fails.
+  function unstarFromList(mid) {
+    var sv = state.starView;
+    if (!sv) return;
+    var at = sv.items.findIndex(function (x) { return String(x.id) === String(mid); });
+    var row = at !== -1 ? sv.items.splice(at, 1)[0] : null;
+    renderStarred();
+    setStar(mid, null).catch(function () {
+      if (row && state.starView === sv) { sv.items.splice(Math.min(at, sv.items.length), 0, row); renderStarred(); }
+    });
   }
 
   function applyReactions(mid, reactions) {
@@ -2825,7 +3089,8 @@
                           cur.message !== m.message || cur.is_read !== m.is_read ||
                           cur.seen !== m.seen ||
                           cur.is_pinned !== m.is_pinned || cur.is_pin_active !== m.is_pin_active ||
-                          cur.pinned_by !== m.pinned_by)) {
+                          cur.pinned_by !== m.pinned_by ||
+                          (cur.star || null) !== (m.star || null))) {
                 cur.is_deleted = m.is_deleted;
                 cur.edited = m.edited;
                 cur.message = m.message;
@@ -2835,6 +3100,7 @@
                 cur.is_pin_active = m.is_pin_active;
                 cur.pinned_by = m.pinned_by;
                 cur.pin_expires_at = m.pin_expires_at;
+                cur.star = m.star || null;
                 if (m.is_deleted) cur.attachment_url = "";
                 added = true;
               }
@@ -3233,7 +3499,9 @@
       if (!(t.closest && t.closest(".hcx-toolswrap"))) closeToolsMenu();
 
       if (act !== "react-open" && !(t.closest && t.closest(".hcx-reactpop"))) closeReactPop();
+      if (act !== "star-open" && !(t.closest && t.closest(".hcx-starpop"))) closeStarPop();
       if (act !== "mention-pick") closeMentionPop();
+      if (act && act.indexOf("menu-") === 0 && act !== "menu-schedule") return handleMenuAct(act, actEl);
       if (act === "react-open") {
         e.stopPropagation();
         var rm0 = actEl.closest(".hcx-msg");
@@ -3241,6 +3509,26 @@
         return;
       }
       if (act === "react-pick") { closeReactPop(); return toggleReaction(actEl.getAttribute("data-mid"), actEl.getAttribute("data-emoji")); }
+      if (act === "star-open") {
+        e.stopPropagation();
+        var sm0 = actEl.closest(".hcx-msg");
+        if (sm0) openStarPop(actEl, sm0.getAttribute("data-mid"));
+        return;
+      }
+      if (act === "star-pick") {
+        closeStarPop();
+        setStar(actEl.getAttribute("data-mid"), actEl.getAttribute("data-cat") || null).catch(function () {});
+        return;
+      }
+      if (act === "star-tab") return setStarTab(actEl.getAttribute("data-cat"));
+      if (act === "star-scope") return setStarScope(actEl.getAttribute("data-scope"));
+      if (act === "star-un") { e.stopPropagation(); return unstarFromList(actEl.getAttribute("data-mid")); }
+      if (act === "star-row") {
+        var srRoom = actEl.getAttribute("data-room-id"), srMid = actEl.getAttribute("data-mid");
+        closeModal();
+        state.starView = null;
+        return openRoomAt(srRoom, { msg: srMid });
+      }
       if (act === "react-toggle") {
         var rm1 = actEl.closest(".hcx-msg");
         if (rm1) toggleReaction(rm1.getAttribute("data-mid"), actEl.getAttribute("data-emoji"));
@@ -3264,6 +3552,7 @@
       if (act === "pick-direct") { closeModal(); return openNewDirect(); }
       if (act === "pick-channel") { closeModal(); return openNewChannel(); }
       if (act === "schedule") return openScheduleMeeting();
+      if (act === "menu-schedule") { closeRoomMenu(); return openScheduleMeeting(); }
       if (act === "meet-now") return startInstantMeeting(actEl);
       if (act === "send") return sendMessage();
       if (act === "tools") { e.stopPropagation(); return toggleToolsMenu(); }
@@ -3382,11 +3671,20 @@
       if (e.target.getAttribute("data-role") === "msg-search") {
         runSearch(e.target.value);
       }
+      if (e.target.getAttribute("data-role") === "star-search") {
+        onStarSearch(e.target.value);
+      }
     });
 
     // Keyboard: Enter to send; in the edit box Enter saves, Esc cancels.
     root.addEventListener("keydown", function (e) {
       var role = e.target.getAttribute && e.target.getAttribute("data-role");
+      // Escape closes the star picker if it is open.
+      if (e.key === "Escape" && state.root.querySelector(".hcx-starpop")) {
+        e.preventDefault();
+        closeStarPop();
+        return;
+      }
       // Escape closes the composer tools menu / emoji / translate popover first.
       if (e.key === "Escape" && state.toolsOpen) {
         e.preventDefault();
@@ -3728,29 +4026,204 @@
     renderList();
   }
 
-  // ───────────────────────────────────────────── room ⋯ menu (delete / leave)
+  // ── per-user browser storage helpers (pins, mutes)
+  function lsKey(name) {
+    return "hcx_" + String(state.me.email || getSession().email || "anon").toLowerCase() + "_" + name;
+  }
+  function lsGet(name, fallback) {
+    try { var v = JSON.parse(localStorage.getItem(lsKey(name)) || "null"); return v == null ? fallback : v; }
+    catch (_) { return fallback; }
+  }
+  function lsSet(name, val) { try { localStorage.setItem(lsKey(name), JSON.stringify(val)); } catch (_) {} }
+
+
+  function toast(msg, actionLabel, actionFn) {
+    var t = document.createElement("div");
+    t.style.cssText = "position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483600;background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font:600 13px Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;gap:14px;align-items:center;max-width:90vw;";
+    var s = document.createElement("span"); s.textContent = msg; t.appendChild(s);
+    if (actionLabel && actionFn) {
+      var b = document.createElement("button");
+      b.textContent = actionLabel;
+      b.style.cssText = "border:0;background:#2f6fe0;color:#fff;border-radius:7px;padding:5px 11px;font:600 12.5px Arial,sans-serif;cursor:pointer;";
+      b.onclick = function () { t.remove(); actionFn(); };
+      t.appendChild(b);
+    }
+    document.body.appendChild(t);
+    setTimeout(function () { if (t.parentNode) t.remove(); }, actionLabel ? 15000 : 2500);
+  }
+
+
+  // ── pin conversation (keeps it at the top of the list)
+  function isPinnedRoom(id) { return lsGet("pinrooms", []).indexOf(String(id)) !== -1; }
+  function togglePinnedRoom(id) {
+    var p = lsGet("pinrooms", []), i = p.indexOf(String(id));
+    if (i === -1) p.push(String(id)); else p.splice(i, 1);
+    lsSet("pinrooms", p);
+    renderList();
+    toast(i === -1 ? "Conversation pinned to the top" : "Conversation unpinned");
+  }
+  function sortPinned(rooms) {
+    var p = lsGet("pinrooms", []);
+    return rooms.slice().sort(function (a, b) {
+      return (p.indexOf(String(a.id)) !== -1 ? 0 : 1) - (p.indexOf(String(b.id)) !== -1 ? 0 : 1);
+    });
+  }
+
+  // ── mute
+  function isMuted(id) { var m = lsGet("muted", {}); return !!m[String(id)] && m[String(id)] > Date.now(); }
+  function muteRoom(id, mins) {
+    var m = lsGet("muted", {});
+    m[String(id)] = mins > 0 ? Date.now() + mins * 60000 : 8.64e15;   // 0 = until turned back on
+    lsSet("muted", m); renderList(); reportUnread(); updateNavBadge();
+    toast("Conversation muted");
+  }
+  function unmuteRoom(id) {
+    var m = lsGet("muted", {}); delete m[String(id)];
+    lsSet("muted", m); renderList(); reportUnread(); updateNavBadge();
+    toast("Conversation unmuted");
+  }
+
+  // small pin / muted icons shown in the sidebar row
+  function convIcons(r) {
+    return (isPinnedRoom(r.id) ? '<span class="hcx-ci" title="Pinned">' + ICON.pinFill + "</span>" : "") +
+           (isMuted(r.id) ? '<span class="hcx-ci" title="Muted">' + ICON.bellOff + "</span>" : "");
+  }
+
+  function simpleModal(title, body, foot) {
+    return openModal(
+      '<div class="hcx-modal-h"><h3>' + title + '</h3><button class="hcx-modal-x" data-act="modal-close">' + ICON.close + "</button></div>" +
+      '<div class="hcx-modal-b">' + body + "</div>" +
+      (foot ? '<div class="hcx-modal-f">' + foot + "</div>" : ""));
+  }
+
+  function openChatsInCommon() {
+    var room = state.activeRoom;
+    if (!room || room.is_group) return;
+    var other = String(room.other_email || "").toLowerCase(), me = String(state.me.email || "").toLowerCase();
+    var common = state.rooms.filter(function (r) {
+      if (!r.is_group) return false;
+      var em = (r.member_emails || []).map(function (e) { return String(e).toLowerCase(); });
+      return em.indexOf(other) !== -1 && em.indexOf(me) !== -1;
+    });
+    var html = common.length ? '<div class="hcx-picklist">' + common.map(function (r) {
+      return '<div class="hcx-pick" data-act="menu-open-room" data-room-id="' + esc(r.id) + '">' +
+        '<span class="hcx-av sm ch">' + ICON.hash + "</span>" +
+        '<div class="hcx-mid"><div class="hcx-rn">' + esc(r.display_name || r.name) + '</div><div class="hcx-rl">' +
+        (r.member_emails || []).length + " members</div></div></div>";
+    }).join("") + "</div>" : '<div class="hcx-empty">You and ' + esc(room.display_name || room.name || "this person") + " have no channels in common.</div>";
+    simpleModal("Chats in common", html);
+  }
+
+  function printConversation() {
+    var room = state.activeRoom;
+    var msgs = state.messages.filter(function (m) { return !m.is_deleted; });
+    if (!room || !msgs.length) { toast("Nothing to print yet"); return; }
+    var title = room.display_name || room.name || "Chat";
+    var rows = msgs.map(function (m) {
+      var d = msgDate(m);
+      var who = m.sender_email === state.me.email ? "You" : (m.sender_name || m.sender_email);
+      var line = esc(m.message || "").replace(/\n/g, "<br>");
+      if (m.attachment_name) line += (line ? "<br>" : "") + "Attachment: " + esc(m.attachment_name);
+      return "<tr><td class='t'>" + esc(dayLabelOf(d) + " " + fmtTimeOf(d)) + "</td><td class='w'>" + esc(who) + "</td><td>" + line + "</td></tr>";
+    }).join("");
+    var w = window.open("", "_blank");
+    if (!w) { toast("Allow pop-ups to print"); return; }
+    w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>" + esc(title) + "</title><style>" +
+      "body{font-family:Arial,sans-serif;font-size:13px;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}" +
+      "p{color:#666;margin:0 0 16px}table{border-collapse:collapse;width:100%}td{padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top}" +
+      ".t{white-space:nowrap;color:#666;width:150px}.w{font-weight:700;white-space:nowrap;width:130px}</style></head><body>" +
+      "<h1>" + esc(title) + "</h1><p>Printed " + esc(new Date().toLocaleString('en-US')) + "</p><table>" + rows + "</table></body></html>");
+    w.document.close(); w.focus();
+    setTimeout(function () { w.print(); }, 300);
+  }
+
+  // ───────────────────────────────────────────── room ⋯ menu (Cliq-style sections + delete / leave)
+  // One menu button: icon tile + label. opts.danger = red, opts.attrs = extra
+  // attributes, opts.chev = "›" arrow on the right (needs ICON.chevR).
+  function menuItem(act, icon, label, opts) {
+    opts = opts || {};
+    return '<button data-act="' + act + '"' + (opts.attrs || "") + (opts.danger ? ' class="danger"' : "") + ">" +
+      '<span class="hcx-mi">' + icon + "</span><span>" + label + "</span>" +
+      (opts.chev && ICON.chevR ? '<span class="hcx-chev">' + ICON.chevR + "</span>" : "") + "</button>";
+  }
+  // Small grey section heading ("Plan", "Information", "Actions").
+  function menuSection(title) { return '<div class="hcx-msec">' + title + "</div>"; }
+
+  // Builds the ⋯ menu. state.menuView is "main" or "mute" (the Mute for… sub-list).
+  function renderRoomMenu() {
+    var menu = state.root && state.root.querySelector('[data-role="room-menu"]');
+    var room = state.activeRoom;
+    if (!menu || !room) return;
+
+    var items = "";
+    if (state.menuView === "mute") {
+      items += menuItem("menu-back", ICON.back, "Mute for…");
+      [["1 hour", 60], ["8 hours", 480], ["1 week", 10080], ["Until I turn it back on", 0]].forEach(function (o) {
+        items += menuItem("menu-mute-set", ICON.bellOff, o[0], { attrs: ' data-mins="' + o[1] + '"' });
+      });
+    } else {
+      // Sections: add items to these lists. A heading shows only if its list has items.
+      var plan = [menuItem("menu-schedule", ICON.calendar, "Schedule Meeting")];
+      var info = [];
+      info.push(menuItem("menu-starred", ICON.star, "Starred Messages"));
+      var actions = [
+        menuItem("menu-print", ICON.printer, "Print"),
+        menuItem("menu-pinconv", ICON.pin, isPinnedRoom(room.id) ? "Unpin Conversation" : "Pin Conversation")
+      ];
+      if (!room.is_group) actions.push(menuItem("menu-common", ICON.common, "Chats In Common"));
+      actions.push(isMuted(room.id)
+        ? menuItem("menu-mute-off", ICON.bellOff, "Unmute")
+        : menuItem("menu-mute-open", ICON.bellOff, "Mute", { chev: true }));
+      function section(title, list) { return list.length ? menuSection(title) + list.join("") : ""; }
+      items = section("Plan", plan) + section("Information", info) + section("Actions", actions);
+
+      // Channel settings / Delete / Leave: same rules as before.
+      var rest = "";
+      if (room.is_group) {
+        if (room.viewer_is_admin) {
+          rest += menuItem("room-settings", ICON.edit, "Channel settings");
+          rest += menuItem("room-delete", ICON.trash, "Delete channel", { danger: true });
+        }
+        var iAmCreator = ((room.created_by || "").toLowerCase() === state.me.email.toLowerCase());
+        if (!iAmCreator) {
+          rest += menuItem("room-leave", ICON.back, "Leave channel");
+        }
+      } else {
+        rest += menuItem("room-delete", ICON.trash, "Delete chat", { danger: true });
+      }
+      items = items + (items && rest ? '<div class="hcx-mdiv"></div>' : "") + rest;
+    }
+
+    if (!items) items = '<button disabled style="opacity:.6">No actions</button>';
+    menu.classList.add("cliq");
+    menu.innerHTML = items;
+  }
+
   function toggleRoomMenu() {
     var menu = state.root.querySelector('[data-role="room-menu"]');
     if (!menu) return;
     if (menu.style.display !== "none") { closeRoomMenu(); return; }
-    var room = state.activeRoom;
-    if (!room) return;
-    var items = "";
-    if (room.is_group) {
-      if (room.viewer_is_admin) {
-        items += '<button data-act="room-settings">' + ICON.edit + " Channel settings</button>";
-        items += '<button class="danger" data-act="room-delete">' + ICON.trash + " Delete channel</button>";
-      }
-      var iAmCreator = ((room.created_by || "").toLowerCase() === state.me.email.toLowerCase());
-      if (!iAmCreator) {
-        items += '<button data-act="room-leave">' + ICON.back + " Leave channel</button>";
-      }
-    } else {
-      items += '<button class="danger" data-act="room-delete">' + ICON.trash + " Delete chat</button>";
-    }
-    if (!items) items = '<button disabled style="opacity:.6">No actions</button>';
-    menu.innerHTML = items;
+    if (!state.activeRoom) return;
+    state.menuView = "main";
+    renderRoomMenu();
     menu.style.display = "block";
+  }
+
+  // Click handler for the Actions items (every data-act starting with "menu-"
+  // except menu-schedule, which main already handles in wireEvents).
+  function handleMenuAct(act, el) {
+    var room = state.activeRoom;
+    if (act === "menu-mute-open") { state.menuView = "mute"; renderRoomMenu(); return; }
+    if (act === "menu-back") { state.menuView = "main"; renderRoomMenu(); return; }
+    if (act === "menu-open-room") { closeRoomMenu(); closeModal(); return openRoom(el.getAttribute("data-room-id")); }
+    closeRoomMenu();
+    if (!room) return;
+    if (act === "menu-print") return printConversation();
+    if (act === "menu-pinconv") return togglePinnedRoom(room.id);
+    if (act === "menu-common") return openChatsInCommon();
+    if (act === "menu-starred") return openStarred();
+    if (act === "menu-mute-set") return muteRoom(room.id, parseInt(el.getAttribute("data-mins"), 10));
+    if (act === "menu-mute-off") return unmuteRoom(room.id);
   }
 
   function closeRoomMenu() {
