@@ -7638,7 +7638,7 @@ def bench_submissions(request):
             qs = qs.filter(
                 Q(name__icontains=search) | Q(client_name__icontains=search) |
                 Q(vendor_prime_vendor__icontains=search) | Q(vendor_person_name__icontains=search) |
-                Q(location__icontains=search)
+                Q(location__icontains=search) | Q(technology__icontains=search)
             )
         qs = regions.filter_by_param(qs, request)
         return Response(regions.add_region(BenchSubmissionSerializer(qs, many=True).data, qs, request))
