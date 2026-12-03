@@ -28,7 +28,7 @@
   font-family: var(--body);
   background:
     linear-gradient(160deg, rgba(22, 92, 160, 0.96), rgba(18, 114, 136, 0.93) 62%, rgba(30, 134, 84, 0.9)),
-    url('/landing/assets/img/hero.jpg') center / cover fixed;
+    url('/landing/assets/img/hero-login.jpg') center / cover fixed;
 }
 
 /* ---- the card: two columns, brand panel + form ---- */
@@ -601,4 +601,83 @@ html.hrms-embed .auth-wrap {
     text-decoration: none;
   }
   .auth-wrap .auth-card > .hm-home:hover { text-decoration: underline; }
+}
+
+/* "← Back to sign in" on the Sign Up / Forgot password forms */
+.auth-wrap .auth-card > .hm-backin {
+  grid-column: 1;
+  justify-self: start;
+  margin: 12px 16px 0;
+  padding: 12px 6px;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--teal-d, #0a8a6a);
+}
+.auth-wrap .auth-card > .hm-backin:hover { text-decoration: underline; }
+@media (min-width: 761px) {
+  .auth-wrap .auth-card > .hm-backin { grid-column: 2; margin: 22px 0 0; margin-inline: 40px; }
+}
+
+/* ---- one card size and position for Sign in, Sign Up, Forgot password and the code step (desktop) ----
+   The card used to be centred on its own height, so it jumped and resized when the form changed
+   (633px for Sign in, 838px for Sign Up, 447px for Forgot password). Now every form sits in the same
+   card, hung from the same top edge, and the Sign Up fields are paired up so it is no taller than Sign in. */
+@media (min-width: 761px) {
+  .auth-wrap {
+    align-items: start;
+    padding-top: max(24px, calc((100vh - 660px) / 2));
+  }
+  .auth-wrap .auth-card {
+    min-height: 660px;
+    position: relative;
+  }
+  /* the way-back link sits in the corner so it takes no room from the form */
+  .auth-wrap .auth-card > .hm-backin {
+    position: absolute;
+    top: 14px;
+    right: 18px;
+    margin: 0;
+    min-height: 0;
+    padding: 6px 8px;
+  }
+}
+@media (min-width: 761px) {
+  /* the brand panel fills the whole card, whatever height the form on the right needs */
+  .auth-wrap .auth-card > .hrms-mside {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 50%;
+    grid-row: auto;
+  }
+}
+
+/* Short screens (Forgot password, the one-time code step with "Resend code", reset-password) sit in the
+   middle of the card instead of the top. Sign in and Sign Up keep their top-anchored layout so they stay
+   exactly where each other is. */
+@media (min-width: 761px) {
+  .auth-wrap .auth-card:not(:has(#auth-role)):not(:has(#auth-name)) {
+    align-content: center;
+  }
+}
+
+/* Phones: the short screens get the same card height as Sign in, with their content in the middle */
+@media (max-width: 760px) {
+  .auth-wrap .auth-card:not(:has(#auth-role)):not(:has(#auth-name)) {
+    min-height: 640px;
+    align-content: center;
+  }
+}
+
+/* Sign Up keeps its original design: one field per row, as tall as it needs to be, centred on the screen
+   (Sign in and Forgot password keep the fixed card above). */
+@media (min-width: 761px) {
+  .auth-wrap:has(#auth-name) { align-items: center; padding-top: 20px; }
+  .auth-wrap .auth-card:has(#auth-name) { min-height: 0; }
 }

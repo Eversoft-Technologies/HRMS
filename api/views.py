@@ -2493,7 +2493,14 @@ def users(request):
     if not emp_id:
         emp_id = generate_next_employee_id()
 
-    serializer = AppUserSerializer(data={**body, 'name': name, 'email': email, 'employeeId': emp_id})
+    payload = {**body, 'name': name, 'email': email, 'employeeId': emp_id}
+    # This endpoint also serves the public Sign Up form, so a caller without settings.manage
+    # cannot choose the base role: it is 'employee', and the only way up is the named access
+    # profile below (which never allows Super Admin). Before, a sign-up could post role='admin'.
+    can_set_role, _, _ = check_perm(request, 'settings.manage')
+    if not can_set_role:
+        payload['role'] = 'employee'
+    serializer = AppUserSerializer(data=payload)
     if not serializer.is_valid():
         return serializer_err(serializer)
     created = serializer.save(employee_id=emp_id)
@@ -8138,6 +8145,26 @@ def spa_index(request):
         html_str = _INDEX_BYTES.decode('utf-8')
         import re
         html_str = re.sub(r'<script type="module" crossorigin src="/assets/index-[^"]+"></script>', '', html_str)
+        return _no_store(HttpResponse(html_str.encode('utf-8'), content_type='text/html'))
+
+    # The sign-in and reset-password screens need only the React bundle and the login skin.
+    # Serving them the full shell made them download ~70 sidecar scripts (about 1.2 MB: payroll,
+    # onboarding, chat, projects...) plus the Chart.js library, none of which they use, so the
+    # form appeared slowly. A signed-in visitor who lands here is sent on to "/" (a full page
+    # load, which brings every script) by hrms-login-skin.js.
+    if path in ('/login', '/reset-password'):
+        import re
+        html_str = _INDEX_BYTES.decode('utf-8')
+        html_str = re.sub(r'[ \t]*<script defer src="/assets/hrms-(?!login-skin\.js)[^"]*"></script>\r?\n?', '', html_str)
+        html_str = re.sub(r'[ \t]*<script src="https://cdn\.jsdelivr\.net/npm/chart\.js"></script>\r?\n?', '', html_str)
+        # The tab title used to be set by a sidecar script (hrms-company.js) from the company name;
+        # without it the page would keep the generic <title>, so set it here.
+        html_str = re.sub(
+            r'<title>[^<]*</title>',
+            '<title>Eversoft Technologies · HRMS</title>'
+            '<script>try{var c=JSON.parse(localStorage.getItem("hrms_company")||"{}");'
+            'if(c&&c.companyName)document.title=c.companyName+" · HRMS"}catch(e){}</script>',
+            html_str, count=1)
         return _no_store(HttpResponse(html_str.encode('utf-8'), content_type='text/html'))
 
     return _no_store(HttpResponse(_INDEX_BYTES, content_type='text/html'))
