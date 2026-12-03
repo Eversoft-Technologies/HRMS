@@ -991,6 +991,10 @@ class BenchSubmission(models.Model):
     work_type = models.CharField(max_length=60, default='', blank=True)
     # Visa / work-authorization status (Recruiter (USA) only; same choices as a bench profile's Work Authorization).
     visa = models.CharField(max_length=60, default='', blank=True)
+    # The candidate's technologies (Recruiter (USA) work-submission sheet): one or more, comma-separated.
+    technology = models.CharField(max_length=1000, default='', blank=True)
+    # The day the candidate was submitted. Rows saved before this existed show their created date.
+    submission_date = models.DateField(null=True, blank=True)
     # Comma-separated list of locations (US states / India cities).
     location = models.CharField(max_length=1000, default='', blank=True)
     # Editable. Defaults to the creating recruiter's name; created_by stays the
