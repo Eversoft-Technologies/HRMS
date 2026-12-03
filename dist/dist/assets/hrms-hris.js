@@ -219,8 +219,11 @@
       '.hp-card.wide { grid-column: 1 / -1; }',
       '.hp-ch { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text3, #64748b); margin-bottom: 10px; }',
       '.hp-ch a { font-size: 11px; text-transform: none; letter-spacing: 0; color: var(--accent, #4f8ef7); text-decoration: none; font-weight: 600; cursor: pointer; }',
-      '.hp-row { display: grid; grid-template-columns: 130px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border2, #e5e7eb); font-size: 12.5px; }',
+      '.hp-row { display: grid; grid-template-columns: 130px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border2, #e5e7eb); font-size: 12.5px; transition: background-color .15s ease, padding-left .15s ease; }',
       '.hp-row:last-child { border-bottom: none; }',
+      '.hp-grid .hp-row { border-radius: 8px; }',
+      '.hp-grid .hp-row:hover { background: rgba(79,142,247,.08); padding-left: 8px; }',
+      '.hp-grid .hp-row:hover .hp-k { color: var(--accent, #2563eb); }',
       '.hp-k { color: var(--text3, #64748b); }',
       '.hp-v { color: var(--text, #0f172a); font-weight: 500; word-break: break-word; }',
       '.hp-dash { color: var(--text3, #94a3b8); font-style: normal; }',
@@ -245,7 +248,8 @@
       '.hp-prog { height: 8px; border-radius: 999px; background: var(--bg3, #e5e7eb); overflow: hidden; margin: 8px 0 14px; }',
       '.hp-prog i { display: block; height: 100%; background: var(--success, #16a34a); }',
       '.hp-stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }',
-      '.hp-stage { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--border2, #e5e7eb); border-radius: 8px; font-size: 12.5px; background: var(--bg3, #f8fafc); }',
+      '.hp-stage { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--border2, #e5e7eb); border-radius: 8px; font-size: 12.5px; background: var(--bg3, #f8fafc); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease, background-color .15s ease; }',
+      '.hp-stage:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15,23,42,.1); border-color: rgba(34,197,94,.4); background: rgba(34,197,94,.08); }',
       /* modal */
       '.hp-overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, .6); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; z-index: 100000; padding: 16px; }',
       '.hp-modal { background: var(--bg2, #fff); color: var(--text, #0f172a); border: 1px solid var(--border2, #e5e7eb); border-radius: 14px; width: min(760px, 100%); max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(2, 6, 23, .4); font-family: var(--font, sans-serif); }',
@@ -405,8 +409,18 @@
       R + ' .hp-edit{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:9px;font-size:14px;}',
       /* stat tiles */
       R + ' .hp-strip{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:16px;margin-bottom:22px;}',
-      R + ' .hp-tile{display:flex;align-items:center;gap:18px;padding:18px 20px;border-radius:12px;box-shadow:0 1px 3px rgba(15,23,42,.06);}',
-      R + ' .hp-tile-ic{width:58px;height:58px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}',
+      R + ' .hp-tile{display:flex;align-items:center;gap:18px;padding:18px 20px;border-radius:12px;box-shadow:0 1px 3px rgba(15,23,42,.06);border:1px solid transparent;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;cursor:default;}',
+      R + ' .hp-tile:hover{transform:translateY(-3px);box-shadow:0 10px 22px rgba(15,23,42,.12);}',
+      R + ' .hp-tile.green{background:rgba(34,197,94,.07);}',
+      R + ' .hp-tile.green:hover{border-color:rgba(34,197,94,.35);}',
+      R + ' .hp-tile.blue{background:rgba(79,142,247,.07);}',
+      R + ' .hp-tile.blue:hover{border-color:rgba(79,142,247,.35);}',
+      R + ' .hp-tile.orange{background:rgba(247,149,79,.08);}',
+      R + ' .hp-tile.orange:hover{border-color:rgba(247,149,79,.4);}',
+      R + ' .hp-tile.purple{background:rgba(124,92,252,.07);}',
+      R + ' .hp-tile.purple:hover{border-color:rgba(124,92,252,.35);}',
+      R + ' .hp-tile-ic{width:58px;height:58px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:transform .18s ease;}',
+      R + ' .hp-tile:hover .hp-tile-ic{transform:scale(1.08);}',
       R + ' .hp-tile-ic.green{background:rgba(34,197,94,.13);color:var(--success,#16a34a);}',
       R + ' .hp-tile-ic.blue{background:rgba(79,142,247,.13);color:var(--accent,#2563eb);}',
       R + ' .hp-tile-ic.orange{background:rgba(247,149,79,.14);color:#f59e0b;}',
@@ -436,11 +450,16 @@
       R + ' .hp-org .hp-ch{margin:0;padding:16px 20px;font-size:17px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--text,#0f172a);}',
       R + ' .hp-org-body{display:grid;grid-template-columns:230px 1fr;gap:20px;padding:4px 20px 20px;align-items:start;}',
       R + ' .hp-org-stats{border:1px solid var(--border2,#e5e7eb);border-radius:12px;background:var(--bg3,#f8fafc);}',
-      R + ' .hp-ostat{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border2,#e5e7eb);}',
+      R + ' .hp-ostat{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border2,#e5e7eb);transition:background-color .18s ease,transform .18s ease;}',
       R + ' .hp-ostat:last-child{border-bottom:none;}',
+      R + ' .hp-ostat:hover{transform:translateX(2px);}',
+      R + ' .hp-ostat.green:hover{background:rgba(34,197,94,.08);}',
+      R + ' .hp-ostat.blue:hover{background:rgba(79,142,247,.08);}',
+      R + ' .hp-ostat.purple:hover{background:rgba(124,92,252,.08);}',
       R + ' .hp-ostat small{display:block;font-size:12.5px;color:var(--text2,#475569);}',
       R + ' .hp-ostat b{display:block;font-size:26px;font-weight:800;color:var(--text,#0f172a);margin-top:2px;}',
-      R + ' .hp-ostat .hp-tile-ic{width:42px;height:42px;border-radius:10px;}',
+      R + ' .hp-ostat .hp-tile-ic{width:42px;height:42px;border-radius:10px;transition:transform .18s ease;}',
+      R + ' .hp-ostat:hover .hp-tile-ic{transform:scale(1.1);}',
       R + ' .hp-tree{display:flex;flex-direction:column;align-items:center;overflow-x:auto;padding:4px 4px 6px;}',
       R + ' .hp-node{position:relative;display:flex;align-items:center;gap:12px;background:var(--bg2,#fff);border:1px solid var(--border2,#e5e7eb);border-radius:12px;padding:12px 14px;box-shadow:0 2px 8px rgba(15,23,42,.07);text-align:left;min-width:0;}',
       R + ' .hp-node[data-act]{cursor:pointer;transition:border-color .15s,transform .15s;}',
@@ -509,7 +528,7 @@
   function stripHtml(d) {
     var s = d.stats || {}, t = d.today, sec = d.sections || {};
     function tile(ic, color, label, value, subtext) {
-      return '<div class="hp-tile"><div class="hp-tile-ic ' + color + '">' + icon(ic, 30) + '</div><div><div class="hp-tl">' + esc(label) + '</div>' +
+      return '<div class="hp-tile ' + color + '"><div class="hp-tile-ic ' + color + '">' + icon(ic, 30) + '</div><div><div class="hp-tl">' + esc(label) + '</div>' +
         '<div class="hp-tv">' + value + '</div>' + (subtext ? '<div class="hp-ts">' + esc(subtext) + '</div>' : '') + '</div></div>';
     }
     var html = '<div class="hp-strip">';
@@ -794,7 +813,7 @@
       seen[m.email] = true; kids.push(m);
     });
     function stat(label, value, ic, color) {
-      return '<div class="hp-ostat"><div><small>' + esc(label) + '</small><b>' + esc(value) + '</b></div><div class="hp-tile-ic ' + color + '">' + icon(ic, 20) + '</div></div>';
+      return '<div class="hp-ostat ' + color + '"><div><small>' + esc(label) + '</small><b>' + esc(value) + '</b></div><div class="hp-tile-ic ' + color + '">' + icon(ic, 20) + '</div></div>';
     }
     var me = { key: d.key, email: p.email, name: p.name, initials: p.initials, designation: em.designation, department: em.department, employeeId: p.employeeId };
     var tree = '<div class="hp-tree">' + orgNode(me, 'hp-root', d.isSelf ? '<span class="hp-you">You</span>' : (p.employeeId ? '<div class="hp-node-c">' + esc(p.employeeId) + '</div>' : ''));
