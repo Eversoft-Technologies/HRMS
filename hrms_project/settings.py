@@ -64,6 +64,15 @@ def env_timezone(default):
 # Core
 # ---------------------------------------------------------------------------
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'dev-insecure-change-me')
+
+# When on, API callers are identified ONLY by a valid signed login token; the
+# spoofable X-User-Email header is ignored. Leave off until the front end is
+# confirmed to send a fresh token on every request, then set HRMS_REQUIRE_TOKEN=1.
+HRMS_REQUIRE_TOKEN = os.environ.get('HRMS_REQUIRE_TOKEN', '').strip().lower() in ('1', 'true', 'yes', 'on')
+if SECRET_KEY == 'dev-insecure-change-me':
+    import warnings
+    warnings.warn('DJANGO_SECRET_KEY is not set: login tokens are signed with a public default key '
+                  'and can be forged. Set DJANGO_SECRET_KEY in the server environment.')
 DEBUG = env_bool('DJANGO_DEBUG', True)
 ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1') or ['*']
 
@@ -262,6 +271,22 @@ REACT_BUILD_DIR = Path(
 
 WHITENOISE_ROOT = str(REACT_BUILD_DIR)
 WHITENOISE_INDEX_FILE = True
+
+
+def _app_asset_cache_headers(headers, path, url):
+    """Production only: let browsers keep the built app's scripts / styles for a day.
+
+    WhiteNoise's default is 60 seconds, so after a minute every page load re-checked
+    ~80 files. Every script and stylesheet is requested with a ?v=<n> cache-buster
+    (see dist/index.html) which is bumped whenever the file changes, so a new version
+    is picked up straight away; index.html itself keeps the short default so a deploy
+    shows up at once. Local development (DEBUG) is left alone.
+    """
+    if not DEBUG and url.startswith('/assets/') and not url.endswith('.html'):
+        headers['Cache-Control'] = 'public, max-age=86400'
+
+
+WHITENOISE_ADD_HEADERS_FUNCTION = _app_asset_cache_headers
 
 STORAGES = {
     'default': {
