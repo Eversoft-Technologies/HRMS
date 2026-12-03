@@ -29,8 +29,6 @@
     // sidebar + page titles
     'recruit': 'Recruitment',
     'job board': 'Job Postings',
-    'bench sales': 'Staffing / Client Assignments',
-    'bench work submissions': 'Timesheets / Work Submissions',
     'resume scoring': 'Resume Screening',
     'f2f interview': 'Interviews',
     'ats': 'Applicant Tracking System',
@@ -38,7 +36,6 @@
     'check in / out': 'Clock In / Clock Out',
     'task tracker': 'Task Management',
     'employee chat': 'Employee Communication',
-    'work submissions': 'Timesheets / Work Submissions',
     'leave management': 'PTO & Leave Management',
     // Recruit
     'open roles': 'Open Requisitions',
