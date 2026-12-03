@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -204,14 +204,14 @@
       window.addEventListener('hrmsNavigate', restoreTab);
     })();
   </script>
-  <title>HRMS — AI-Powered HR Platform</title>
+  <title>HRMS â€” AI-Powered HR Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap"
     rel="stylesheet" />
   <script>
-    /* Theme controller — applies light/dark before first paint (no flash). */
+    /* Theme controller â€” applies light/dark before first paint (no flash). */
     (function () {
       var KEY = "hrms-theme";              // stored choice: "light" | "dark"
       var mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -245,7 +245,7 @@
         localStorage.setItem(KEY, next);
         apply();
       };
-      apply(); // before paint — avoids flash of wrong theme
+      apply(); // before paint â€” avoids flash of wrong theme
       window.addEventListener("DOMContentLoaded", function () {
         document.documentElement.classList.add("theme-ready"); // enable transitions after load
         // Re-apply when the React-rendered toggle button mounts (and fill its icon).
@@ -492,7 +492,7 @@
   <script defer src="/assets/hrms-hris.js?v=18"></script>
   <script defer src="/assets/hrms-hris-pager.js?v=2"></script>
   <script defer src="/assets/hrms-teams.js?v=3"></script>
-  <script defer src="/assets/hrms-projects.js?v=13"></script>
+  <script defer src="/assets/hrms-projects.js?v=14"></script>
   <script defer src="/assets/hrms-guides.js?v=3"></script>
   <script defer src="/assets/hrms-org-forms.js?v=2"></script>
   <script defer src="/assets/hrms-submission-discussion.js?v=1"></script>

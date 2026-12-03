@@ -1430,6 +1430,8 @@
       '.gh-pane-wrap{position:fixed;inset:0;z-index:100010}',
       '.gh-pane{position:absolute;top:0;right:0;bottom:0;width:min(940px,100vw);display:flex;flex-direction:column;background:var(--gh-overlay);color:var(--gh-fg);border-left:1px solid var(--gh-line);box-shadow:var(--gh-shadow);animation:gh-in .16s ease-out}',
       '@keyframes gh-in{from{transform:translateX(24px);opacity:.4}to{transform:none;opacity:1}}',
+      /* Re-renders of an already-open pane must not replay the slide-in animation (it reads as flicker). */
+      '.gh-pane-wrap.is-settled .gh-pane{animation:none}',
       '.gh-pane-h{display:flex;align-items:center;gap:8px;padding:10px 14px 10px 18px;border-bottom:1px solid var(--gh-line-soft);font-size:12.5px;color:var(--gh-muted);flex:none}',
       '.gh-pane-h .gh-crumb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
       '.gh-pane-h .gh-sp{margin-left:auto}',
@@ -3727,6 +3729,7 @@
       wrap.addEventListener('change', ppInput);
       wrap.addEventListener('keydown', ppKeys);
     }
+    if (!fresh) wrap.classList.add('is-settled');
     var sc = wrap.querySelector('.gh-pane-scroll'), sTop = sc ? sc.scrollTop : 0;
     var ae = document.activeElement, focusSel = null;
     if (ae && wrap.contains(ae)) {
@@ -4229,6 +4232,7 @@
       });
       wrap.addEventListener('keydown', paneKeys);
     }
+    if (!fresh) wrap.classList.add('is-settled');
     var scroller = wrap.querySelector('.gh-pane-scroll'), sTop = scroller ? scroller.scrollTop : 0;
     var focusSel = null, ae = document.activeElement;
     if (ae && wrap.contains(ae)) focusSel = ae.getAttribute('data-act') ? '[data-act="' + ae.getAttribute('data-act') + '"]' : (ae.getAttribute('data-field') ? '[data-field="' + ae.getAttribute('data-field') + '"]' : (ae.getAttribute('data-ref') ? '[data-ref="' + ae.getAttribute('data-ref') + '"]' : null));

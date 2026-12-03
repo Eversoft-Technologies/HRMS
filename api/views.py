@@ -7078,6 +7078,12 @@ def task_assignees(request):
         .filter(status='active')
         .filter(Q(email__istartswith=q) | Q(full_name__istartswith=q))
     )
+    # A plain 'Employee' must not browse other people's email addresses:
+    # their picker only ever finds their own account. Assigning to others is
+    # done by Super Admin / HR / Team Lead, whose search stays company-wide.
+    own = _employee_caller_email(request)
+    if own:
+        qs = qs.filter(email__iexact=own)
     # ?teamId= narrows the picker to that team's members (team first, then
     # assignee). The API re-checks membership on save.
     team_id = request.GET.get('teamId')
@@ -7186,6 +7192,15 @@ def tasks(request):
               .select_related('team', 'project', 'milestone', 'review_team', 'parent')
               .prefetch_related('blocked_by')
               .annotate(comment_count=Count('comments', filter=Q(comments__comment_type='comment'))))
+        # A caller holding the plain 'Employee' role sees only their own
+        # perspective: tasks assigned to them, created by them, or naming them
+        # as reviewer — never other employees' tasks or email addresses.
+        # Super Admin, HR, Team Lead, Manager (any other role) keep the full list.
+        own = _employee_caller_email(request)
+        if own:
+            qs = qs.filter(Q(assignee_email__iexact=own)
+                           | Q(created_by__iexact=own)
+                           | Q(reviewer_email__iexact=own))
         assignee = request.GET.get('assignee')
         if assignee:
             qs = qs.filter(assignee=assignee)
