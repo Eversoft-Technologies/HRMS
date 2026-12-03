@@ -44,7 +44,24 @@
     var U = window.__hrmsUI;
     var g = U.g, n = U.n, B = U.B, Us = U.Us, Gn = U.Gn, Hs = U.Hs, le = U.le,
         cn = U.cn, Qe = U.Qe, Bt = U.Bt, Vs = U.Vs, Dr = U.Dr, Et = U.Et;
+    var requestTarget = window.location.hash === "#leave-requests";
     const[L,sL]=g.useState([]),[ld,sld]=g.useState(!0),[er,ser]=g.useState(""),[wr,swr]=g.useState(""),[op,so]=g.useState(!1),[bz,sb]=g.useState(!1),[fm,sf]=g.useState({type:"Casual Leave",fromDate:"",toDate:"",reason:""}),[fe,sfe]=g.useState(""),[q,sq]=g.useState(""),[flt,sflt]=g.useState("All"),[srt,ssrt]=g.useState("newest"),[lp,slp]=g.useState(1),[lps,slps]=g.useState(10),[bal,sbal]=g.useState([]),[exp,sexp]=g.useState(null),[cf,scf]=g.useState(null),[dr,sdr]=g.useState(""),[more,smore]=g.useState({}),[hd,shd]=g.useState(null),[per,sper]=g.useState("today"),[cm,scm]=g.useState((new Date).getMonth()),[hol,shol]=g.useState([]),[holEr,sholEr]=g.useState(!1);
+    g.useEffect(function(){
+      if(!requestTarget)return;
+      var scrollToRequests=function(){
+        var card=document.getElementById("leave-requests-card");
+        if(!card)return;
+        card.scrollIntoView({behavior:"smooth",block:"start"});
+        card.classList.remove("leave-requests-highlight");
+        void card.offsetWidth;
+        card.classList.add("leave-requests-highlight");
+      };
+      var balance=document.querySelector("[data-hrms-leave-balance] .hlb");
+      var loading=balance&&balance.querySelector(".hlb-empty")&&balance.querySelector(".hlb-empty").textContent==="Loading…";
+      if(balance&&!loading){scrollToRequests();return}
+      window.addEventListener("hrmsLeaveLedgerRendered",scrollToRequests,{once:!0});
+      return function(){window.removeEventListener("hrmsLeaveLedgerRendered",scrollToRequests)};
+    },[requestTarget]);
     /* Missed Clock-Out — cor holds the correction requests: MY own normally,
        everyone's once appr resolves true. The mop/mfm/mfe/mbz quartet mirrors
        op/fm/fe/bz on the Apply Leave form; crj/crn/cre mirror cf on its
@@ -445,6 +462,7 @@
 
   /* ---- render ---- */
   return n.jsxs("div",{children:[
+            n.jsx("style",{children:"@keyframes hrms-leave-request-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}.leave-requests-highlight{animation:hrms-leave-request-highlight 2.5s ease-out;scroll-margin-top:16px}"}),
             n.jsxs("div",{className:"stat-grid",children:[
                   n.jsx(B,{label:"Pending Requests",value:statVal("clock","var(--accent)",String(pend.length)),sub:dsum(pend)+" days awaiting",color:"blue"}),
                   n.jsx(B,{label:"Approved",value:statVal("check","var(--success)",String(appr.length)),sub:dsum(appr)+" days granted",color:"green"}),
@@ -522,7 +540,7 @@
                         n.jsx("div",{className:"card-title",children:"Requests by Type"}),
                         n.jsx("div",{style:{color:"var(--text)"},children:types.length?types.map(function(t){return n.jsx(Dr,{label:t.type,value:t.n+" request"+(t.n===1?"":"s")+" · "+t.days+"d",pct:Math.round(t.n/maxT*100),color:tmeta(t.type).v},t.type)}):
                             n.jsx("div",{style:{fontSize:12,color:"var(--text3)",padding:"4px 0"},children:"No requests to break down yet."})})]})]}),
-            n.jsxs("div",{className:"card",children:[
+            n.jsxs("div",{id:"leave-requests-card",className:"card"+(requestTarget?" leave-requests-highlight":""),children:[
                   n.jsx(Us,{title:"Leave Requests",subtitle:rows.length?"Showing "+(leaveStart+1)+"-"+Math.min(leaveStart+lps,rows.length)+" of "+rows.length+" matching requests ("+L.length+" total)":""}),
                   n.jsxs("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:14},children:[
                         n.jsx("div",{style:{display:"flex",gap:8,flexWrap:"wrap"},children:["All","Pending","Approved","Rejected"].map(function(s){return n.jsxs("div",{className:"chip"+(flt===s?" active":""),onClick:function(){sflt(s)},children:[s," ",
