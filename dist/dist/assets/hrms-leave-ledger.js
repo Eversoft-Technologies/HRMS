@@ -126,7 +126,7 @@
   }
   function loadLedger(quiet) {
     if (!st.email) { st.email = me(); }
-    if (!st.email) { st.err = 'Sign in to see your leave balance.'; renderAll(true); return; }
+    if (!st.email) { st.err = 'Sign in to see your leave balance.'; renderAll(true); announceLedgerRendered(); return; }
     st.loading = true;
     if (!quiet) renderAll(true);
     var want = st.email + '|' + st.year;
@@ -134,7 +134,10 @@
       if (want !== st.email + '|' + st.year) return;
       st.data = d; st.err = '';
     }).catch(function (e) { if (!quiet) { st.data = null; st.err = e.message; } })
-      .then(function () { st.loading = false; renderAll(!quiet); });
+      .then(function () { st.loading = false; renderAll(!quiet); announceLedgerRendered(); });
+  }
+  function announceLedgerRendered() {
+    try { window.dispatchEvent(new CustomEvent('hrmsLeaveLedgerRendered')); } catch (_) {}
   }
 
   /* ---------- render: balance card ---------- */
