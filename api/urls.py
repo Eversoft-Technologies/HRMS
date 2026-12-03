@@ -42,6 +42,7 @@ urlpatterns = [
     path('auth/linkedin/preview', linkedin_oauth.linkedin_preview),
     path('auth/linkedin/disconnect', linkedin_oauth.linkedin_disconnect),
 
+    path('recruit/summary', views.recruit_summary),
     path('jobs', views.jobs),
     path('jobs/next-code', views.job_next_code),
     path('jobs/<int:pk>', views.job_detail),
@@ -496,7 +497,10 @@ urlpatterns += [
     path("chat/pins", chat_extras.chat_my_pins),
     path("chat/channels/browse", chat_extras.chat_browse_channels),
     path("chat/rooms/<int:room_id>/join", chat_extras.chat_join_channel),
+    path("chat/rooms/<int:room_id>/media", chat_extras.chat_room_media),
     path("chat/message/<int:msg_id>/react", chat_extras.chat_message_react),
+    path("chat/message/<int:msg_id>/star", chat_extras.chat_message_star),
+    path("chat/stars", chat_extras.chat_my_stars),
     path("chat/meetings", views.chat_meetings),
     path("chat/meetings/<int:meeting_id>", views.chat_meeting_detail),
     # Payroll extensions (tax, statutory, payouts, US, ESS, F&F) — api/payroll_ext

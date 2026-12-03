@@ -44,6 +44,7 @@ from rest_framework.response import Response
 
 from . import ai, mailer, social_poster
 from .permissions import require_perm, require_admin, check_perm, _get_caller
+from . import region as regions   # USA / India data isolation
 from .timeutil import local_now, local_today, reset_company_tz_cache, valid_timezone
 from .models import (
     AppUser,
@@ -191,11 +192,8 @@ def to_int(value, default=0):
 
 
 def _resolve_recipient_email(request, fallback=None):
-    email = norm_email(
-        request.META.get('HTTP_X_USER_EMAIL')
-        or request.META.get('HTTP_X_ACTOR_EMAIL')
-        or ''
-    )
+    from .permissions import header_email
+    email = norm_email(header_email(request))
     if not email:
         try:
             email = norm_email(request.GET.get('email') or request.data.get('email') or '')
@@ -219,11 +217,8 @@ def _actor_identity(request):
     are different people often enough that recording only one of them leaves a
     candidate's outcome email attributed to whoever booked the slot.
     """
-    email = norm_email(
-        request.META.get('HTTP_X_USER_EMAIL')
-        or request.META.get('HTTP_X_ACTOR_EMAIL')
-        or ''
-    )
+    from .permissions import header_email
+    email = norm_email(header_email(request))
     if not email:
         # Body fallback matches _get_caller() in permissions.py, for callers
         # that cannot set headers.
@@ -343,11 +338,38 @@ def resolve_color(type_value):
 # ---------------------------------------------------------------------------
 # Jobs
 # ---------------------------------------------------------------------------
+@api_view(['GET'])
+@require_perm('recruitment.view')
+def recruit_summary(request):
+    """Everything the Recruit page needs, in ONE small request.
+
+    The page used to download three full lists (jobs, interviews, resume scores) and draw
+    nothing until the slowest had finished. Those lists carry whole resumes, job descriptions
+    and interview question sets, megabytes once there is real data, yet the page only reads a
+    handful of short fields from each. ``.values()`` over just those columns never loads the
+    big ones. Same permission as the three list endpoints; same order as each of them.
+    """
+    jobs_qs = regions.scope(JobPost.objects.all(), request).values('id', 'code', 'title', 'dept', 'status', 'openings')
+    interviews_qs = regions.scope(InterviewLink.objects.all(), request).order_by('-id').values(
+        'id', 'name', 'initials', 'role', 'email', 'score', 'status',
+        'interview_date', 'interview_time', 'outcome')
+    scores_qs = regions.scope(ResumeScore.objects.all(), request).values('id', 'name', 'initials', 'role', 'score')
+    return Response({
+        'jobs': list(jobs_qs),
+        'interviews': [{
+            'id': r['id'], 'name': r['name'], 'initials': r['initials'], 'role': r['role'],
+            'email': r['email'], 'score': r['score'], 'status': r['status'],
+            'interviewDate': r['interview_date'], 'time': r['interview_time'], 'outcome': r['outcome'],
+        } for r in interviews_qs],
+        'resumeScores': list(scores_qs),
+    })
+
+
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
 def jobs(request):
     if request.method == 'GET':
-        qs = JobPost.objects.all()
+        qs = regions.scope(JobPost.objects.all(), request)
         # Optional query-param filters
         status = request.query_params.get('status')
         priority = request.query_params.get('priority')
@@ -367,7 +389,8 @@ def jobs(request):
             qs = qs.filter(is_remote=True)
         if search:
             qs = qs.filter(Q(title__icontains=search) | Q(dept__icontains=search) | Q(code__icontains=search))
-        return Response(JobPostSerializer(qs, many=True).data)
+        qs = regions.filter_by_param(qs, request)
+        return Response(regions.add_region(JobPostSerializer(qs, many=True).data, qs, request))
 
     body = request.data
     if not body.get('title') or not body.get('dept'):
@@ -375,7 +398,8 @@ def jobs(request):
     serializer = JobPostSerializer(data=body)
     if not serializer.is_valid():
         return serializer_err(serializer)
-    serializer.save()
+    _, _creator, _ = check_perm(request, 'recruitment.create')
+    serializer.save(region=regions.stamp_region(request, body), created_by=_creator or '')
     payload = serializer.data
     # Auto-post to the creator's linked social accounts (LinkedIn / X).
     # Non-fatal: a job is still created even if posting fails or isn't set up.
@@ -395,7 +419,7 @@ def jobs(request):
 def job_detail(request, pk):
     """Read / update / delete a single job. Used by the Job Board's inline
     status editor (PATCH {status, statusComment})."""
-    job = JobPost.objects.filter(pk=pk).first()
+    job = regions.scope(JobPost.objects.filter(pk=pk), request).first()
     if not job:
         return err('Job not found', 404)
     if request.method == 'GET':
@@ -642,7 +666,7 @@ def interviews(request):
         # Array.find(), so the most recent row for a candidate must come first —
         # otherwise a stale older interview (with an old createdAt) is picked and
         # the link is wrongly shown as expired.
-        qs = InterviewLink.objects.all().order_by('-id')
+        qs = regions.scope(InterviewLink.objects.all(), request).order_by('-id')
         need_tokens = [obj for obj in qs if not obj.candidate_token]
         if need_tokens:
             for obj in need_tokens:
@@ -670,6 +694,7 @@ def interviews(request):
     serializer.save(
         candidate_token=c_token, recruiter_token=r_token, link_expires_at=expiry,
         created_by_email=creator_email, created_by_name=creator_name,
+        region=regions.stamp_region(request, body),
     )
     obj = serializer.instance
 
@@ -702,7 +727,7 @@ def interviews(request):
 @api_view(['PUT', 'PATCH'])
 @require_perm('recruitment.edit')
 def interview_detail(request, pk):
-    obj = InterviewLink.objects.filter(pk=pk).first()
+    obj = regions.scope(InterviewLink.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Interview not found', 404)
     serializer = InterviewLinkSerializer(obj, data=request.data, partial=True)
@@ -717,14 +742,15 @@ def interview_note(request, pk):
     """Set/update a candidate's note. Intentionally ungated so ANY signed-in
     user can collaborate on the note; records who last edited it (name + email +
     timestamp) so the editor can show "last modified by"."""
-    obj = InterviewLink.objects.filter(pk=pk).first()
+    obj = regions.scope(InterviewLink.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Interview not found', 404)
     body = request.data
     notes = body.get('notes')
     if notes is None:
         return err('notes is required')
-    email = norm_email(body.get('email') or request.META.get('HTTP_X_USER_EMAIL') or '')
+    from .permissions import header_email
+    email = norm_email(body.get('email') or header_email(request))
     name = str(body.get('name') or body.get('employee') or '').strip()
     obj.notes = notes
     obj.notes_updated_by = name or (email.split('@')[0] if email else '')
@@ -743,7 +769,7 @@ def interviews_bulk_send_emails(request):
     if not isinstance(interview_ids, list) or len(interview_ids) == 0:
         return err('interviewIds array is required')
 
-    qs = InterviewLink.objects.filter(id__in=interview_ids)
+    qs = regions.scope(InterviewLink.objects.filter(id__in=interview_ids), request)
     if not qs.exists():
         return err('No interviews found with the provided IDs', 404)
 
@@ -770,7 +796,7 @@ def interviews_bulk_send_emails(request):
         'count': len(sent),
         'failed': failed,
         'interviews': InterviewLinkSerializer(
-            InterviewLink.objects.filter(id__in=interview_ids), many=True).data,
+            regions.scope(InterviewLink.objects.filter(id__in=interview_ids), request), many=True).data,
     }, status=200)
 
 
@@ -880,7 +906,7 @@ def interview_send_followup(request):
     obj = None
     interview_id = body.get('interviewId')
     if interview_id:
-        obj = InterviewLink.objects.filter(pk=interview_id).first()
+        obj = regions.scope(InterviewLink.objects.filter(pk=interview_id), request).first()
         if not obj:
             return err('Interview not found', 404)
 
@@ -1059,7 +1085,7 @@ def interview_regenerate_link(request, pk):
     POST /api/interviews/<id>/regenerate-link
     Body: {extendHours: 48}  (optional, default=24)
     """
-    obj = InterviewLink.objects.filter(pk=pk).first()
+    obj = regions.scope(InterviewLink.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Interview not found', 404)
 
@@ -1105,7 +1131,7 @@ def interview_resend_invitation(request, pk):
     POST /api/interviews/<id>/resend-invitation
     Body: {senderEmail, origin}  (optional)
     """
-    obj = InterviewLink.objects.filter(pk=pk).first()
+    obj = regions.scope(InterviewLink.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Interview not found', 404)
 
@@ -1202,23 +1228,30 @@ def _below_threshold_response(score_val):
     )
 
 
-def _save_resume(serializer):
+def _caller_email(request):
+    from .permissions import header_email
+    return header_email(request)
+
+
+def _save_resume(serializer, region='', created_by=''):
     """Persist one validated resume, de-duplicating by content fingerprint.
 
     Returns ``(data, created)``. If a resume with the same fingerprint already
-    exists, its single row is updated in place (latest score/JD/file win) rather
-    than inserting a duplicate.
+    exists IN THE SAME REGION, its single row is updated in place (latest
+    score/JD/file win) rather than inserting a duplicate. The match is
+    region-scoped on purpose: otherwise a US recruiter re-scoring a resume the
+    India team already holds would overwrite the India team's row.
     """
     vd = serializer.validated_data
     h = resume_content_hash(vd.get('resume_text'), vd.get('file_data'))
-    existing = ResumeScore.objects.filter(content_hash=h).first() if h else None
+    existing = ResumeScore.objects.filter(content_hash=h, region=region).first() if h else None
     if existing:
         for field, val in vd.items():
             setattr(existing, field, val)
         existing.content_hash = h
         existing.save()
         return ResumeScoreSerializer(existing).data, False
-    obj = serializer.save(content_hash=h)
+    obj = serializer.save(content_hash=h, region=region, created_by=created_by)
     return ResumeScoreSerializer(obj).data, True
 
 
@@ -1232,7 +1265,7 @@ def resume_scores(request):
         # there were real resumes. The file is still served on demand by
         # resume_score_file().
         return Response(ResumeScoreSerializer(
-            ResumeScore.objects.defer('file_data'), many=True).data)
+            regions.scope(ResumeScore.objects.defer('file_data'), request), many=True).data)
 
     body = request.data
     if isinstance(body, list):
@@ -1248,7 +1281,7 @@ def resume_scores(request):
             score_val = int(serializer.validated_data.get('score') or 0)
             if score_val < RESUME_SCORE_MIN:
                 return _below_threshold_response(score_val)
-            data, _created = _save_resume(serializer)
+            data, _created = _save_resume(serializer, regions.stamp_region(request, item), _caller_email(request))
             results.append(data)
         return Response(results, status=201)
 
@@ -1268,7 +1301,7 @@ def resume_scores(request):
     if score_val < RESUME_SCORE_MIN:
         return _below_threshold_response(score_val)
 
-    data, created = _save_resume(serializer)
+    data, created = _save_resume(serializer, regions.stamp_region(request, body), _caller_email(request))
     # 200 when we updated an existing (deduped) row, 201 when newly created; both
     # return the record, so the frontend appends/replaces it by id either way.
     return Response(data, status=201 if created else 200)
@@ -1278,7 +1311,7 @@ def resume_scores(request):
 @require_perm('recruitment.view')
 def resume_score_detail(request, pk):
     """A single resume: retrieve details/file, update format/fields, or delete."""
-    rs = ResumeScore.objects.filter(pk=pk).first()
+    rs = regions.scope(ResumeScore.objects.filter(pk=pk), request).first()
     if not rs:
         return err('Resume not found', 404)
 
@@ -1324,7 +1357,7 @@ def resume_score_file(request, pk):
     import mimetypes
     from django.http import HttpResponse
 
-    rs = ResumeScore.objects.filter(pk=pk).first()
+    rs = regions.scope(ResumeScore.objects.filter(pk=pk), request).first()
     if not rs:
         return HttpResponse('Resume not found', status=404)
 
@@ -1381,11 +1414,12 @@ def resume_score_file(request, pk):
 # ---------------------------------------------------------------------------
 # Interview Recordings
 # ---------------------------------------------------------------------------
-def _recording_list_qs():
+def _recording_list_qs(request=None):
     """Recordings without their blob columns. ``hasVideo`` comes from the stored
     ``has_video`` flag (see the model) rather than a per-row test of the
     LONGBLOB / LONGTEXT columns, so this query never reads a video."""
-    return InterviewRecording.objects.defer('video_buffer', 'recording_data')
+    qs = InterviewRecording.objects.defer('video_buffer', 'recording_data')
+    return regions.scope(qs, request) if request is not None else qs
 
 
 RECORDING_FIELD_MAP = {
@@ -1439,8 +1473,8 @@ def recordings(request):
         # transcript and evaluation from the detail endpoint when it is opened.
         # ``?full=1`` keeps the old heavy shape for any caller that wants it.
         if request.query_params.get('full') == '1':
-            return Response(InterviewRecordingSerializer(_recording_list_qs(), many=True).data)
-        qs = _recording_list_qs().defer(
+            return Response(InterviewRecordingSerializer(_recording_list_qs(request), many=True).data)
+        qs = _recording_list_qs(request).defer(
             'transcript', 'responses', 'ai_evaluation',
             'executive_summary', 'round2_questions',
             'stt_transcript', 'stt_segments', 'stt_answers',
@@ -1455,7 +1489,12 @@ def recordings(request):
     serializer = InterviewRecordingSerializer(data=body)
     if not serializer.is_valid():
         return serializer_err(serializer)
-    serializer.save()
+    # The candidate uploading this is not signed in, so the region comes from the
+    # interview they were invited to (matched by email), or from the recruiter
+    # saving it by hand.
+    link = (InterviewLink.objects.filter(email__iexact=str(body.get('candidateEmail') or '').strip())
+            .order_by('-id').first()) if body.get('candidateEmail') else None
+    serializer.save(region=regions.viewer_region(request) or (link.region if link else ''))
     # Not "taken" yet: the interview counts as completed only once its video
     # is on the server (recording_video below). An interview whose camera was
     # blocked or whose upload failed stays incomplete, and the candidate's
@@ -1468,7 +1507,7 @@ def recordings(request):
 def recording_detail(request, pk):
     # Blob columns stay deferred: the player streams video from the /video
     # endpoint, so the legacy base64 copy is only sent back on ``?full=1``.
-    obj = InterviewRecording.objects.defer('video_buffer', 'recording_data').filter(pk=pk).first()
+    obj = regions.scope(InterviewRecording.objects.defer('video_buffer', 'recording_data').filter(pk=pk), request).first()
     if not obj:
         return err('Recording not found', 404)
 
@@ -1628,7 +1667,7 @@ def _start_transcription(pk):
 def recording_transcribe(request, pk):
     """HR: (re)run the Deepgram transcription of one recording."""
     from . import transcription
-    rec = InterviewRecording.objects.filter(pk=pk).values('has_video').first()
+    rec = regions.scope(InterviewRecording.objects.filter(pk=pk), request).values('has_video').first()
     if rec is None:
         return err('Recording not found', 404)
     if not rec['has_video']:
@@ -1880,7 +1919,7 @@ def ai_score_resume(request):
         }
         serializer = ResumeScoreSerializer(data=save_payload)
         if serializer.is_valid():
-            saved_data, _ = _save_resume(serializer)
+            saved_data, _ = _save_resume(serializer, regions.stamp_region(request, body), _caller_email(request))
             eval_result['dbRecord'] = saved_data
 
     return Response(eval_result)
@@ -1906,7 +1945,7 @@ def ai_evaluate_interview(request):
     # If associated with an existing recording ID, update the recording row in MySQL
     recording_id = body.get('recordingId') or body.get('recording_id')
     if recording_id:
-        rec = InterviewRecording.objects.filter(pk=recording_id).first()
+        rec = regions.scope(InterviewRecording.objects.filter(pk=recording_id), request).first()
         if rec:
             rec.total_score = int(eval_result.get('totalScore') or rec.total_score)
             rec.tech_score = int(eval_result.get('techScore') or rec.tech_score)
@@ -7590,7 +7629,7 @@ def submission_detail(request, pk):
 @require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
 def bench_submissions(request):
     if request.method == 'GET':
-        qs = BenchSubmission.objects.all()
+        qs = regions.scope(BenchSubmission.objects.all(), request)
         status_filter = request.query_params.get('status')
         search = request.query_params.get('search')
         if status_filter:
@@ -7598,19 +7637,25 @@ def bench_submissions(request):
         if search:
             qs = qs.filter(
                 Q(name__icontains=search) | Q(client_name__icontains=search) |
-                Q(vendor_prime_vendor__icontains=search) | Q(vendor_person_name__icontains=search)
+                Q(vendor_prime_vendor__icontains=search) | Q(vendor_person_name__icontains=search) |
+                Q(location__icontains=search)
             )
-        return Response(BenchSubmissionSerializer(qs, many=True).data)
+        qs = regions.filter_by_param(qs, request)
+        return Response(regions.add_region(BenchSubmissionSerializer(qs, many=True).data, qs, request))
 
     body = dict(request.data or {})
     if not str(body.get('name') or '').strip():
         return err('name is required')
     _, caller_email, _ = check_perm(request, 'recruitment.create')
     body['createdBy'] = caller_email or ''
+    # Recruiter Name is editable; when left blank it defaults to the creator's own name.
+    if not str(body.get('recruiterName') or '').strip() and caller_email:
+        _u = AppUser.objects.filter(email__iexact=caller_email).only('full_name').first()
+        body['recruiterName'] = (_u.full_name if _u and _u.full_name else caller_email)
     serializer = BenchSubmissionSerializer(data=body)
     if not serializer.is_valid():
         return serializer_err(serializer)
-    serializer.save()
+    serializer.save(region=regions.stamp_region(request, body))
     return Response(serializer.data, status=201)
 
 
@@ -7618,7 +7663,7 @@ def bench_submissions(request):
 @require_perm({'GET': 'recruitment.view', 'PATCH': 'recruitment.edit',
                'PUT': 'recruitment.edit', 'DELETE': 'recruitment.delete'})
 def bench_submission_detail(request, pk):
-    obj = BenchSubmission.objects.filter(pk=pk).first()
+    obj = regions.scope(BenchSubmission.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Submission not found', 404)
     if request.method == 'GET':
@@ -7765,7 +7810,7 @@ def _validate_bench_sales_files(body):
 @require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
 def bench_sales_profiles(request):
     if request.method == 'GET':
-        qs = _bench_sales_profile_qs()
+        qs = regions.scope(_bench_sales_profile_qs(), request)
         search = request.query_params.get('search')
         if search:
             # passport_no is encrypted: it matches on the exact number through
@@ -7781,7 +7826,8 @@ def bench_sales_profiles(request):
             if digest:
                 cond |= Q(passport_no_hash=digest)
             qs = qs.filter(cond)
-        return Response(BenchSalesProfileSerializer(qs, many=True).data)
+        qs = regions.filter_by_param(qs, request)
+        return Response(regions.add_region(BenchSalesProfileSerializer(qs, many=True).data, qs, request))
 
     body = dict(request.data or {})
     if not str(body.get('name') or '').strip():
@@ -7798,7 +7844,7 @@ def bench_sales_profiles(request):
     serializer = BenchSalesProfileSerializer(data=body)
     if not serializer.is_valid():
         return serializer_err(serializer)
-    inst = serializer.save()
+    inst = serializer.save(region=regions.stamp_region(request, body))
     _store_bench_sales_file_data(inst.pk, files)
     if certs:
         BenchSalesCertificate.objects.bulk_create([
@@ -7815,7 +7861,7 @@ def bench_sales_profiles(request):
 @require_perm({'GET': 'recruitment.view', 'PATCH': 'recruitment.edit',
                'PUT': 'recruitment.edit', 'DELETE': 'recruitment.delete'})
 def bench_sales_profile_detail(request, pk):
-    obj = _bench_sales_profile_qs().filter(pk=pk).first()
+    obj = regions.scope(_bench_sales_profile_qs().filter(pk=pk), request).first()
     if not obj:
         return err('Profile not found', 404)
     if request.method == 'GET':
@@ -7875,7 +7921,7 @@ def bench_sales_profile_upload(request, pk):
     import base64
     import mimetypes
 
-    obj = BenchSalesProfile.objects.only('id').filter(pk=pk).first()
+    obj = regions.scope(BenchSalesProfile.objects.only('id').filter(pk=pk), request).first()
     if not obj:
         return err('Profile not found', 404)
     field = str(request.data.get('field') or '')
@@ -7913,6 +7959,8 @@ def bench_sales_profile_upload(request, pk):
 @api_view(['DELETE'])
 @require_perm('recruitment.edit')
 def bench_sales_profile_certificate_detail(request, pk, cert_id):
+    if not regions.scope(BenchSalesProfile.objects.filter(pk=pk), request).exists():
+        return err('Certificate not found', 404)
     cert = BenchSalesCertificate.objects.filter(pk=cert_id, profile_id=pk).first()
     if not cert:
         return err('Certificate not found', 404)
@@ -7943,13 +7991,13 @@ def bench_sales_profile_file(request, pk, field):
     if not cols:
         return HttpResponse('Unknown file field', status=404)
     if request.method == 'DELETE':
-        if not BenchSalesProfile.objects.filter(pk=pk).exists():
+        if not regions.scope(BenchSalesProfile.objects.filter(pk=pk), request).exists():
             return err('Profile not found', 404)
         BenchSalesProfile.objects.filter(pk=pk).update(
             **{c: '' for c in cols}, **{_bench_sales_flag_col(cols[2]): False})
         return Response(BenchSalesProfileSerializer(_bench_sales_profile_qs().get(pk=pk)).data)
     # only() the requested document: never drag the other two blobs along.
-    obj = BenchSalesProfile.objects.only(*cols).filter(pk=pk).first()
+    obj = regions.scope(BenchSalesProfile.objects.only(*cols, 'region').filter(pk=pk), request).first()
     if not obj:
         return HttpResponse('Profile not found', status=404)
 
@@ -7981,6 +8029,8 @@ def bench_sales_profile_certificate_file(request, pk, cert_id):
     import base64
     from django.http import HttpResponse
 
+    if not regions.scope(BenchSalesProfile.objects.filter(pk=pk), request).exists():
+        return HttpResponse('Certificate not found', status=404)
     cert = BenchSalesCertificate.objects.filter(pk=cert_id, profile_id=pk).first()
     if not cert:
         return HttpResponse('Certificate not found', status=404)
@@ -8195,7 +8245,8 @@ def _sub_count(model, fk_field):
 
 def _actor_user(request):
     """Resolve the acting admin (roles.created_by) from the actor header or body."""
-    em = request.META.get('HTTP_X_ACTOR_EMAIL') or ''
+    from .permissions import header_email
+    em = header_email(request)
     if not em:
         try:
             em = request.data.get('actorEmail') or request.data.get('createdBy') or ''
@@ -8597,7 +8648,7 @@ def dashboard_stats(request):
     att_rate = round((present_count / base_headcount) * 100, 1) if base_headcount > 0 else 0.0
 
     # 3. Open Positions & Recruitment
-    active_jobs_qs = JobPost.objects.filter(status='Active')
+    active_jobs_qs = regions.scope(JobPost.objects.filter(status='Active'), request)
     active_jobs_count = active_jobs_qs.count()
     total_openings = active_jobs_qs.aggregate(s=Sum('openings'))['s'] or active_jobs_count
 
@@ -8674,7 +8725,7 @@ def dashboard_stats(request):
             dept_counts[d_name] = dept_counts.get(d_name, 0) + p['c']
     
     if not dept_counts:
-        for jp in JobPost.objects.values('dept').annotate(c=Count('id')):
+        for jp in regions.scope(JobPost.objects.all(), request).values('dept').annotate(c=Count('id')):
             d_name = (jp['dept'] or '').strip()
             if d_name:
                 dept_counts[d_name] = dept_counts.get(d_name, 0) + jp['c']
@@ -8739,8 +8790,8 @@ def dashboard_stats(request):
             email__in=S, status='Approved', from_date__lte=today, to_date__gte=today).count()
         base_headcount = active_users
         att_rate = round((present_count / base_headcount) * 100, 1) if base_headcount else 0.0
-        active_jobs_count = 0      # job posts carry no owner or region
-        total_openings = 0
+        active_jobs_count = active_jobs_qs.count()
+        total_openings = active_jobs_qs.aggregate(s=Sum('openings'))['s'] or active_jobs_count
         payroll_value = EmployeeCompensation.objects.filter(
             email__in=S, status='active').aggregate(s=Sum('base_amount'))['s'] or 0
         monthly_payroll_fmt = format_money_short(payroll_value, cur)
@@ -9361,7 +9412,7 @@ def _creator_label(key):
     return {'email': '', 'name': key, 'attributed': False}
 
 
-def _creator_options():
+def _creator_options(request=None):
     """Every person who has scheduled an interview, real accounts first.
 
     Returned as {value, label, email, attributed} objects rather than bare
@@ -9370,7 +9421,8 @@ def _creator_options():
     reachable) but are labelled as such.
     """
     keys = set()
-    for email, interviewer in InterviewLink.objects.values_list('created_by_email', 'interviewer'):
+    base = regions.scope(InterviewLink.objects.all(), request) if request is not None else InterviewLink.objects.all()
+    for email, interviewer in base.values_list('created_by_email', 'interviewer'):
         key = (email or '').strip() or (interviewer or '').strip()
         if key:
             keys.add(key)
@@ -9426,9 +9478,8 @@ def recruitment_kpis(request):
     job_type_param = request.GET.get('job_type', '')
 
     # Resolve caller
-    caller_email = norm_email(
-        request.META.get('HTTP_X_USER_EMAIL') or request.META.get('HTTP_X_ACTOR_EMAIL') or ''
-    )
+    from .permissions import header_email
+    caller_email = norm_email(header_email(request))
     caller_user = AppUser.objects.select_related('role_ref').filter(email=caller_email).first() if caller_email else None
 
     # Each scope is its own permission, so a custom role can be granted one
@@ -9445,27 +9496,27 @@ def recruitment_kpis(request):
             {'message': 'You do not have permission to view the KPI dashboard.'}, status=403)
 
     # Collect lists of all available options for filters (BEFORE filtering base querysets)
-    all_roles = sorted(list(set([x for x in InterviewLink.objects.values_list('role', flat=True) if x])))
+    all_roles = sorted(list(set([x for x in regions.scope(InterviewLink.objects.all(), request).values_list('role', flat=True) if x])))
     # One option per person who has actually scheduled something. The value is
     # the creator's email (what the drill-down filters on); the label is their
     # name, so two people called "HR Team" are no longer one row. Legacy rows
     # with no creator fall back to their free-text interviewer, flagged so the
     # dashboard can mark them as unattributed rather than pass them off as a
     # user account.
-    all_interviewers = _creator_options()
-    all_depts = sorted(list(set([x for x in JobPost.objects.values_list('dept', flat=True) if x])))
-    all_interview_types = sorted(list(set([x for x in InterviewLink.objects.values_list('interview_type', flat=True) if x])))
-    all_statuses = sorted(list(set([x for x in InterviewLink.objects.values_list('status', flat=True) if x])))
-    all_outcomes = sorted(list(set([x for x in InterviewLink.objects.values_list('outcome', flat=True) if x])))
-    all_sources = sorted(list(set([x for x in ResumeScore.objects.values_list('source', flat=True) if x])))
-    all_verdicts = sorted(list(set([x for x in InterviewRecording.objects.values_list('verdict', flat=True) if x])))
-    all_job_types = sorted(list(set([x for x in JobPost.objects.values_list('type', flat=True) if x])))
+    all_interviewers = _creator_options(request)
+    all_depts = sorted(list(set([x for x in regions.scope(JobPost.objects.all(), request).values_list('dept', flat=True) if x])))
+    all_interview_types = sorted(list(set([x for x in regions.scope(InterviewLink.objects.all(), request).values_list('interview_type', flat=True) if x])))
+    all_statuses = sorted(list(set([x for x in regions.scope(InterviewLink.objects.all(), request).values_list('status', flat=True) if x])))
+    all_outcomes = sorted(list(set([x for x in regions.scope(InterviewLink.objects.all(), request).values_list('outcome', flat=True) if x])))
+    all_sources = sorted(list(set([x for x in regions.scope(ResumeScore.objects.all(), request).values_list('source', flat=True) if x])))
+    all_verdicts = sorted(list(set([x for x in regions.scope(InterviewRecording.objects.all(), request).values_list('verdict', flat=True) if x])))
+    all_job_types = sorted(list(set([x for x in regions.scope(JobPost.objects.all(), request).values_list('type', flat=True) if x])))
 
     # ── Base querysets ────────────────────────────────────────────────────
-    il_qs = InterviewLink.objects.all()
-    rs_qs = ResumeScore.objects.all()
-    ir_qs = InterviewRecording.objects.all()
-    jp_qs = JobPost.objects.all()
+    il_qs = regions.scope(InterviewLink.objects.all(), request)
+    rs_qs = regions.scope(ResumeScore.objects.all(), request)
+    ir_qs = regions.scope(InterviewRecording.objects.all(), request)
+    jp_qs = regions.scope(JobPost.objects.all(), request)
 
     # Apply scope & interviewer filter.
     #
@@ -9596,7 +9647,7 @@ def recruitment_kpis(request):
         # Weekly trend — last 12 weeks
         twelve_weeks_ago = local_now() - timedelta(weeks=12)
         weekly_rows = (
-            InterviewLink.objects.filter(created_at__gte=twelve_weeks_ago)
+            regions.scope(InterviewLink.objects.filter(created_at__gte=twelve_weeks_ago), request)
             .annotate(week=TruncWeek('created_at'))
             .values('week')
             .annotate(total=Count('id'), selected=Count('id', filter=Q(outcome='Selected')))
@@ -9613,7 +9664,7 @@ def recruitment_kpis(request):
 
     # Monthly trend — last 12 months
     twelve_months_ago = local_now() - timedelta(days=365)
-    monthly_rows_qs = InterviewLink.objects.filter(created_at__gte=twelve_months_ago)
+    monthly_rows_qs = regions.scope(InterviewLink.objects.filter(created_at__gte=twelve_months_ago), request)
     if person_q is not None:
         monthly_rows_qs = monthly_rows_qs.filter(person_q)
     monthly_rows = (
@@ -9661,9 +9712,9 @@ def recruitment_kpis(request):
         # legacy rows still counted under their typed interviewer so the
         # leaderboard does not empty out on the day this shipped.
         recruiter_rows = (
-            InterviewLink.objects.all()
+            regions.scope(InterviewLink.objects.all(), request)
             if range_param == 'all' and not (d_from or d_to)
-            else _date_filter(InterviewLink.objects.all(), 'created_at', range_param, d_from, d_to)
+            else _date_filter(regions.scope(InterviewLink.objects.all(), request), 'created_at', range_param, d_from, d_to)
         )
         # Blank keys are NOT dropped. An interview with neither a creator nor a
         # typed interviewer is unattributed, not non-existent, and excluding it
@@ -10326,7 +10377,7 @@ def attendance_analytics(request):
 
 
 from .models import (  # noqa: E402,F811
-    ChatRoom, ChatMember, ChatMessage, ChatMeeting,
+    ChatRoom, ChatMember, ChatMessage, ChatMeeting, ChatStar,
     AppUser, UserProfile, OnboardingCandidate, EmployeeAttendance,
 )
 from .serializers import (  # noqa: E402
@@ -10772,9 +10823,14 @@ def chat_messages(request, room_id):
             ChatMessage.objects.filter(room_id=room_id, reply_to_id__in=ids, is_deleted=False)
             .values("reply_to_id").annotate(n=Count("id")).values_list("reply_to_id", "n")
         )
+        # The viewer's own stars (private): one query for the whole list.
+        stars = dict(
+            ChatStar.objects.filter(email=viewer, message_id__in=ids).values_list("message_id", "category")
+        ) if viewer else {}
         for i, msg in enumerate(msgs):
             data[i]["reactions"] = reactions.get(msg.id, [])
             data[i]["reply_count"] = reply_counts.get(msg.id, 0)
+            data[i]["star"] = stars.get(msg.id)
         return Response(data)
 
     # POST — persist + broadcast (REST fallback for the WebSocket). Supports an

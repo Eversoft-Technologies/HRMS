@@ -312,6 +312,9 @@
     bellOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="M18.6 13A17 17 0 0 1 18 8a6 6 0 0 0-9.3-5"/><path d="M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
     chevR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>',
     common: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>',
+    // Starred messages: outline and filled star; the colour comes from CSS.
+    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.5 9.4 16.6 13.9 17.9 20.5 12 17.2 6.1 20.5 7.4 13.9 2.5 9.4 9.1 8.6 12 2.5"/></svg>',
+    starFill: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.5 9.4 16.6 13.9 17.9 20.5 12 17.2 6.1 20.5 7.4 13.9 2.5 9.4 9.1 8.6 12 2.5"/></svg>',
     // Chevron used by the composer "tools" (^) button — points up when closed.
     caretUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>',
     caretDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
@@ -319,6 +322,15 @@
     globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
     smile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>',
     paperclip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+    // View Media Files window
+    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+    music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+    link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+    grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>',
+    list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="8 5 19 12 8 19 8 5"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    goto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
   };
 
   // Languages offered by the Translate tool (code → label). Must match the
@@ -431,6 +443,16 @@
       "#" + ROOT_ID + " .hcx-reactpop{position:absolute;z-index:40;display:flex;gap:2px;padding:4px;border-radius:12px;background:var(--hcx-surface,#fff);border:1px solid var(--hcx-line,#e2e8f0);box-shadow:0 8px 24px rgba(0,0,0,.18);}",
       "#" + ROOT_ID + " .hcx-reactpop button{border:none;background:transparent;font-size:18px;width:32px;height:32px;border-radius:8px;cursor:pointer;}",
       "#" + ROOT_ID + " .hcx-reactpop button:hover{background:rgba(37,99,235,.1);}",
+      // Star picker: one row of 5 coloured stars with labels underneath (Cliq-style).
+      "#" + ROOT_ID + " .hcx-starpop{position:absolute;z-index:40;padding:4px;border-radius:12px;background:var(--hcx-surface,#fff);border:1px solid var(--hcx-line,#e2e8f0);box-shadow:0 8px 24px rgba(0,0,0,.18);}",
+      "#" + ROOT_ID + " .hcx-starpop .row{display:flex;}",
+      "#" + ROOT_ID + " .hcx-starpop .row button{display:flex;flex-direction:column;align-items:center;gap:3px;border:none;background:transparent;color:var(--hcx-text);font:500 11.5px inherit;font-family:inherit;padding:6px 9px;border-radius:8px;cursor:pointer;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-starpop .row button + button{border-left:1px solid var(--hcx-line,#eef2f7);border-radius:0;}",
+      "#" + ROOT_ID + " .hcx-starpop .row button:hover{background:var(--hcx-hover,rgba(37,99,235,.08));}",
+      "#" + ROOT_ID + " .hcx-starpop .row button.on{background:rgba(37,99,235,.12);font-weight:700;}",
+      "#" + ROOT_ID + " .hcx-starpop .row svg{width:18px;height:18px;}",
+      "#" + ROOT_ID + " .hcx-starpop .rm{display:block;width:100%;border:none;border-top:1px solid var(--hcx-line,#eef2f7);background:transparent;color:#ef4444;font:600 11.5px inherit;font-family:inherit;padding:6px 0 3px;margin-top:3px;cursor:pointer;}",
+      "#" + ROOT_ID + " .hcx-starpop .rm:hover{text-decoration:underline;}",
       "#" + ROOT_ID + " .hcx-mention{font-weight:700;color:var(--hcx-primary);}",
       "#" + ROOT_ID + " .hcx-msg.sent .hcx-mention{color:inherit;text-decoration:underline;}",
       "#" + ROOT_ID + " .hcx-mention.me{background:rgba(234,179,8,.25);border-radius:4px;padding:0 2px;}",
@@ -601,6 +623,118 @@
       "#" + ROOT_ID + " .hcx-meta .tm{font-size:10.5px;opacity:.72;}",
       "#" + ROOT_ID + " .hcx-msg.sent .hcx-meta .tm{color:rgba(255,255,255,.85);}",
       "#" + ROOT_ID + " .hcx-meta svg{width:14px;height:14px;}",
+      // Star button next to the time: outline shows on hover, filled stays when starred.
+      "#" + ROOT_ID + " .hcx-starbtn{visibility:hidden;width:16px;height:16px;padding:0;border:none;border-radius:50%;background:transparent;color:inherit;opacity:.75;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;}",
+      "#" + ROOT_ID + " .hcx-msg:hover .hcx-starbtn,#" + ROOT_ID + " .hcx-starbtn:focus-visible,#" + ROOT_ID + " .hcx-starbtn.on{visibility:visible;}",
+      "#" + ROOT_ID + " .hcx-starbtn:hover{opacity:1;}",
+      "#" + ROOT_ID + " .hcx-starbtn.on{opacity:1;}",
+      "#" + ROOT_ID + " .hcx-meta .hcx-starbtn svg{width:12px;height:12px;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-starbtn.on{background:#fff;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-starbtn.on svg{width:11px;height:11px;}",
+      // Starred messages popup
+      "#" + ROOT_ID + " .hcx-modal.hcx-starmodal{max-width:720px;height:80%;}",
+      "#" + ROOT_ID + " .hcx-starmodal .hcx-modal-b{padding:0;flex:1;}",
+      "#" + ROOT_ID + " .hcx-startabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px 18px 0;}",
+      "#" + ROOT_ID + " .hcx-startabs .hcx-chip{display:inline-flex;align-items:center;gap:4px;}",
+      "#" + ROOT_ID + " .hcx-startabs .hcx-chip svg{width:12px;height:12px;}",
+      "#" + ROOT_ID + " .hcx-startabs .hcx-chip.on svg{filter:drop-shadow(0 0 1px #fff);}",
+      "#" + ROOT_ID + " .hcx-startools{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid var(--hcx-border);}",
+      "#" + ROOT_ID + " .hcx-startools .hcx-input{flex:1;padding:7px 11px;}",
+      "#" + ROOT_ID + " .hcx-starrow{display:flex !important;gap:10px;align-items:flex-start;}",
+      "#" + ROOT_ID + " .hcx-starrow .lead{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-starrow .lead svg{width:13px;height:13px;}",
+      "#" + ROOT_ID + " .hcx-starrow .body{flex:1;min-width:0;}",
+      "#" + ROOT_ID + " .hcx-starrow .who{font-size:12.5px;font-weight:700;color:var(--hcx-text);}",
+      "#" + ROOT_ID + " .hcx-starrow .who small{font-weight:400;color:var(--hcx-muted);margin-left:8px;font-size:11px;}",
+      "#" + ROOT_ID + " .hcx-starrow .hcx-mini{flex:none;align-self:center;}",
+      // View Media Files window (⋯ → Information → View Media Files)
+      "#" + ROOT_ID + " .hcx-modal.hcx-mediamodal{max-width:1100px;width:94%;height:88%;max-height:88%;position:relative;outline:none;}",
+      "#" + ROOT_ID + " .hcx-mediamodal .hcx-modal-h{gap:10px;padding:12px 16px;flex-wrap:wrap;}",
+      "#" + ROOT_ID + " .hcx-mediamodal .hcx-modal-h h3{flex:none;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-mtabs{display:flex;gap:4px;flex:1;justify-content:center;flex-wrap:wrap;}",
+      "#" + ROOT_ID + " .hcx-mtab{border:none;background:transparent;color:var(--hcx-muted);font-weight:600;font-size:13px;font-family:inherit;padding:7px 12px;border-radius:8px;cursor:pointer;border-bottom:2px solid transparent;}",
+      "#" + ROOT_ID + " .hcx-mtab:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mtab.on{color:var(--hcx-primary);border-bottom-color:var(--hcx-primary);border-radius:8px 8px 0 0;}",
+      "#" + ROOT_ID + " .hcx-mtools{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--hcx-border);flex-wrap:wrap;}",
+      "#" + ROOT_ID + " .hcx-mtools .sp{flex:1;}",
+      "#" + ROOT_ID + " .hcx-mtbtn{height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:8px;border:1px solid var(--hcx-border);background:var(--hcx-surface);color:var(--hcx-text);font-weight:500;font-size:12.5px;font-family:inherit;cursor:pointer;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-mtbtn:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mtbtn.on{border-color:var(--hcx-primary);color:var(--hcx-primary);}",
+      "#" + ROOT_ID + " .hcx-mtbtn svg{width:15px;height:15px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-mtbtn b{font-weight:600;}",
+      "#" + ROOT_ID + " .hcx-msearch{display:inline-flex;align-items:center;gap:4px;height:32px;border:1.5px solid var(--hcx-primary);border-radius:8px;padding:0 4px 0 9px;background:var(--hcx-bg);}",
+      "#" + ROOT_ID + " .hcx-msearch svg{width:14px;height:14px;color:var(--hcx-muted);flex:none;}",
+      "#" + ROOT_ID + " .hcx-msearch input{border:none;outline:none;background:transparent;color:var(--hcx-text);font-family:inherit;font-size:12.5px;width:200px;}",
+      "#" + ROOT_ID + " .hcx-msearch button{border:none;background:transparent;color:var(--hcx-muted);cursor:pointer;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:6px;}",
+      "#" + ROOT_ID + " .hcx-msearch button:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mbody{flex:1;overflow-y:auto;padding:4px 16px 16px;}",
+      "#" + ROOT_ID + " .hcx-mmonth{font-size:12.5px;font-weight:700;color:var(--hcx-muted);margin:14px 0 8px;}",
+      "#" + ROOT_ID + " .hcx-mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;}",
+      "#" + ROOT_ID + " .hcx-mitem{position:relative;cursor:pointer;outline:none;}",
+      "#" + ROOT_ID + " .hcx-mitem:focus-visible{box-shadow:0 0 0 2px var(--hcx-primary);}",
+      "#" + ROOT_ID + " .hcx-mtile{height:130px;border-radius:10px;overflow:hidden;border:1px solid var(--hcx-border);background:var(--hcx-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0;}",
+      "#" + ROOT_ID + " .hcx-mtile > img,#" + ROOT_ID + " .hcx-mtile > video{width:100%;height:100%;object-fit:cover;display:block;background:#000;}",
+      "#" + ROOT_ID + " .hcx-mtile .ic{width:38px;height:38px;color:var(--hcx-primary);}",
+      "#" + ROOT_ID + " .hcx-mtile .ic svg{width:38px;height:38px;}",
+      "#" + ROOT_ID + " .hcx-mtile .nm{font-size:12px;font-weight:600;color:var(--hcx-text);max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-mtile .sz{font-size:11px;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-mtile.lnk{align-items:flex-start;justify-content:flex-start;padding:12px;}",
+      "#" + ROOT_ID + " .hcx-mtile.lnk .ic{width:28px;height:28px;}",
+      "#" + ROOT_ID + " .hcx-mtile.lnk .ic svg{width:24px;height:24px;}",
+      "#" + ROOT_ID + " .hcx-murl{font-size:12px;color:var(--hcx-primary);word-break:break-all;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;text-decoration:none;}",
+      "#" + ROOT_ID + " .hcx-murl:hover{text-decoration:underline;}",
+      "#" + ROOT_ID + " .hcx-mplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;pointer-events:none;}",
+      "#" + ROOT_ID + " .hcx-mplay svg{width:18px;height:18px;margin-left:2px;}",
+      "#" + ROOT_ID + " .hcx-mhover{position:absolute;top:6px;left:6px;right:6px;display:flex;align-items:center;gap:4px;visibility:hidden;opacity:0;transition:opacity .12s;}",
+      "#" + ROOT_ID + " .hcx-mitem:hover .hcx-mhover,#" + ROOT_ID + " .hcx-mitem:focus-within .hcx-mhover,#" + ROOT_ID + " .hcx-mitem.popon .hcx-mhover{visibility:visible;opacity:1;}",
+      "#" + ROOT_ID + " .hcx-mhover .sp{flex:1;}",
+      "#" + ROOT_ID + " .hcx-mhover .hcx-av{width:24px;height:24px;font-size:9.5px;box-shadow:0 0 0 2px #fff;}",
+      "#" + ROOT_ID + " .hcx-mact{width:28px;height:28px;border-radius:7px;border:1px solid var(--hcx-border);background:var(--hcx-surface);color:var(--hcx-text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;text-decoration:none;}",
+      "#" + ROOT_ID + " .hcx-mact:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mact svg{width:15px;height:15px;}",
+      "#" + ROOT_ID + " .hcx-mlist{display:flex;flex-direction:column;}",
+      "#" + ROOT_ID + " .hcx-mrow{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:8px;}",
+      "#" + ROOT_ID + " .hcx-mrow:hover,#" + ROOT_ID + " .hcx-mrow:focus-within{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mrow .th{width:44px;height:44px;border-radius:8px;overflow:hidden;flex:none;background:var(--hcx-bg);border:1px solid var(--hcx-border);display:flex;align-items:center;justify-content:center;color:var(--hcx-primary);position:relative;}",
+      "#" + ROOT_ID + " .hcx-mrow .th img,#" + ROOT_ID + " .hcx-mrow .th video{width:100%;height:100%;object-fit:cover;display:block;}",
+      "#" + ROOT_ID + " .hcx-mrow .th svg{width:22px;height:22px;}",
+      "#" + ROOT_ID + " .hcx-mrow .th .hcx-mplay{width:22px;height:22px;}",
+      "#" + ROOT_ID + " .hcx-mrow .th .hcx-mplay svg{width:11px;height:11px;}",
+      "#" + ROOT_ID + " .hcx-mrow .nm{flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--hcx-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-mrow .nm .hcx-murl{display:inline;font-weight:500;}",
+      "#" + ROOT_ID + " .hcx-mrow .sz{width:80px;flex:none;font-size:12px;color:var(--hcx-muted);text-align:right;}",
+      "#" + ROOT_ID + " .hcx-mrow .when{width:170px;flex:none;font-size:12px;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-mrow .hcx-av{width:26px;height:26px;font-size:10px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-mrow .acts{display:flex;gap:4px;width:64px;justify-content:flex-end;visibility:hidden;}",
+      "#" + ROOT_ID + " .hcx-mrow:hover .acts,#" + ROOT_ID + " .hcx-mrow:focus-within .acts,#" + ROOT_ID + " .hcx-mrow.popon .acts{visibility:visible;}",
+      "#" + ROOT_ID + " .hcx-mpop{position:absolute;z-index:5;min-width:180px;max-height:320px;overflow-y:auto;padding:4px;border-radius:10px;background:var(--hcx-surface);border:1px solid var(--hcx-border);box-shadow:0 10px 28px rgba(0,0,0,.2);}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt{display:flex;align-items:center;gap:9px;width:100%;border:none;background:transparent;color:var(--hcx-text);font-weight:500;font-size:12.5px;font-family:inherit;padding:7px 10px;border-radius:7px;cursor:pointer;text-align:left;}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt.on{color:var(--hcx-primary);font-weight:700;}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt.danger{color:#ef4444;}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt svg{width:15px;height:15px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt .hcx-av{width:22px;height:22px;font-size:9px;}",
+      "#" + ROOT_ID + " .hcx-mpop .pane{padding:6px 10px 8px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-mpop .pane input{padding:6px 8px;border:1.5px solid var(--hcx-border);border-radius:8px;background:var(--hcx-bg);color:var(--hcx-text);font-family:inherit;font-size:12.5px;}",
+      "#" + ROOT_ID + " .hcx-mpop .pane .err{color:#ef4444;}",
+      "#" + ROOT_ID + " .hcx-mpop .pane .hcx-mini{align-self:flex-end;}",
+      "#" + ROOT_ID + " .hcx-mmore{text-align:center;padding:12px;font-size:12px;color:var(--hcx-muted);}",
+      // Media viewer: dark overlay above the media window. Clicks inside do NOT close it.
+      "#" + ROOT_ID + " .hcx-mviewer{position:absolute;inset:0;z-index:70;background:rgba(0,0,0,.88);display:flex;flex-direction:column;color:#fff;outline:none;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vh{display:flex;align-items:center;gap:10px;padding:10px 14px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vh .t{flex:1;min-width:0;font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vh .t small{display:block;font-weight:400;opacity:.7;font-size:11.5px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vbtn{width:36px;height:36px;border-radius:8px;border:none;background:rgba(255,255,255,.12);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vbtn:hover{background:rgba(255,255,255,.22);}",
+      "#" + ROOT_ID + " .hcx-mviewer .vbtn svg{width:18px;height:18px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vb{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 20px 20px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vb img,#" + ROOT_ID + " .hcx-mviewer .vb video{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vb iframe{width:100%;height:100%;border:none;background:#fff;border-radius:6px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vcard{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vcard .big svg{width:72px;height:72px;opacity:.85;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vcard .nm{font-size:15px;font-weight:600;word-break:break-all;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vcard .sub{font-size:12.5px;opacity:.7;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vcard audio{width:min(420px,80vw);}",
       "#" + ROOT_ID + " .hcx-tick{color:rgba(255,255,255,.85);display:inline-flex;align-items:center;margin-left:3px;}",
       "#" + ROOT_ID + " .hcx-tick svg{height:11px;width:auto;display:block;}",
       "#" + ROOT_ID + " .hcx-tick.read{color:#bfe0ff;}",
@@ -744,6 +878,14 @@
       "#" + ROOT_ID + " .hcx-mini:hover{background:var(--hcx-hover);}",
       "#" + ROOT_ID + " .hcx-mini.danger{color:#ef4444;border-color:rgba(239,68,68,.4);}",
       "#" + ROOT_ID + " .hcx-hint{font-size:12.5px;color:var(--hcx-muted);background:var(--hcx-bg);border:1px solid var(--hcx-border);border-radius:9px;padding:8px 10px;margin-bottom:12px;}",
+
+      // Touch screens (no hover): keep the outline star faintly visible so it can be tapped.
+      "@media (hover: none){",
+      "  #" + ROOT_ID + " .hcx-starbtn{visibility:visible;opacity:.5;}",
+      // Media window: Download / ⋯ stay visible on tiles and rows so they can be tapped.
+      "  #" + ROOT_ID + " .hcx-mhover{visibility:visible;opacity:1;}",
+      "  #" + ROOT_ID + " .hcx-mrow .acts{visibility:visible;}",
+      "}",
 
       // responsive
       "@media (max-width:820px){",
@@ -1725,7 +1867,7 @@
       '<div class="hcx-msg ' + (sent ? "sent" : "recv") + (consecutive ? " cons" : "") + '"' + rowAttr + ">" +
       av +
       '<div class="hcx-bubble">' + senderLabel + body +
-      '<div class="hcx-meta">' + pinnedTag + editedLabel + '<span class="tm">' + esc(fmtTimeOf(msgDate(m))) + "</span>" + tick + "</div>" +
+      '<div class="hcx-meta">' + pinnedTag + editedLabel + starBtnHTML(m) + '<span class="tm">' + esc(fmtTimeOf(msgDate(m))) + "</span>" + tick + "</div>" +
       "</div>" + actions + "</div>"
     );
   }
@@ -1785,6 +1927,787 @@
     apiPost("/api/chat/message/" + mid + "/react", { emoji: emoji })
       .then(function (res) { applyReactions(mid, res.reactions || []); })
       .catch(function (e) { console.warn("[hcx] reaction failed", e); });
+  }
+
+  // ── starred messages (private to me; one category per message)
+  // The only source of star colours and labels. Keys match the backend
+  // (api/chat_extras.STAR_CATEGORIES).
+  var STAR_CATS = [
+    { key: "important", label: "Important", color: "#ef4444" },
+    { key: "todo", label: "To-do", color: "#22c55e" },
+    { key: "note", label: "Note", color: "#f59e0b" },
+    { key: "manager", label: "Manager", color: "#06b6d4" },
+    { key: "followup", label: "Follow-up", color: "#3b4fd8" }
+  ];
+
+  function starCat(key) {
+    for (var i = 0; i < STAR_CATS.length; i++) if (STAR_CATS[i].key === key) return STAR_CATS[i];
+    return null;
+  }
+
+  // The star button inside the bubble, just left of the time. Outline (shown
+  // on hover) when not starred; filled in the category colour when starred.
+  function starBtnHTML(m) {
+    if (!m || m.id == null || m.is_deleted) return "";
+    var c = starCat(m.star);
+    if (!c) {
+      return '<button type="button" class="hcx-starbtn" data-act="star-open" aria-label="Star message" title="Star">' + ICON.star + "</button>";
+    }
+    return '<button type="button" class="hcx-starbtn on" data-act="star-open" aria-label="Star message" title="Starred: ' +
+      esc(c.label) + '" style="color:' + c.color + '">' + ICON.starFill + "</button>";
+  }
+
+  function closeStarPop() {
+    var old = state.root && state.root.querySelector(".hcx-starpop");
+    if (old) old.remove();
+  }
+
+  // Same placement as openReactPop(): above the button, or below if no room.
+  function openStarPop(btn, mid) {
+    closeStarPop();
+    var m = findMsgById(mid);
+    if (!m || !state.root) return;
+    var cur = starCat(m.star) ? m.star : null;
+    var pop = document.createElement("div");
+    pop.className = "hcx-starpop";
+    pop.setAttribute("role", "group");
+    pop.setAttribute("aria-label", "Star category");
+    pop.innerHTML = '<div class="row">' + STAR_CATS.map(function (c) {
+      var on = c.key === cur;
+      return '<button type="button" data-act="star-pick" data-mid="' + esc(mid) + '" data-cat="' + c.key + '"' +
+        (on ? ' class="on"' : "") + ' aria-pressed="' + (on ? "true" : "false") + '">' +
+        '<span style="color:' + c.color + '">' + ICON.star + "</span>" + esc(c.label) + "</button>";
+    }).join("") + "</div>" +
+      (cur ? '<button type="button" class="rm" data-act="star-pick" data-mid="' + esc(mid) + '" data-cat="">Remove star</button>' : "");
+    state.root.appendChild(pop);
+    var r = btn.getBoundingClientRect(), base = state.root.getBoundingClientRect();
+    var top = r.top - base.top - pop.offsetHeight - 6;
+    if (top < 4) top = r.bottom - base.top + 6;
+    pop.style.top = top + "px";
+    pop.style.left = Math.max(4, Math.min(r.left - base.left - pop.offsetWidth / 2, base.width - pop.offsetWidth - 4)) + "px";
+  }
+
+  // Save a star (category key) or remove it (null). Like toggleReaction():
+  // update the screen first, then tell the server; put the old value back if
+  // the server says no. Works for messages outside the open chat too (popup).
+  function setStar(mid, cat) {
+    cat = starCat(cat) ? cat : null;
+    var m = findMsgById(mid);
+    var old = m ? (m.star || null) : null;
+    if (m) { m.star = cat; state.keepScroll = true; renderMessages(); }
+    var url = "/api/chat/message/" + encodeURIComponent(mid) + "/star";
+    var call = cat ? apiPost(url, { category: cat }) : apiFetch("DELETE", url);
+    return call.catch(function (e) {
+      console.warn("[hcx] star failed", e);
+      var m2 = findMsgById(mid);
+      if (m2) { m2.star = old; state.keepScroll = true; renderMessages(); }
+      toast("Couldn't update the star");
+      throw e;
+    });
+  }
+
+  // ── Starred Messages popup (⋯ menu → Starred Messages)
+  function openStarred() {
+    var room = state.activeRoom;
+    state.starView = { cat: "", scope: room ? "room" : "all", roomId: room ? room.id : null, q: "", items: [], loading: true, error: false, seq: 0, timer: null };
+    var tabs = [{ key: "", label: "All" }].concat(STAR_CATS).map(function (c) {
+      return '<button type="button" class="hcx-chip' + (c.key ? "" : " on") + '" data-act="star-tab" data-cat="' + c.key + '">' +
+        (c.color ? '<span style="color:' + c.color + ';display:inline-flex">' + ICON.starFill + "</span>" : "") + esc(c.label) + "</button>";
+    }).join("");
+    var scope = room
+      ? '<button type="button" class="hcx-chip on" data-act="star-scope" data-scope="room">This chat</button>' +
+        '<button type="button" class="hcx-chip" data-act="star-scope" data-scope="all">All chats</button>'
+      : "";
+    var bg = openModal(
+      '<div class="hcx-modal-h"><h3>Starred Messages</h3><button class="hcx-modal-x" data-act="modal-close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="hcx-startabs" data-role="star-tabs">' + tabs + "</div>" +
+      '<div class="hcx-startools"><input class="hcx-input" data-role="star-search" type="search" placeholder="Search in starred messages" aria-label="Search in starred messages">' +
+      '<span data-role="star-scopes">' + scope + "</span></div>" +
+      '<div class="hcx-modal-b" data-role="star-list"></div>');
+    var box = bg.querySelector(".hcx-modal");
+    if (box) box.classList.add("hcx-starmodal");
+    loadStarred();
+  }
+
+  function starListEl() { return state.root && state.root.querySelector('[data-role="star-list"]'); }
+
+  function loadStarred() {
+    var sv = state.starView;
+    if (!sv) return;
+    var seq = ++sv.seq;
+    sv.loading = true; sv.error = false;
+    renderStarred();
+    var qs = [];
+    if (sv.scope === "room" && sv.roomId != null) qs.push("room_id=" + encodeURIComponent(sv.roomId));
+    if (sv.cat) qs.push("category=" + encodeURIComponent(sv.cat));
+    if (sv.q) qs.push("q=" + encodeURIComponent(sv.q));
+    apiGet("/api/chat/stars" + (qs.length ? "?" + qs.join("&") : ""))
+      .then(function (list) {
+        if (state.starView !== sv || seq !== sv.seq) return;   // a newer search took over
+        sv.items = (Array.isArray(list) ? list : []).map(stampMsg);
+        sv.loading = false;
+        renderStarred();
+      })
+      .catch(function () {
+        if (state.starView !== sv || seq !== sv.seq) return;
+        sv.items = []; sv.loading = false; sv.error = true;
+        renderStarred();
+      });
+  }
+
+  // "Sender » Chat", like Cliq: channel → "Sender » #name";
+  // direct chat → "Other » You" or "You » Other".
+  function starRowTitle(x) {
+    var mine = x.sender_email === state.me.email;
+    var who = mine ? "You" : (x.sender_name || x.sender_email || "");
+    var where = x.is_group ? "#" + (x.room_label || "") : (mine ? (x.room_label || "") : "You");
+    return esc(who) + " » " + esc(where);
+  }
+
+  function renderStarred() {
+    var sv = state.starView, list = starListEl();
+    if (!sv || !list) return;
+    if (sv.loading && !sv.items.length) { list.innerHTML = '<div class="hcx-empty">Loading…</div>'; return; }
+    if (sv.error) { list.innerHTML = '<div class="hcx-empty">Couldn\'t load starred messages.<small>Please try again.</small></div>'; return; }
+    if (!sv.items.length) {
+      list.innerHTML = (sv.cat || sv.q)
+        ? '<div class="hcx-empty">No starred messages match.<small>Try another category or search.</small></div>'
+        : '<div class="hcx-empty">No starred messages yet.<small>Hover a message and tap the ☆ next to its time.</small></div>';
+      return;
+    }
+    list.innerHTML = sv.items.map(function (x) {
+      var c = starCat(x.category);
+      var d = msgDate(x);
+      var when = dayLabelOf(d) === "Today" ? fmtTimeOf(d) : dayLabelOf(d) + " " + fmtTimeOf(d);
+      var name = x.sender_name || (x.sender_email || "").split("@")[0];
+      return '<div class="hcx-trow hcx-starrow" data-act="star-row" data-room-id="' + esc(x.room_id) + '" data-mid="' + esc(x.id) + '">' +
+        '<div class="lead">' + avatarHTML(name, x.sender_email, "", "sm") +
+        (c ? '<span style="color:' + c.color + ';display:inline-flex" title="' + esc(c.label) + '">' + ICON.starFill + "</span>" : "") + "</div>" +
+        '<div class="body"><div class="who">' + starRowTitle(x) + "<small>" + esc(when) + "</small></div>" +
+        '<div class="txt">' + esc(x.text) + "</div></div>" +
+        '<button type="button" class="hcx-mini" data-act="star-un" data-mid="' + esc(x.id) + '">Un-star</button></div>';
+    }).join("");
+  }
+
+  function setStarTab(cat) {
+    var sv = state.starView;
+    if (!sv) return;
+    sv.cat = starCat(cat) ? cat : "";
+    var tabs = state.root.querySelectorAll('[data-role="star-tabs"] .hcx-chip');
+    tabs.forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-cat") === sv.cat); });
+    loadStarred();
+  }
+
+  function setStarScope(scope) {
+    var sv = state.starView;
+    if (!sv) return;
+    sv.scope = scope === "room" && sv.roomId != null ? "room" : "all";
+    var btns = state.root.querySelectorAll('[data-role="star-scopes"] .hcx-chip');
+    btns.forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-scope") === sv.scope); });
+    loadStarred();
+  }
+
+  // Search waits 0.3 s after the last key press.
+  function onStarSearch(val) {
+    var sv = state.starView;
+    if (!sv) return;
+    if (sv.timer) clearTimeout(sv.timer);
+    sv.timer = setTimeout(function () {
+      sv.timer = null;
+      sv.q = String(val || "").trim();
+      loadStarred();
+    }, 300);
+  }
+
+  // Un-star from the popup: drop the row now, put it back if saving fails.
+  function unstarFromList(mid) {
+    var sv = state.starView;
+    if (!sv) return;
+    var at = sv.items.findIndex(function (x) { return String(x.id) === String(mid); });
+    var row = at !== -1 ? sv.items.splice(at, 1)[0] : null;
+    renderStarred();
+    setStar(mid, null).catch(function () {
+      if (row && state.starView === sv) { sv.items.splice(Math.min(at, sv.items.length), 0, row); renderStarred(); }
+    });
+  }
+
+  // ── View Media Files window (⋯ → Information → View Media Files), like Cliq.
+  // state.mediaView is the window's view-model; loadMedia() fetches one page
+  // from GET /api/chat/rooms/<id>/media, renderMedia() redraws the list.
+  // Grid/List choice lives only in memory (mediaLayout).
+  var MEDIA_TABS = [
+    { kind: "image", label: "Images", noun: "images" },
+    { kind: "video", label: "Videos", noun: "videos" },
+    { kind: "audio", label: "Audio", noun: "audio files" },
+    { kind: "file", label: "Files", noun: "files" },
+    { kind: "link", label: "Links", noun: "links" }
+  ];
+  var MEDIA_DATES = [
+    { key: "", label: "Any time" },
+    { key: "today", label: "Today" },
+    { key: "yesterday", label: "Yesterday" },
+    { key: "7d", label: "Last 7 Days" },
+    { key: "30d", label: "Last 30 Days" },
+    { key: "day", label: "Specific Date" },
+    { key: "custom", label: "Custom" }
+  ];
+  var MEDIA_PAGE = 60;
+  var mediaLayout = "grid";
+
+  function mediaPad(n) { return (n < 10 ? "0" : "") + n; }
+
+  // Local date-time with the viewer's own offset, e.g. 2026-12-01T00:00:00.000-08:00.
+  // The offset is taken for that date, so DST changes are handled.
+  function mediaIso(d) {
+    var off = -d.getTimezoneOffset();
+    var sign = off >= 0 ? "+" : "-";
+    off = Math.abs(off);
+    var ms = String(d.getMilliseconds());
+    while (ms.length < 3) ms = "0" + ms;
+    return d.getFullYear() + "-" + mediaPad(d.getMonth() + 1) + "-" + mediaPad(d.getDate()) +
+      "T" + mediaPad(d.getHours()) + ":" + mediaPad(d.getMinutes()) + ":" + mediaPad(d.getSeconds()) + "." + ms +
+      sign + mediaPad(Math.floor(off / 60)) + ":" + mediaPad(off % 60);
+  }
+  function mediaDayStr(d) { return d.getFullYear() + "-" + mediaPad(d.getMonth() + 1) + "-" + mediaPad(d.getDate()); }
+  function mediaParseDay(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;   // local midnight
+  }
+  function mediaAddDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function mediaDayEnd(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999); }
+
+  // The date filter → {from, to} as local Date objects ("to" is inclusive).
+  function mediaRange(r) {
+    var today = mediaAddDays(new Date(), 0);
+    var d, f, t;
+    switch (r && r.preset) {
+      case "today": return { from: today };
+      case "yesterday": d = mediaAddDays(today, -1); return { from: d, to: mediaDayEnd(d) };
+      case "7d": return { from: mediaAddDays(today, -6) };
+      case "30d": return { from: mediaAddDays(today, -29) };
+      case "day": d = mediaParseDay(r.day); return d ? { from: d, to: mediaDayEnd(d) } : {};
+      case "custom":
+        f = mediaParseDay(r.from); t = mediaParseDay(r.to);
+        return { from: f || null, to: t ? mediaDayEnd(t) : null };
+    }
+    return {};
+  }
+
+  function mediaSize(b) {
+    if (typeof b !== "number" || b < 0) return "";
+    if (b < 1024) return b + " B";
+    if (b < 1048576) return Math.max(1, Math.round(b / 1024)) + " KB";
+    return (b / 1048576).toFixed(1) + " MB";
+  }
+  function mediaShortDate(d) { return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
+  // "Today, 08:17 AM" / "Yesterday, 05:26 AM" / "17 Nov 2026, 10:08 AM" (viewer's timezone).
+  function mediaWhen(d) {
+    if (!d) return "";
+    var day = dayLabelOf(d);
+    return (day === "Today" || day === "Yesterday" ? day : mediaShortDate(d)) + ", " + fmtTimeOf(d);
+  }
+  function mediaMonth(d) { return d ? d.toLocaleDateString("en-US", { month: "long" }) + ", " + d.getFullYear() : ""; }
+  // Links from one message share the same id, so the name (the URL) is part of the key.
+  function mediaKey(x) { return String(x.id) + "|" + String(x.name || ""); }
+  function mediaTab(kind) { return MEDIA_TABS.find(function (t) { return t.kind === kind; }) || MEDIA_TABS[0]; }
+  function mediaIcon(kind) {
+    return kind === "image" ? ICON.image : kind === "video" ? ICON.video : kind === "audio" ? ICON.music : kind === "link" ? ICON.link : ICON.file;
+  }
+  function mediaIsPdf(x) { return String(x.type || "").toLowerCase() === "application/pdf" || /\.pdf$/i.test(x.name || ""); }
+  function mediaIsMe(email) { return String(email || "").toLowerCase() === String(state.me.email || "").toLowerCase(); }
+  function mediaSenderName(x) {
+    return mediaIsMe(x.sender_email) ? "You" : (x.sender_name || String(x.sender_email || "").split("@")[0]);
+  }
+  // Delete follows the chat's own rule: my message, still inside the edit window.
+  function mediaCanDelete(x) { return x.id != null && mediaIsMe(x.sender_email) && msgAgeMs(x) < EDIT_WINDOW_MS; }
+
+  function mediaBoxEl() { return state.root && state.root.querySelector(".hcx-mediamodal"); }
+  function mediaListEl() { return state.root && state.root.querySelector('[data-role="media-list"]'); }
+  function mediaAlive(mv) { return !!mv && state.mediaView === mv && !!mediaBoxEl(); }
+  function mediaFind(key) {
+    var mv = state.mediaView;
+    return mv ? mv.items.find(function (x) { return mediaKey(x) === key; }) : null;
+  }
+
+  function openMedia() {
+    var room = state.activeRoom;
+    if (!room) return;
+    closeMediaViewer();
+    state.mediaView = {
+      roomId: room.id, kind: "image", q: "", qRaw: "", searchOpen: false, sharedBy: "",
+      range: { preset: "", day: "", from: "", to: "" }, datePane: null,
+      items: [], next: null, loading: true, loadingMore: false, error: false, seq: 0, timer: null,
+      pop: null, members: null
+    };
+    var name = room.display_name || room.name || "Chat";
+    var av = room.is_group
+      ? '<span class="hcx-av ch">' + ICON.hash + "</span>"
+      : avatarHTML(name, room.other_email || name, memberPic(room, room.other_email), "");
+    var tabs = MEDIA_TABS.map(function (t, i) {
+      return '<button type="button" role="tab" class="hcx-mtab' + (i ? "" : " on") + '" data-act="media-tab" data-kind="' + t.kind + '">' + esc(t.label) + "</button>";
+    }).join("");
+    var bg = openModal(
+      '<div class="hcx-modal-h">' + av + '<h3 title="' + esc(name) + '">' + esc(name) + "</h3>" +
+      '<div class="hcx-mtabs" role="tablist" data-role="media-tabs">' + tabs + "</div>" +
+      '<button class="hcx-modal-x" data-act="modal-close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="hcx-mtools" data-role="media-tools"></div>' +
+      '<div class="hcx-mbody" data-role="media-list"></div>');
+    var box = bg.querySelector(".hcx-modal");
+    if (box) {
+      box.classList.add("hcx-mediamodal");
+      box.setAttribute("tabindex", "-1");
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-label", "Media files");
+      box.focus();
+    }
+    var list = mediaListEl();
+    if (list) list.addEventListener("scroll", onMediaScroll);
+    renderMediaTools();
+    loadMedia(false);
+    mediaLoadMembers();
+  }
+
+  function closeMedia() {
+    var mv = state.mediaView;
+    closeMediaViewer();
+    closeMediaPop();
+    if (mv && mv.timer) clearTimeout(mv.timer);
+    state.mediaView = null;
+    if (mediaBoxEl()) closeModal();
+  }
+
+  // "Shared By" list: the room's members we already have, else ask the server once.
+  function mediaLoadMembers() {
+    var mv = state.mediaView, room = state.activeRoom;
+    if (!mv || !room) return;
+    var have = (room.members || []).filter(function (x) { return x && x.email; });
+    if (have.length) { mv.members = have; return; }
+    apiGet("/api/chat/rooms/" + room.id + "/members?email=" + encodeURIComponent(state.me.email))
+      .then(function (list) {
+        if (state.mediaView !== mv) return;
+        mv.members = (Array.isArray(list) ? list : []).filter(function (x) { return x && x.email; });
+        if (mv.pop && mv.pop.type === "by") renderMediaPop();
+      })
+      .catch(function () { if (state.mediaView === mv) mv.members = []; });
+  }
+
+  function mediaByLabel() {
+    var mv = state.mediaView;
+    if (!mv.sharedBy) return "All";
+    if (mediaIsMe(mv.sharedBy)) return "You";
+    var m = (mv.members || []).find(function (x) { return String(x.email).toLowerCase() === mv.sharedBy.toLowerCase(); });
+    return (m && m.name) || mv.sharedBy;
+  }
+
+  function mediaDateLabel() {
+    var r = state.mediaView.range, d, f, t;
+    if (r.preset === "day") { d = mediaParseDay(r.day); return d ? mediaShortDate(d) : "Specific Date"; }
+    if (r.preset === "custom") {
+      f = mediaParseDay(r.from); t = mediaParseDay(r.to);
+      return (f ? mediaShortDate(f) : "…") + " – " + (t ? mediaShortDate(t) : "…");
+    }
+    var p = MEDIA_DATES.find(function (x) { return x.key === r.preset; });
+    return p ? p.label : "Any time";
+  }
+
+  function renderMediaTools() {
+    var mv = state.mediaView, el = state.root && state.root.querySelector('[data-role="media-tools"]');
+    if (!mv || !el) return;
+    var search = mv.searchOpen
+      ? '<span class="hcx-msearch">' + ICON.search +
+        '<input data-role="media-search" type="text" placeholder="Search by file name" aria-label="Search by file name" value="' + esc(mv.qRaw) + '">' +
+        '<button type="button" data-act="media-search-clear" title="Close search" aria-label="Close search">' + ICON.close + "</button></span>"
+      : '<button type="button" class="hcx-mtbtn" data-act="media-search-open" title="Search" aria-label="Search">' + ICON.search + "</button>";
+    var by = '<button type="button" class="hcx-mtbtn' + (mv.sharedBy ? " on" : "") + '" data-act="media-by-open" data-mpop-anchor="by" aria-haspopup="true">' +
+      "Shared By: <b>" + esc(mediaByLabel()) + "</b>" + ICON.caretDown + "</button>";
+    var date = '<button type="button" class="hcx-mtbtn' + (mv.range.preset ? " on" : "") + '" data-act="media-date-open" data-mpop-anchor="date" aria-haspopup="true">' +
+      ICON.calendar + "<b>" + esc(mediaDateLabel()) + "</b>" + ICON.caretDown + "</button>";
+    var grid = mediaLayout === "grid";
+    var lay = '<button type="button" class="hcx-mtbtn" data-act="media-layout" title="' + (grid ? "List view" : "Grid view") + '" aria-label="' +
+      (grid ? "List view" : "Grid view") + '">' + (grid ? ICON.list : ICON.grid) + "</button>";
+    el.innerHTML = search + by + date + '<span class="sp"></span>' + lay;
+  }
+
+  function loadMedia(append) {
+    var mv = state.mediaView;
+    if (!mediaAlive(mv)) return;
+    if (append && (mv.next == null || mv.loadingMore || mv.loading)) return;
+    var seq = ++mv.seq;
+    if (append) {
+      mv.loadingMore = true;
+    } else {
+      mv.loading = true; mv.loadingMore = false; mv.error = false; mv.items = []; mv.next = null;
+    }
+    renderMedia();
+    var r = mediaRange(mv.range);
+    var qs = ["kind=" + encodeURIComponent(mv.kind), "limit=" + MEDIA_PAGE];
+    if (mv.q) qs.push("q=" + encodeURIComponent(mv.q));
+    if (mv.sharedBy) qs.push("shared_by=" + encodeURIComponent(mv.sharedBy));
+    if (r.from) qs.push("from=" + encodeURIComponent(mediaIso(r.from)));
+    if (r.to) qs.push("to=" + encodeURIComponent(mediaIso(r.to)));
+    if (append) qs.push("before=" + encodeURIComponent(mv.next));
+    apiGet("/api/chat/rooms/" + encodeURIComponent(mv.roomId) + "/media?" + qs.join("&"))
+      .then(function (res) {
+        if (!mediaAlive(mv) || seq !== mv.seq) return;   // closed, or a newer request took over
+        var got = (res && Array.isArray(res.items) ? res.items : []).map(stampMsg);
+        if (append) {
+          var seen = {};
+          mv.items.forEach(function (x) { seen[mediaKey(x)] = true; });
+          mv.items = mv.items.concat(got.filter(function (x) { return !seen[mediaKey(x)]; }));
+        } else {
+          mv.items = got;
+        }
+        mv.next = res && res.next_before != null ? res.next_before : null;
+        mv.loading = false; mv.loadingMore = false;
+        renderMedia();
+        mediaFillCheck();
+      })
+      .catch(function () {
+        if (!mediaAlive(mv) || seq !== mv.seq) return;
+        mv.loading = false; mv.loadingMore = false;
+        if (append) toast("Couldn't load more media files");
+        else { mv.items = []; mv.error = true; }
+        renderMedia();
+      });
+  }
+
+  // Load the next page when the reader nears the bottom (or the page doesn't fill the window).
+  function onMediaScroll() {
+    var list = mediaListEl();
+    if (list && list.scrollTop + list.clientHeight >= list.scrollHeight - 200) loadMedia(true);
+  }
+  function mediaFillCheck() {
+    var list = mediaListEl(), mv = state.mediaView;
+    if (list && mv && mv.next != null && list.scrollHeight <= list.clientHeight + 40) loadMedia(true);
+  }
+
+  function mediaAvHTML(x) {
+    var name = mediaSenderName(x);
+    var pic = state.activeRoom ? memberPic(state.activeRoom, x.sender_email) : "";
+    return '<span title="' + esc(name) + '" style="display:inline-flex;flex:none">' +
+      avatarHTML(x.sender_name || x.sender_email || "", x.sender_email, pic, "sm") + "</span>";
+  }
+  function mediaUrlA(x) {
+    return '<a class="hcx-murl" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" data-act="media-link">' + esc(x.url) + "</a>";
+  }
+  function mediaActsHTML(x) {
+    var key = esc(mediaKey(x));
+    var dl = x.kind === "link" ? ""
+      : '<a class="hcx-mact" href="' + esc(x.url) + '" download="' + esc(x.name) + '" data-act="media-dl" title="Download" aria-label="Download">' + ICON.download + "</a>";
+    return dl + '<button type="button" class="hcx-mact" data-act="media-more" data-mpop-anchor="more" data-key="' + key +
+      '" title="More" aria-label="More" aria-haspopup="true">' + ICON.dots + "</button>";
+  }
+  function mediaThumbHTML(x) {
+    if (x.kind === "image") return '<img src="' + esc(x.url) + '" alt="' + esc(x.name) + '" loading="lazy">';
+    if (x.kind === "video") return '<video src="' + esc(x.url) + '" preload="metadata" muted playsinline></video><span class="hcx-mplay">' + ICON.play + "</span>";
+    return "";
+  }
+  function mediaTileHTML(x) {
+    var inner;
+    if (x.kind === "image" || x.kind === "video") inner = '<div class="hcx-mtile">' + mediaThumbHTML(x) + "</div>";
+    else if (x.kind === "link") inner = '<div class="hcx-mtile lnk"><span class="ic">' + ICON.link + "</span>" + mediaUrlA(x) + "</div>";
+    else inner = '<div class="hcx-mtile"><span class="ic">' + mediaIcon(x.kind) + '</span><span class="nm" title="' + esc(x.name) + '">' +
+      esc(x.name) + '</span><span class="sz">' + esc(mediaSize(x.size)) + "</span></div>";
+    return '<div class="hcx-mitem" tabindex="0" data-act="media-open" data-key="' + esc(mediaKey(x)) + '" aria-label="' + esc(x.name) + '">' +
+      inner + '<div class="hcx-mhover">' + mediaAvHTML(x) + '<span class="sp"></span>' + mediaActsHTML(x) + "</div></div>";
+  }
+  function mediaRowHTML(x) {
+    var th = mediaThumbHTML(x) || mediaIcon(x.kind);
+    var nm = x.kind === "link" ? mediaUrlA(x) : esc(x.name);
+    var sz = x.kind === "link" ? "" : esc(mediaSize(x.size));
+    return '<div class="hcx-mitem hcx-mrow" tabindex="0" data-act="media-open" data-key="' + esc(mediaKey(x)) + '" aria-label="' + esc(x.name) + '">' +
+      '<span class="th">' + th + '</span><span class="nm" title="' + esc(x.name) + '">' + nm + '</span><span class="sz">' + sz + "</span>" +
+      mediaAvHTML(x) + '<span class="when">' + esc(mediaWhen(msgDate(x))) + '</span><span class="acts">' + mediaActsHTML(x) + "</span></div>";
+  }
+
+  function renderMedia() {
+    var mv = state.mediaView, list = mediaListEl();
+    if (!mv || !list) return;
+    if (mv.pop && mv.pop.type === "more") closeMediaPop();   // its anchor is about to be redrawn
+    if (mv.loading && !mv.items.length) { list.innerHTML = '<div class="hcx-empty">Loading…</div>'; return; }
+    if (mv.error) { list.innerHTML = '<div class="hcx-empty">Couldn\'t load media files.<small>Please try again.</small></div>'; return; }
+    if (!mv.items.length) {
+      list.innerHTML = '<div class="hcx-empty">Oops! It\'s empty here.<small>Looks like there are no ' +
+        esc(mediaTab(mv.kind).noun) + " shared in this conversation yet.</small></div>";
+      return;
+    }
+    var grid = mediaLayout === "grid";
+    var html = "", cur = null, buf = [];
+    function flush() {
+      if (buf.length) html += '<div class="' + (grid ? "hcx-mgrid" : "hcx-mlist") + '">' + buf.join("") + "</div>";
+      buf = [];
+    }
+    mv.items.forEach(function (x) {
+      var mo = mediaMonth(msgDate(x));
+      if (mo !== cur) { flush(); cur = mo; html += '<div class="hcx-mmonth">' + esc(mo) + "</div>"; }
+      buf.push(grid ? mediaTileHTML(x) : mediaRowHTML(x));
+    });
+    flush();
+    if (mv.loadingMore) html += '<div class="hcx-mmore">Loading more…</div>';
+    list.innerHTML = html;
+  }
+
+  function setMediaTab(kind) {
+    var mv = state.mediaView;
+    if (!mv || !MEDIA_TABS.some(function (t) { return t.kind === kind; })) return;
+    closeMediaPop();
+    mv.kind = kind;
+    var tabs = state.root.querySelectorAll('[data-role="media-tabs"] .hcx-mtab');
+    tabs.forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-kind") === kind); });
+    var list = mediaListEl();
+    if (list) list.scrollTop = 0;
+    loadMedia(false);
+  }
+
+  // Search waits 0.3 s after the last key press (like the Starred popup).
+  function onMediaSearch(val) {
+    var mv = state.mediaView;
+    if (!mv) return;
+    mv.qRaw = String(val || "");
+    if (mv.timer) clearTimeout(mv.timer);
+    mv.timer = setTimeout(function () {
+      mv.timer = null;
+      var q = mv.qRaw.trim();
+      if (q === mv.q) return;
+      mv.q = q;
+      loadMedia(false);
+    }, 300);
+  }
+  function openMediaSearch() {
+    var mv = state.mediaView;
+    if (!mv) return;
+    mv.searchOpen = true;
+    renderMediaTools();
+    var input = state.root.querySelector('[data-role="media-search"]');
+    if (input) input.focus();
+  }
+  function clearMediaSearch() {
+    var mv = state.mediaView;
+    if (!mv) return;
+    if (mv.timer) { clearTimeout(mv.timer); mv.timer = null; }
+    mv.searchOpen = false; mv.qRaw = "";
+    renderMediaTools();
+    if (mv.q) { mv.q = ""; loadMedia(false); }
+  }
+
+  // Small dropdowns: "by" (Shared By), "date", "more" (an item's ⋯ menu).
+  function closeMediaPop() {
+    if (!state.root) return;
+    state.root.querySelectorAll(".hcx-mpop").forEach(function (p) { p.remove(); });
+    state.root.querySelectorAll(".hcx-mitem.popon").forEach(function (p) { p.classList.remove("popon"); });
+    if (state.mediaView) state.mediaView.pop = null;
+  }
+  function openMediaPop(type, anchor, key) {
+    var mv = state.mediaView;
+    if (!mv || !anchor) return;
+    var same = mv.pop && mv.pop.type === type && mv.pop.key === (key || null);
+    closeMediaPop();
+    if (same) return;   // clicking the same button again closes it
+    mv.pop = { type: type, anchor: anchor, key: key || null };
+    if (type === "date") mv.datePane = (mv.range.preset === "day" || mv.range.preset === "custom") ? mv.range.preset : null;
+    if (type === "more") { var it = anchor.closest(".hcx-mitem"); if (it) it.classList.add("popon"); }
+    renderMediaPop();
+  }
+  function renderMediaPop() {
+    var mv = state.mediaView, box = mediaBoxEl();
+    if (!mv || !mv.pop || !box) return;
+    var old = box.querySelector(".hcx-mpop");
+    if (old) old.remove();
+    var html = "";
+    function opt(act, attrs, inner, on, cls) {
+      return '<button type="button" class="opt' + (on ? " on" : "") + (cls ? " " + cls : "") + '" data-act="' + act + '"' + attrs + ">" + inner + "</button>";
+    }
+    if (mv.pop.type === "by") {
+      html += opt("media-by-pick", ' data-email=""', "<span>All</span>", !mv.sharedBy);
+      html += opt("media-by-pick", ' data-email="' + esc(state.me.email) + '"',
+        avatarHTML(state.me.name || state.me.email, state.me.email, state.me.profilePic || "", "sm") + "<span>You</span>", mediaIsMe(mv.sharedBy));
+      if (mv.members === null) html += '<div class="pane">Loading members…</div>';
+      (mv.members || []).filter(function (x) { return !mediaIsMe(x.email); }).forEach(function (x) {
+        var nm = x.name || String(x.email).split("@")[0];
+        html += opt("media-by-pick", ' data-email="' + esc(x.email) + '"',
+          avatarHTML(nm, x.email, x.profilePic || "", "sm") + "<span>" + esc(nm) + "</span>",
+          String(mv.sharedBy).toLowerCase() === String(x.email).toLowerCase());
+      });
+    } else if (mv.pop.type === "date") {
+      var r = mv.range, max = mediaDayStr(new Date());
+      MEDIA_DATES.forEach(function (p) {
+        var on = p.key === "day" || p.key === "custom" ? mv.datePane === p.key : (!mv.datePane && r.preset === p.key);
+        html += opt("media-date-pick", ' data-preset="' + p.key + '"', "<span>" + esc(p.label) + "</span>", on);
+      });
+      if (mv.datePane === "day") {
+        html += '<div class="pane"><input type="date" data-role="media-day" max="' + max + '" value="' + esc(r.preset === "day" ? r.day : "") + '" aria-label="Date">' +
+          '<span class="err" data-role="media-date-err"></span><button type="button" class="hcx-mini" data-act="media-date-apply">Apply</button></div>';
+      } else if (mv.datePane === "custom") {
+        html += '<div class="pane"><label>From</label><input type="date" data-role="media-from" max="' + max + '" value="' + esc(r.preset === "custom" ? r.from : "") + '">' +
+          '<label>To</label><input type="date" data-role="media-to" max="' + max + '" value="' + esc(r.preset === "custom" ? r.to : "") + '">' +
+          '<span class="err" data-role="media-date-err"></span><button type="button" class="hcx-mini" data-act="media-date-apply">Apply</button></div>';
+      }
+    } else if (mv.pop.type === "more") {
+      var x = mediaFind(mv.pop.key);
+      if (!x) { mv.pop = null; return; }
+      var k = ' data-key="' + esc(mv.pop.key) + '"';
+      html += opt("media-goto", k, ICON.goto + "<span>Go to message</span>");
+      html += opt("media-reply", k, ICON.reply + "<span>Reply</span>");
+      if (x.kind === "link") html += opt("media-copy", k, ICON.copy + "<span>Copy Link</span>");
+      if (mediaCanDelete(x)) html += opt("media-delete", k, ICON.trash + "<span>Delete</span>", false, "danger");
+    }
+    var pop = document.createElement("div");
+    pop.className = "hcx-mpop";
+    pop.setAttribute("role", "menu");
+    pop.innerHTML = html;
+    box.appendChild(pop);
+    // Place it under its button, kept inside the window.
+    var a = mv.pop.anchor.getBoundingClientRect(), b = box.getBoundingClientRect();
+    var top = a.bottom - b.top + 4, left = a.left - b.left;
+    if (left + pop.offsetWidth > b.width - 8) left = Math.max(8, a.right - b.left - pop.offsetWidth);
+    if (top + pop.offsetHeight > b.height - 8) top = Math.max(8, a.top - b.top - pop.offsetHeight - 4);
+    pop.style.top = top + "px";
+    pop.style.left = left + "px";
+  }
+
+  function pickMediaBy(email) {
+    var mv = state.mediaView;
+    if (!mv) return;
+    closeMediaPop();
+    mv.sharedBy = String(email || "");
+    renderMediaTools();
+    loadMedia(false);
+  }
+  function pickMediaDate(preset) {
+    var mv = state.mediaView;
+    if (!mv) return;
+    if (preset === "day" || preset === "custom") {   // show the date input(s) + Apply
+      mv.datePane = preset;
+      renderMediaPop();
+      var first = state.root.querySelector(".hcx-mpop input");
+      if (first) first.focus();
+      return;
+    }
+    closeMediaPop();
+    mv.range = { preset: preset || "", day: "", from: "", to: "" };
+    renderMediaTools();
+    loadMedia(false);
+  }
+  function applyMediaDate() {
+    var mv = state.mediaView, pop = state.root.querySelector(".hcx-mpop");
+    if (!mv || !pop) return;
+    var err = pop.querySelector('[data-role="media-date-err"]');
+    function fail(msg) { if (err) err.textContent = msg; }
+    if (mv.datePane === "day") {
+      var day = (pop.querySelector('[data-role="media-day"]') || {}).value || "";
+      if (!mediaParseDay(day)) return fail("Pick a date.");
+      mv.range = { preset: "day", day: day, from: "", to: "" };
+    } else if (mv.datePane === "custom") {
+      var f = (pop.querySelector('[data-role="media-from"]') || {}).value || "";
+      var t = (pop.querySelector('[data-role="media-to"]') || {}).value || "";
+      if (!mediaParseDay(f) || !mediaParseDay(t)) return fail("Pick both dates.");
+      if (f > t) return fail("From must be on or before To.");
+      mv.range = { preset: "custom", day: "", from: f, to: t };
+    } else {
+      return;
+    }
+    closeMediaPop();
+    renderMediaTools();
+    loadMedia(false);
+  }
+
+  function toggleMediaLayout() {
+    mediaLayout = mediaLayout === "grid" ? "list" : "grid";
+    renderMediaTools();
+    renderMedia();
+  }
+
+  // Click / Enter on an item: links open in a new tab, everything else in the viewer.
+  function openMediaItem(key) {
+    var x = mediaFind(key);
+    if (!x) return;
+    if (x.kind === "link") { window.open(x.url, "_blank", "noopener,noreferrer"); return; }
+    openMediaViewer(x);
+  }
+
+  function mediaGoTo(key) {
+    var x = mediaFind(key), mv = state.mediaView;
+    if (!x || !mv) return;
+    var roomId = x.room_id != null ? x.room_id : mv.roomId;
+    closeMedia();
+    openRoomAt(roomId, { msg: x.id });
+  }
+  function mediaReply(key) {
+    var x = mediaFind(key);
+    if (!x) return;
+    closeMedia();
+    startReply(x.id);
+  }
+  function mediaCopy(key) {
+    var x = mediaFind(key);
+    closeMediaPop();
+    if (!x) return;
+    function fallback() {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = x.url; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand("copy");
+        ta.remove();
+        toast(ok ? "Link copied" : "Couldn't copy the link");
+      } catch (_) { toast("Couldn't copy the link"); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(x.url).then(function () { toast("Link copied"); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+  // Reuses the chat's delete (same 5-minute rule, confirmation and error alert),
+  // then drops the message's items from the window.
+  function mediaDelete(key) {
+    var x = mediaFind(key), mv = state.mediaView;
+    closeMediaPop();
+    if (!x || !mv) return;
+    var done = deleteMessage(x.id);
+    if (!done || !done.then) return;
+    done.then(function (ok) {
+      if (!ok || !mediaAlive(mv)) return;
+      mv.items = mv.items.filter(function (y) { return String(y.id) !== String(x.id); });
+      renderMedia();
+    });
+  }
+
+  // ── Media viewer: dark overlay above the media window. Only × or Esc close it
+  // (the chat's own image lightbox, which closes on any click, is separate).
+  function openMediaViewer(x) {
+    if (!x || !state.root) return;
+    closeMediaViewer();
+    var url = esc(x.url), nm = esc(x.name), size = mediaSize(x.size), body;
+    var dlAttrs = ' href="' + url + '" download="' + nm + '" data-act="media-dl"';
+    if (x.kind === "image") body = '<img src="' + url + '" alt="' + nm + '">';
+    else if (x.kind === "video") body = '<video src="' + url + '" controls autoplay playsinline></video>';
+    else if (x.kind === "audio") body = '<div class="vcard"><span class="big">' + ICON.music + '</span><div class="nm">' + nm + "</div>" +
+      (size ? '<div class="sub">' + esc(size) + "</div>" : "") + '<audio src="' + url + '" controls></audio></div>';
+    else if (mediaIsPdf(x)) body = '<iframe src="' + url + '" title="' + nm + '"></iframe>';
+    else body = '<div class="vcard"><span class="big">' + ICON.file + '</span><div class="nm">' + nm + "</div>" +
+      '<div class="sub">' + (size ? esc(size) + " · " : "") + "Preview not available</div>" +
+      '<a class="hcx-btn primary"' + dlAttrs + ">" + ICON.download + "Download</a></div>";
+    var box = document.createElement("div");
+    box.className = "hcx-mviewer";
+    box.setAttribute("tabindex", "-1");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-label", x.name || "Media");
+    box.innerHTML =
+      '<div class="vh"><div class="t">' + nm + "<small>" + esc(mediaSenderName(x)) + " · " + esc(mediaWhen(msgDate(x))) + "</small></div>" +
+      '<a class="vbtn" title="Download" aria-label="Download"' + dlAttrs + ">" + ICON.download + "</a>" +
+      '<button type="button" class="vbtn" data-act="media-viewer-close" title="Close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="vb">' + body + "</div>";
+    state.root.appendChild(box);
+    box.focus();
+  }
+  function closeMediaViewer() {
+    var v = state.root && state.root.querySelector(".hcx-mviewer");
+    if (!v) return;
+    v.remove();
+    var box = mediaBoxEl();
+    if (box) box.focus();   // so Esc keeps working in the media window
   }
 
   function applyReactions(mid, reactions) {
@@ -2696,19 +3619,24 @@
       });
   }
 
+  // Returns false when nothing was sent (window passed / not confirmed), else a
+  // promise of true (deleted) or false (failed). The chat's own callers ignore it;
+  // the View Media Files window uses it to drop the deleted item.
   function deleteMessage(id) {
-    if (!withinEditWindow(findMsg(id))) { windowExpiredAlert(); renderMessages(); return; }
-    if (!confirm("Delete this message?")) return;
+    if (!withinEditWindow(findMsg(id))) { windowExpiredAlert(); renderMessages(); return false; }
+    if (!confirm("Delete this message?")) return false;
     applyDelete(id); // optimistic
-    apiFetch("DELETE", "/api/chat/message/" + id, { email: state.me.email })
+    return apiFetch("DELETE", "/api/chat/message/" + id, { email: state.me.email })
       .then(function () {
         // The message may have announced a meeting that got cancelled too.
         loadMeetings(state.activeRoomId);
+        return true;
       })
       .catch(function (e) {
         console.warn("[hcx] delete failed", e);
         alert("Could not delete message: " + e.message);
         loadMessages(state.activeRoomId);
+        return false;
       });
   }
 
@@ -2845,7 +3773,8 @@
                           cur.message !== m.message || cur.is_read !== m.is_read ||
                           cur.seen !== m.seen ||
                           cur.is_pinned !== m.is_pinned || cur.is_pin_active !== m.is_pin_active ||
-                          cur.pinned_by !== m.pinned_by)) {
+                          cur.pinned_by !== m.pinned_by ||
+                          (cur.star || null) !== (m.star || null))) {
                 cur.is_deleted = m.is_deleted;
                 cur.edited = m.edited;
                 cur.message = m.message;
@@ -2855,6 +3784,7 @@
                 cur.is_pin_active = m.is_pin_active;
                 cur.pinned_by = m.pinned_by;
                 cur.pin_expires_at = m.pin_expires_at;
+                cur.star = m.star || null;
                 if (m.is_deleted) cur.attachment_url = "";
                 added = true;
               }
@@ -3253,7 +4183,10 @@
       if (!(t.closest && t.closest(".hcx-toolswrap"))) closeToolsMenu();
 
       if (act !== "react-open" && !(t.closest && t.closest(".hcx-reactpop"))) closeReactPop();
+      if (act !== "star-open" && !(t.closest && t.closest(".hcx-starpop"))) closeStarPop();
       if (act !== "mention-pick") closeMentionPop();
+      // Media window dropdowns close on any click outside them and their buttons.
+      if (state.mediaView && state.mediaView.pop && !(t.closest && (t.closest(".hcx-mpop") || t.closest("[data-mpop-anchor]")))) closeMediaPop();
       if (act && act.indexOf("menu-") === 0 && act !== "menu-schedule") return handleMenuAct(act, actEl);
       if (act === "react-open") {
         e.stopPropagation();
@@ -3262,6 +4195,44 @@
         return;
       }
       if (act === "react-pick") { closeReactPop(); return toggleReaction(actEl.getAttribute("data-mid"), actEl.getAttribute("data-emoji")); }
+      if (act === "star-open") {
+        e.stopPropagation();
+        var sm0 = actEl.closest(".hcx-msg");
+        if (sm0) openStarPop(actEl, sm0.getAttribute("data-mid"));
+        return;
+      }
+      if (act === "star-pick") {
+        closeStarPop();
+        setStar(actEl.getAttribute("data-mid"), actEl.getAttribute("data-cat") || null).catch(function () {});
+        return;
+      }
+      if (act === "star-tab") return setStarTab(actEl.getAttribute("data-cat"));
+      if (act === "star-scope") return setStarScope(actEl.getAttribute("data-scope"));
+      if (act === "star-un") { e.stopPropagation(); return unstarFromList(actEl.getAttribute("data-mid")); }
+      if (act === "star-row") {
+        var srRoom = actEl.getAttribute("data-room-id"), srMid = actEl.getAttribute("data-mid");
+        closeModal();
+        state.starView = null;
+        return openRoomAt(srRoom, { msg: srMid });
+      }
+      // View Media Files window
+      if (act === "media-link" || act === "media-dl") return;   // let the browser open / download it
+      if (act === "media-tab") return setMediaTab(actEl.getAttribute("data-kind"));
+      if (act === "media-open") return openMediaItem(actEl.getAttribute("data-key"));
+      if (act === "media-search-open") return openMediaSearch();
+      if (act === "media-search-clear") return clearMediaSearch();
+      if (act === "media-layout") return toggleMediaLayout();
+      if (act === "media-by-open") return openMediaPop("by", actEl);
+      if (act === "media-date-open") return openMediaPop("date", actEl);
+      if (act === "media-more") return openMediaPop("more", actEl, actEl.getAttribute("data-key"));
+      if (act === "media-by-pick") return pickMediaBy(actEl.getAttribute("data-email"));
+      if (act === "media-date-pick") return pickMediaDate(actEl.getAttribute("data-preset"));
+      if (act === "media-date-apply") return applyMediaDate();
+      if (act === "media-goto") return mediaGoTo(actEl.getAttribute("data-key"));
+      if (act === "media-reply") return mediaReply(actEl.getAttribute("data-key"));
+      if (act === "media-copy") return mediaCopy(actEl.getAttribute("data-key"));
+      if (act === "media-delete") return mediaDelete(actEl.getAttribute("data-key"));
+      if (act === "media-viewer-close") return closeMediaViewer();
       if (act === "react-toggle") {
         var rm1 = actEl.closest(".hcx-msg");
         if (rm1) toggleReaction(rm1.getAttribute("data-mid"), actEl.getAttribute("data-emoji"));
@@ -3404,11 +4375,43 @@
       if (e.target.getAttribute("data-role") === "msg-search") {
         runSearch(e.target.value);
       }
+      if (e.target.getAttribute("data-role") === "star-search") {
+        onStarSearch(e.target.value);
+      }
+      if (e.target.getAttribute("data-role") === "media-search") {
+        onMediaSearch(e.target.value);
+      }
     });
 
     // Keyboard: Enter to send; in the edit box Enter saves, Esc cancels.
     root.addEventListener("keydown", function (e) {
       var role = e.target.getAttribute && e.target.getAttribute("data-role");
+      // View Media Files: Esc closes the viewer, then an open dropdown, then the window.
+      if (e.key === "Escape" && (state.root.querySelector(".hcx-mviewer") || mediaBoxEl())) {
+        e.preventDefault();
+        if (state.root.querySelector(".hcx-mviewer")) closeMediaViewer();
+        else if (state.mediaView && state.mediaView.pop) closeMediaPop();
+        else closeMedia();
+        return;
+      }
+      // Enter on a focused media tile / row opens it (viewer, or the link in a new tab).
+      if (e.key === "Enter" && e.target.classList && e.target.classList.contains("hcx-mitem")) {
+        e.preventDefault();
+        openMediaItem(e.target.getAttribute("data-key"));
+        return;
+      }
+      // Enter in the custom date inputs applies the filter.
+      if (e.key === "Enter" && (role === "media-day" || role === "media-from" || role === "media-to")) {
+        e.preventDefault();
+        applyMediaDate();
+        return;
+      }
+      // Escape closes the star picker if it is open.
+      if (e.key === "Escape" && state.root.querySelector(".hcx-starpop")) {
+        e.preventDefault();
+        closeStarPop();
+        return;
+      }
       // Escape closes the composer tools menu / emoji / translate popover first.
       if (e.key === "Escape" && state.toolsOpen) {
         e.preventDefault();
@@ -3889,6 +4892,8 @@
       // Sections: add items to these lists. A heading shows only if its list has items.
       var plan = [menuItem("menu-schedule", ICON.calendar, "Schedule Meeting")];
       var info = [];
+      info.push(menuItem("menu-media", ICON.image, "View Media Files"));
+      info.push(menuItem("menu-starred", ICON.star, "Starred Messages"));
       var actions = [
         menuItem("menu-print", ICON.printer, "Print"),
         menuItem("menu-pinconv", ICON.pin, isPinnedRoom(room.id) ? "Unpin Conversation" : "Pin Conversation")
@@ -3944,6 +4949,8 @@
     if (act === "menu-print") return printConversation();
     if (act === "menu-pinconv") return togglePinnedRoom(room.id);
     if (act === "menu-common") return openChatsInCommon();
+    if (act === "menu-media") return openMedia();
+    if (act === "menu-starred") return openStarred();
     if (act === "menu-mute-set") return muteRoom(room.id, parseInt(el.getAttribute("data-mins"), 10));
     if (act === "menu-mute-off") return unmuteRoom(room.id);
   }

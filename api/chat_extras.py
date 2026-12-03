@@ -21,17 +21,20 @@ Extras
     channels, and the total unread count for the sidebar badge.
 """
 import functools
+import os
 import re
+from datetime import datetime
 
 
 from django.core import signing
-from django.db.models import Q
+from django.db.models import Q, Value
+from django.db.models.functions import Length, Right, StrIndex
 from django.http import JsonResponse
 from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import AppUser, ChatMember, ChatMessage, ChatReaction, ChatRoom
+from .models import AppUser, ChatMember, ChatMessage, ChatReaction, ChatRoom, ChatStar
 from .permissions import _CACHE as _PERM_CACHE, _get_caller
 
 ATTACHMENT_SALT = 'hrms-chat-attachment'
@@ -40,6 +43,8 @@ WS_SALT = 'hrms-chat-ws'
 WS_TICKET_MAX_AGE = 300
 IDENTITY_KEYS = ('email', 'sender_email', 'created_by')
 MAX_EMOJI_LEN = 16
+STAR_CATEGORIES = ('important', 'todo', 'note', 'manager', 'followup')
+MAX_STARS_LISTED = 200
 MENTION_EMAIL_RE = re.compile(r'@([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})')
 
 
@@ -276,6 +281,262 @@ def chat_message_react(request, msg_id):
     from .views import _broadcast_event
     _broadcast_event(msg.room_id, {'type': 'reaction_update', 'id': msg.id, 'reactions': summary})
     return Response({'id': msg.id, 'reactions': summary})
+
+
+# ---------------------------------------------------------------------------
+# starred messages (private to each user, one category per star)
+# ---------------------------------------------------------------------------
+@api_view(['POST', 'DELETE'])
+@chat_guard()
+def chat_message_star(request, msg_id):
+    """POST {category}: star the message or change its category.
+    DELETE: un-star. Stars are private, so nothing is broadcast to the room."""
+    msg = ChatMessage.objects.filter(id=msg_id).defer('attachment_data').first()
+    email = request.chat_email
+    if request.method == 'DELETE':
+        if not msg:
+            return _deny('Message not found', 404)
+        ChatStar.objects.filter(message_id=msg.id, email=email).delete()
+        return Response({'id': msg.id, 'star': None})
+
+    if not msg or msg.is_deleted:
+        return _deny('Message not found', 404)
+    category = _norm((request.data or {}).get('category'))
+    if category not in STAR_CATEGORIES:
+        return _deny('Choose a star category: ' + ', '.join(STAR_CATEGORIES) + '.', 400)
+    # Changing only the category keeps the original starred time.
+    ChatStar.objects.update_or_create(
+        message_id=msg.id, email=email,
+        defaults={'category': category, 'room_id': msg.room_id},
+        create_defaults={'category': category, 'room_id': msg.room_id, 'created_at': timezone.now()},
+    )
+    return Response({'id': msg.id, 'star': category})
+
+
+def _age_seconds(created_at):
+    """Seconds since ``created_at``. Measured against local_now() — the same
+    business-timezone clock _chat_now() stamps messages with — so the age is
+    right whatever timezone the host machine runs in."""
+    if not created_at:
+        return None
+    try:
+        from .timeutil import local_now
+        return max(0, int((local_now() - created_at).total_seconds()))
+    except Exception:
+        return None
+
+
+@api_view(['GET'])
+@chat_guard(membership=False)
+def chat_my_stars(request):
+    """The caller's starred messages in rooms they are still part of, newest
+    star first. Filters: ?room_id= &category= &q= (text / file / sender)."""
+    me = request.chat_email
+    room_ids = list(ChatMember.objects.filter(employee_email=me).values_list('room_id', flat=True))
+    stars = ChatStar.objects.filter(email=me, room_id__in=room_ids)
+
+    room = (request.GET.get('room_id') or '').strip()
+    if room:
+        try:
+            stars = stars.filter(room_id=int(room))
+        except ValueError:
+            return _deny('room_id must be a number.', 400)
+    category = _norm(request.GET.get('category'))
+    if category:
+        if category not in STAR_CATEGORIES:
+            return _deny('Unknown star category.', 400)
+        stars = stars.filter(category=category)
+
+    live = ChatMessage.objects.filter(is_deleted=False)
+    q = (request.GET.get('q') or '').strip()
+    if q:
+        live = live.filter(Q(message__icontains=q) | Q(attachment_name__icontains=q) | Q(sender_name__icontains=q))
+    stars = list(stars.filter(message_id__in=live.values('id'))
+                 .order_by('-created_at', '-id')[:MAX_STARS_LISTED])
+    if not stars:
+        return Response([])
+
+    msgs = {m.id: m for m in ChatMessage.objects.filter(id__in=[s.message_id for s in stars])
+            .defer('attachment_data').select_related('room')}
+    from .views import _fmt_dt
+    labels = {}
+    out = []
+    for s in stars:
+        m = msgs.get(s.message_id)
+        if not m:
+            continue
+        if m.room_id not in labels:
+            labels[m.room_id] = _room_label(m.room, me)
+        out.append({
+            'id': m.id, 'room_id': m.room_id, 'room_label': labels[m.room_id], 'is_group': bool(m.room.is_group),
+            'sender_email': m.sender_email, 'sender_name': m.sender_name,
+            'text': (m.message or (f'📎 {m.attachment_name}' if m.attachment_name else ''))[:300],
+            'created_at': _fmt_dt(m.created_at), 'starred_at': _fmt_dt(s.created_at),
+            'age_seconds': _age_seconds(m.created_at),
+            'category': s.category,
+        })
+    return Response(out)
+
+
+# ---------------------------------------------------------------------------
+# View Media Files (⋯ → Information): images / videos / audio / files / links
+# shared in one room, newest first, with search, shared-by and date filters.
+# ---------------------------------------------------------------------------
+MEDIA_KINDS = ('image', 'video', 'audio', 'file', 'link')
+MEDIA_DEFAULT_LIMIT = 60
+MEDIA_MAX_LIMIT = 200
+# Used only when a message has no attachment_type (older uploads).
+MEDIA_EXTENSIONS = {
+    'image': ('png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic'),
+    'video': ('mp4', 'webm', 'mov', 'mkv', 'avi', 'm4v'),
+    'audio': ('mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus', 'weba'),
+}
+# Same pattern as linkify() in dist/dist/assets/hrms-chat.js.
+URL_RE = re.compile(r'https?://[^\s<]+')
+# "2026-11-30T00:00:00 05:30": an unencoded "+" arrives as a space.
+_SPACE_OFFSET_RE = re.compile(r'(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?) (\d{2}:?\d{2})$')
+
+
+def _filled(field):
+    return Q(**{f'{field}__isnull': False}) & ~Q(**{field: ''})
+
+
+def _media_q(kind):
+    """Messages whose attachment is an image / video / audio file: by MIME
+    type, or by file extension when the type is missing."""
+    no_type = Q(attachment_type__isnull=True) | Q(attachment_type='')
+    by_ext = Q()
+    for ext in MEDIA_EXTENSIONS[kind]:
+        by_ext |= Q(attachment_name__iendswith='.' + ext)
+    return Q(attachment_type__istartswith=kind + '/') | (no_type & by_ext)
+
+
+def _parse_client_dt(raw):
+    """A browser ISO datetime WITH an offset → naive business-timezone time
+    (the clock created_at is stored in). ValueError when invalid or naive."""
+    s = _SPACE_OFFSET_RE.sub(r'\1+\2', str(raw).strip())
+    if s[-1:] in ('Z', 'z'):
+        s = s[:-1] + '+00:00'
+    dt = datetime.fromisoformat(s)
+    if dt.tzinfo is None:
+        raise ValueError('timezone offset required')
+    from .timeutil import business_tz
+    tz = business_tz()
+    return (dt.astimezone(tz) if tz else dt.astimezone()).replace(tzinfo=None)
+
+
+def _attachment_size(m):
+    """Bytes of the attachment without loading it: the file on disk, else the
+    decoded size of the base64 data (measured in the database)."""
+    path = m.attachment_path
+    if path:
+        from .views import _chat_media_root
+        root = os.path.normpath(_chat_media_root())
+        full = os.path.normpath(os.path.join(root, path))
+        if full.startswith(root + os.sep) and os.path.isfile(full):
+            try:
+                return os.path.getsize(full)
+            except OSError:
+                pass
+    length = getattr(m, '_b64_len', None)
+    if length:
+        padding = (getattr(m, '_b64_tail', '') or '').count('=')
+        return max(0, (length - (m._b64_comma or 0)) * 3 // 4 - padding)
+    return None
+
+
+@api_view(['GET'])
+@chat_guard()
+def chat_room_media(request, room_id):
+    """GET ?kind=image|video|audio|file|link &q= &shared_by= &from= &to=
+    &before=<message id> &limit=  →  {items, next_before}."""
+    if not ChatRoom.objects.filter(id=room_id).exists():
+        return _deny('Room not found', 404)
+
+    kind = _norm(request.GET.get('kind'))
+    if kind not in MEDIA_KINDS:
+        return _deny('kind must be one of: ' + ', '.join(MEDIA_KINDS) + '.', 400)
+    try:
+        limit = int(request.GET.get('limit') or MEDIA_DEFAULT_LIMIT)
+    except ValueError:
+        return _deny('limit must be a number.', 400)
+    limit = max(1, min(limit, MEDIA_MAX_LIMIT))
+
+    qs = ChatMessage.objects.filter(room_id=room_id, is_deleted=False).defer('attachment_data')
+
+    shared_by = _norm(request.GET.get('shared_by'))
+    if shared_by:
+        qs = qs.filter(sender_email__iexact=shared_by)
+    for param, lookup in (('from', 'created_at__gte'), ('to', 'created_at__lte')):
+        raw = (request.GET.get(param) or '').strip()
+        if raw:
+            try:
+                qs = qs.filter(**{lookup: _parse_client_dt(raw)})
+            except ValueError:
+                return _deny(f'{param} must be an ISO date-time with a timezone offset.', 400)
+
+    before = (request.GET.get('before') or '').strip()
+    if before:
+        try:
+            before = int(before)
+        except ValueError:
+            return _deny('before must be a message id.', 400)
+        cursor_at = (ChatMessage.objects.filter(id=before, room_id=room_id)
+                     .values_list('created_at', flat=True).first())
+        if cursor_at is None:
+            return _deny('before must be a message in this room.', 400)
+        qs = qs.filter(Q(created_at__lt=cursor_at) | Q(created_at=cursor_at, id__lt=before))
+
+    q = (request.GET.get('q') or '').strip()
+    qs = qs.order_by('-created_at', '-id')
+    from .views import _fmt_dt
+
+    def item(m, **fields):
+        return {'id': m.id, 'room_id': m.room_id, 'kind': kind,
+                'sender_email': m.sender_email,
+                'sender_name': m.sender_name or (m.sender_email or '').split('@')[0],
+                'created_at': _fmt_dt(m.created_at), 'age_seconds': _age_seconds(m.created_at),
+                **fields}
+
+    if kind == 'link':
+        qs = qs.filter(Q(message__icontains='http://') | Q(message__icontains='https://'))
+        if q:
+            qs = qs.filter(message__icontains=q)
+        ql = q.lower()
+        items, last_id, more, start = [], None, False, 0
+        chunk = limit + 1
+        while not more:
+            rows = list(qs[start:start + chunk])
+            for m in rows:
+                urls = [u for u in URL_RE.findall(m.message or '') if ql in u.lower()]
+                if not urls:
+                    continue
+                if len(items) >= limit:
+                    more = True
+                    break
+                # A message's links stay together on one page.
+                items.extend(item(m, name=u, type=None, size=None, url=u) for u in urls)
+                last_id = m.id
+            if len(rows) < chunk:
+                break
+            start += chunk
+        return Response({'items': items, 'next_before': last_id if more else None})
+
+    if kind == 'file':
+        has_attachment = _filled('attachment_name') | _filled('attachment_path') | _filled('attachment_data')
+        qs = qs.filter(has_attachment).exclude(_media_q('image') | _media_q('video') | _media_q('audio'))
+    else:
+        qs = qs.filter(_media_q(kind))
+    if q:
+        qs = qs.filter(attachment_name__icontains=q)
+    rows = list(qs.annotate(_b64_len=Length('attachment_data'),
+                            _b64_comma=StrIndex('attachment_data', Value(',')),
+                            _b64_tail=Right('attachment_data', 2))[:limit + 1])
+    more = len(rows) > limit
+    rows = rows[:limit]
+    items = [item(m, name=m.attachment_name or 'file', type=m.attachment_type or None,
+                  size=_attachment_size(m), url=attachment_url(m.id)) for m in rows]
+    return Response({'items': items, 'next_before': rows[-1].id if more else None})
 
 
 # ---------------------------------------------------------------------------
