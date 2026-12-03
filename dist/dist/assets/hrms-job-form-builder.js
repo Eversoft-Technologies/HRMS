@@ -116,6 +116,31 @@
     if (k === 'clientlocation' || k === 'clientlocations' || l === 'clientlocation') return 'clocation';
     return '';
   }
+  /* Job Details, laid out so no field is left alone in a row:
+       Job Title
+       Job Code | Department      (Job Code takes a full row when the count of half-width fields before Salary is odd)
+       Location | Job Type        (Location only if the form has it)
+       Experience | ...
+       Salary Range
+       Status | Job Date
+       Job Description
+     Any other field in the section follows the description. */
+  function arrangeJobDetails(sec) {
+    var by = {};
+    (sec.fields || []).forEach(function (f) { if (!by[f.key]) by[f.key] = f; });
+    var order = ['title', 'code', 'dept', 'location', 'type', 'experience', 'salary', 'status', 'job_date', 'description'];
+    var taken = {}, head = [];
+    order.forEach(function (k) { if (by[k]) { head.push(by[k]); taken[by[k].id] = 1; } });
+    var rest = (sec.fields || []).filter(function (f) { return !taken[f.id]; });
+    var beforeSalary = ['code', 'dept', 'location', 'type', 'experience'].filter(function (k) { return by[k]; });
+    ['title', 'salary', 'description'].forEach(function (k) { if (by[k]) by[k].width = 'full'; });
+    ['dept', 'location', 'type', 'experience', 'status', 'job_date'].forEach(function (k) { if (by[k]) by[k].width = 'half'; });
+    if (by.code) {
+      by.code.width = beforeSalary.length % 2 === 0 ? 'half' : 'full';
+      if (by.code.width === 'half') by.code.help = '';   // the help line would make its row taller than its neighbour
+    }
+    sec.fields = head.concat(rest);
+  }
   function ensureClientDetails(secs) {
     var has = { client: false, clocation: false };
     secs.forEach(function (sec) { (sec.fields || []).forEach(function (f) { var k = clientKind(f); if (k) has[k] = true; }); });
@@ -133,8 +158,16 @@
     if (first && pulled.status) {
       var at = first.fields.length;
       first.fields.forEach(function (f, i) { if (f.key === 'description' && i < at) at = i; });
+      pulled.status.width = 'half';
       first.fields.splice(at, 0, pulled.status);
+      // Job Date sits beside Status (both half-width). It is added to forms saved before it existed.
+      var hasDate = false;
+      secs.forEach(function (sec) { (sec.fields || []).forEach(function (f) { if (f.key === 'job_date') hasDate = true; }); });
+      if (!hasDate) {
+        first.fields.splice(at + 1, 0, normField({ id: 'f_job_date', key: 'job_date', label: 'Job Date', type: 'date', width: 'half', required: false }));
+      }
     }
+    if (first) arrangeJobDetails(first);
     // Drop the old Posting Settings section once it is empty.
     var gone = metaIdx >= 0 ? secs[metaIdx] : null;
     if (gone && !(gone.fields || []).length) { secs.splice(metaIdx, 1); } else if (gone) { metaIdx = secs.indexOf(gone); }
@@ -757,7 +790,9 @@
       case 'email': return '<input type="email" class="pjf-in" ' + name + ph + ' value="' + escAttr(def) + '">';
       case 'url': return '<input type="url" class="pjf-in" ' + name + ph + ' value="' + escAttr(def) + '">';
       case 'phone': return '<input type="tel" class="pjf-in" ' + name + ph + ' value="' + escAttr(def) + '">';
-      case 'date': return '<input type="date" class="pjf-in" ' + name + ' value="' + escAttr(def) + '">';
+      case 'date':
+        if (f.key === 'job_date' && !def) { var td = new Date(); def = td.getFullYear() + '-' + String(td.getMonth() + 1).padStart(2, '0') + '-' + String(td.getDate()).padStart(2, '0'); }
+        return '<input type="date" class="pjf-in" ' + name + ' value="' + escAttr(def) + '">';
       case 'file': return '<input type="file" class="pjf-in" ' + name + '>';
       case 'rating': return '<select class="pjf-sel" ' + name + '>' + [''].concat([1, 2, 3, 4, 5]).map(function (n) { return '<option value="' + n + '"' + (String(def) === String(n) ? ' selected' : '') + '>' + (n === '' ? 'Rate…' : ('★'.repeat(n))) + '</option>'; }).join('') + '</select>';
       case 'checkbox': case 'boolean': return '<select class="pjf-sel" ' + name + '><option value="No"' + (String(def) !== 'true' && def !== 'Yes' ? ' selected' : '') + '>No</option><option value="Yes"' + (String(def) === 'true' || def === 'Yes' ? ' selected' : '') + '>Yes</option></select>';
@@ -924,9 +959,14 @@
     var inp = form.querySelector('[name="code"]');
     if (!inp) {
       var grid = form.querySelector('.pjf-grid'); if (!grid) return;
-      var grp = el('<div class="pjf-fgrp pjf-w-full" data-fkey="code"><label class="pjf-lab">Job Code</label>' +
+      // Sit beside the next field when that leaves every row full (Job Code | Department, ...); otherwise take a row of its own.
+      var titleEl = grid.querySelector('[data-fkey="title"]');
+      var halves = 0;
+      for (var sib = titleEl ? titleEl.nextElementSibling : grid.firstElementChild; sib && !sib.classList.contains('pjf-w-full'); sib = sib.nextElementSibling) halves++;
+      var codeHalf = halves % 2 === 1;
+      var grp = el('<div class="pjf-fgrp' + (codeHalf ? '' : ' pjf-w-full') + '" data-fkey="code"><label class="pjf-lab">Job Code</label>' +
         '<input type="text" class="pjf-in" name="code" placeholder="Leave blank to auto-generate">' +
-        '<div class="pjf-help">Unique code for this posting. Resume Scoring loads the job description by this code.</div>' +
+        (codeHalf ? '' : '<div class="pjf-help">Unique code for this posting. Resume Scoring loads the job description by this code.</div>') +
         '<div class="pjf-err" data-err="code">This field is required.</div></div>');
       var title = grid.querySelector('[data-fkey="title"]');
       if (title) grid.insertBefore(grp, title.nextSibling); else grid.insertBefore(grp, grid.querySelector('.pjf-fgrp'));

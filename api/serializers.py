@@ -1416,6 +1416,8 @@ class BenchSubmissionSerializer(serializers.ModelSerializer):
     candidateEmail = serializers.CharField(source='candidate_email', required=False, allow_blank=True, default='')
     workType = serializers.CharField(source='work_type', required=False, allow_blank=True, default='')
     visa = serializers.CharField(required=False, allow_blank=True, default='')
+    technology = serializers.CharField(required=False, allow_blank=True, default='')
+    submissionDate = serializers.DateField(source='submission_date', required=False, allow_null=True, default=None)
     roleResponsibilities = serializers.CharField(source='role_responsibilities', required=False, allow_blank=True, default='')
     followUpVendor = serializers.DateField(source='follow_up_vendor', required=False, allow_null=True, default=None)
     interviewSchedule = serializers.DateTimeField(source='interview_schedule', required=False, allow_null=True, default=None)
@@ -1449,7 +1451,7 @@ class BenchSubmissionSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'clientName', 'vendorPrimeVendor', 'vendorPersonName',
             'vendorEmail', 'vendorContact', 'implementationPartner', 'rate',
-            'candidateContact', 'candidateEmail', 'workType', 'visa',
+            'candidateContact', 'candidateEmail', 'workType', 'visa', 'technology', 'submissionDate',
             'roleResponsibilities', 'status', 'followUpVendor', 'interviewSchedule',
             'createdBy', 'location', 'recruiterName',
         ]
@@ -1473,6 +1475,10 @@ class BenchSubmissionSerializer(serializers.ModelSerializer):
             'candidateEmail': instance.candidate_email or '',
             'workType': instance.work_type or '',
             'visa': instance.visa or '',
+            'technology': instance.technology or '',
+            # Rows saved before the field existed show the day they were created.
+            'submissionDate': (instance.submission_date or (instance.created_at.date() if instance.created_at else None)).strftime(DATE_FMT)
+                              if (instance.submission_date or instance.created_at) else None,
             'rate': instance.rate or '',
             'roleResponsibilities': instance.role_responsibilities or '',
             'status': instance.status or 'Submitted',
