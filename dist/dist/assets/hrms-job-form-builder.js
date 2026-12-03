@@ -68,7 +68,17 @@
     return fetch(path, o).then(function (r) { return r.text().then(function (t) { var d = null; if (t) { try { d = JSON.parse(t); } catch (_) { d = t; } } if (!r.ok) throw new Error((d && (d.error || d.detail || d.message)) || ('Request failed (' + r.status + ')')); return d; }); });
   }
   function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
-  function defaultCurrency() { return localStorage.getItem(LS_CURRENCY) || 'USD'; }
+  // Recruiter (India): INR is the default salary currency, every other currency is still selectable.
+  // Recruiters (India / USA) post against a client, so the job's own Location field is not
+  // asked; the Client Location is saved as the job's location instead (see submit).
+  function isRegionalRecruiter() {
+    try { var r = String(localStorage.getItem('hrms_role_name') || '').trim(); return r === 'Recruiter (India)' || r === 'Recruiter (USA)'; } catch (_) { return false; }
+  }
+  function jobLocationHidden(f) { return !!f && f.key === 'location' && isRegionalRecruiter(); }
+  function isIndiaRecruiter() { try { return localStorage.getItem('hrms_role_name') === 'Recruiter (India)'; } catch (_) { return false; } }
+  function defaultCurrency() { return isIndiaRecruiter() ? 'INR' : (localStorage.getItem(LS_CURRENCY) || 'USD'); }
+  function currencyChoices() { return state.currencies; }
+  function rememberCurrency(code) { if (!isIndiaRecruiter()) localStorage.setItem(LS_CURRENCY, code); }
   function currencyByCode(code) { for (var i = 0; i < state.currencies.length; i++) if (state.currencies[i].code === code) return state.currencies[i]; return null; }
   function optionsFor(f) {
     if (f.masterKey && state.master[f.masterKey]) return state.master[f.masterKey].options || [];
@@ -93,6 +103,63 @@
     }
     return [{ id: uid('sec_'), title: 'Job Details', collapsed: false, fields: raw.map(normField) }];
   }
+  /* Client Details: Client Name (MNC list or a typed-in company) and Client Location
+     (region-aware list or typed-in place). It takes the place of "Posting Settings";
+     Priority / Status / Remote move up into Job Details (they keep their defaults and
+     stay editable from the Job Postings table). Works on whatever form is saved, so a
+     form that already has Client fields just gets the pickers. */
+  function clientKind(f) {
+    if (!f || (f.type !== 'select' && f.type !== 'text')) return '';
+    var k = String(f.key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    var l = String(f.label || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (k === 'clientname' || k === 'client' || l === 'clientname') return 'client';
+    if (k === 'clientlocation' || k === 'clientlocations' || l === 'clientlocation') return 'clocation';
+    return '';
+  }
+  function ensureClientDetails(secs) {
+    var has = { client: false, clocation: false };
+    secs.forEach(function (sec) { (sec.fields || []).forEach(function (f) { var k = clientKind(f); if (k) has[k] = true; }); });
+    var metaIdx = -1;
+    secs.forEach(function (sec, i) { if (metaIdx < 0 && (sec.id === 'sec_meta' || /^posting settings$/i.test(String(sec.title || '').trim()))) metaIdx = i; });
+    // Status joins Job Details (just above the description); Priority and Remote move to the bottom.
+    var pulled = {};
+    secs.forEach(function (sec) {
+      sec.fields = (sec.fields || []).filter(function (f) {
+        if (f.key === 'status' || f.key === 'priority' || f.key === 'remote') { if (!pulled[f.key]) pulled[f.key] = f; return false; }
+        return true;
+      });
+    });
+    var first = secs[0];
+    if (first && pulled.status) {
+      var at = first.fields.length;
+      first.fields.forEach(function (f, i) { if (f.key === 'description' && i < at) at = i; });
+      first.fields.splice(at, 0, pulled.status);
+    }
+    // Drop the old Posting Settings section once it is empty.
+    var gone = metaIdx >= 0 ? secs[metaIdx] : null;
+    if (gone && !(gone.fields || []).length) { secs.splice(metaIdx, 1); } else if (gone) { metaIdx = secs.indexOf(gone); }
+    if (!(has.client && has.clocation)) {
+      var sec = null;
+      secs.forEach(function (x) { if (!sec && (x.fields || []).some(function (f) { return clientKind(f); })) sec = x; });
+      if (!sec) {
+        sec = { id: 'sec_client', title: 'Client Details', collapsed: false, fields: [] };
+        secs.splice(metaIdx >= 0 ? metaIdx : secs.length, 0, sec);
+      }
+      if (!has.client) sec.fields.unshift(normField({ id: 'f_client_name', key: 'client_name', label: 'Client Name', type: 'select', required: true, placeholder: 'Search or add company…', width: 'half' }));
+      if (!has.clocation) sec.fields.push(normField({ id: 'f_client_location', key: 'client_location', label: 'Client Location', type: 'select', required: true, placeholder: 'Search or add location…', width: 'half' }));
+    }
+    if (pulled.priority || pulled.remote) {
+      var other = { id: 'sec_other', title: 'Other Details', collapsed: false, fields: [] };
+      if (pulled.priority) other.fields.push(pulled.priority);
+      if (pulled.remote) other.fields.push(pulled.remote);
+      secs.push(other);
+    }
+    // Requirements comes last, below Other Details.
+    for (var ri = 0; ri < secs.length; ri++) {
+      if (secs[ri].id === 'sec_reqs' || /^requirements$/i.test(String(secs[ri].title || '').trim())) { secs.push(secs.splice(ri, 1)[0]); break; }
+    }
+    return secs;
+  }
   function findField(fid) {
     for (var i = 0; i < state.sections.length; i++) {
       var fs = state.sections[i].fields;
@@ -108,9 +175,9 @@
     Promise.all([
       api('/api/job-form/config').catch(function () { return { schema: [] }; }),
       api('/api/master-data').catch(function () { return []; }),
-      api('/api/currencies').catch(function () { return []; })
+      state.currencies && state.currencies.length ? Promise.resolve(state.currencies) : api('/api/currencies').catch(function () { return []; })
     ]).then(function (res) {
-      state.sections = normalizeSchema((res[0] && res[0].schema) || []);
+      state.sections = ensureClientDetails(normalizeSchema((res[0] && res[0].schema) || []));
       state.master = {}; (res[1] || []).forEach(function (m) { state.master[m.key] = m; });
       state.currencies = res[2] || [];
       if (!state.activeSection && state.sections[0]) state.activeSection = state.sections[0].id;
@@ -680,6 +747,10 @@
   }
   function inputHtml(f) {
     var name = 'name="' + escAttr(f.key) + '"'; var ph = f.placeholder ? ' placeholder="' + escAttr(f.placeholder) + '"' : ''; var def = f.defaultValue == null ? '' : f.defaultValue;
+    var ckind = clientKind(f);
+    if (ckind && window.HRMSLocations) {
+      return '<div class="pjf-locpick" data-locpick="' + escAttr(f.key) + '" data-kind="' + ckind + '" data-default="' + escAttr(def) + '" data-ph="' + escAttr(f.placeholder || '') + '"></div><input type="hidden" ' + name + '>';
+    }
     switch (f.type) {
       case 'textarea': case 'richtext': return '<textarea class="pjf-ta" ' + name + ph + '>' + esc(def) + '</textarea>';
       case 'number': return '<input type="number" class="pjf-in" ' + name + ph + ' value="' + escAttr(def) + '">';
@@ -691,6 +762,11 @@
       case 'rating': return '<select class="pjf-sel" ' + name + '>' + [''].concat([1, 2, 3, 4, 5]).map(function (n) { return '<option value="' + n + '"' + (String(def) === String(n) ? ' selected' : '') + '>' + (n === '' ? 'Rate…' : ('★'.repeat(n))) + '</option>'; }).join('') + '</select>';
       case 'checkbox': case 'boolean': return '<select class="pjf-sel" ' + name + '><option value="No"' + (String(def) !== 'true' && def !== 'Yes' ? ' selected' : '') + '>No</option><option value="Yes"' + (String(def) === 'true' || def === 'Yes' ? ' selected' : '') + '>Yes</option></select>';
       case 'select': {
+        // Location: searchable multi-select (region-aware, see hrms-location-picker.js).
+        // The hidden input keeps name="location" so submit/validation read a CSV string.
+        if (f.key === 'location' && window.HRMSLocations) {
+          return '<div class="pjf-locpick" data-locpick="' + escAttr(f.key) + '" data-default="' + escAttr(def) + '" data-ph="' + escAttr(f.placeholder || '') + '"></div><input type="hidden" ' + name + '>';
+        }
         var os = optionsFor(f).map(function (o) { return '<option value="' + escAttr(o.value) + '"' + (String(def) === String(o.value) ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('');
         return '<select class="pjf-sel" ' + name + '><option value="">' + esc(f.placeholder || 'Select…') + '</option>' + os + '</select>';
       }
@@ -707,11 +783,11 @@
       }
       case 'radio': return '<div class="pjf-radio">' + optionsFor(f).map(function (o) { return '<label><input type="radio" name="' + escAttr(f.key) + '" value="' + escAttr(o.value) + '"' + (String(def) === String(o.value) ? ' checked' : '') + '> ' + esc(o.label) + '</label>'; }).join('') + '</div>';
       case 'currency': {
-        var cur1 = (f.currency !== false) ? '<select class="pjf-sel pjf-cur" name="' + escAttr(f.key) + '__cur">' + state.currencies.map(function (c) { return '<option value="' + c.code + '"' + (c.code === defaultCurrency() ? ' selected' : '') + '>' + esc(c.code) + ' ' + esc(c.symbol) + '</option>'; }).join('') + '</select>' : '';
+        var cur1 = (f.currency !== false) ? '<select class="pjf-sel pjf-cur" name="' + escAttr(f.key) + '__cur">' + currencyChoices().map(function (c) { return '<option value="' + c.code + '"' + (c.code === defaultCurrency() ? ' selected' : '') + '>' + esc(c.code) + ' ' + esc(c.symbol) + '</option>'; }).join('') + '</select>' : '';
         return '<div class="pjf-sal">' + cur1 + '<input type="text" class="pjf-in" ' + name + ph + ' value="' + escAttr(def) + '"></div>';
       }
       case 'salary': {
-        var cur = (f.currency !== false) ? '<select class="pjf-sel pjf-cur" name="' + escAttr(f.key) + '__cur">' + state.currencies.map(function (c) { return '<option value="' + c.code + '"' + (c.code === defaultCurrency() ? ' selected' : '') + '>' + esc(c.code) + ' (' + esc(c.symbol) + ')</option>'; }).join('') + '</select>' : '';
+        var cur = (f.currency !== false) ? '<select class="pjf-sel pjf-cur" name="' + escAttr(f.key) + '__cur">' + currencyChoices().map(function (c) { return '<option value="' + c.code + '"' + (c.code === defaultCurrency() ? ' selected' : '') + '>' + esc(c.code) + ' (' + esc(c.symbol) + ')</option>'; }).join('') + '</select>' : '';
         return '<div class="pjf-sal">' + cur + '<input type="text" class="pjf-in" name="' + escAttr(f.key) + '__min" placeholder="Min Salary"><span class="to">To</span><input type="text" class="pjf-in" name="' + escAttr(f.key) + '__max" placeholder="Max Salary"></div>';
       }
       case 'heading': return '';
@@ -724,6 +800,7 @@
       return '<div class="pjf-sec-block"><div class="pjf-grid">' +
         '<div class="pjf-sec-t">' + esc(s.title) + '</div>' +
         (s.fields || []).map(function (f) {
+          if (jobLocationHidden(f)) return '';
           if (f.type === 'heading') return '<div class="pjf-sec-t" style="font-size:12px;color:var(--text3);text-transform:uppercase">' + esc(f.label) + '</div>';
           var wcls = f.width === 'half' ? '' : 'pjf-w-full';
           return '<div class="pjf-fgrp ' + wcls + '" data-fkey="' + escAttr(f.key) + '">' +
@@ -743,7 +820,34 @@
   // Turn each multiselect into an editable chip input (add via dropdown or by
   // typing; remove via the × on each chip). Selected values live on box._vals
   // and mirror to the hidden input so validation + conditional logic see them.
+  function wireLocationPickers(root) {
+    if (!window.HRMSLocations) return;
+    root.querySelectorAll('.pjf-locpick').forEach(function (host) {
+      if (host._wired) return; host._wired = true;
+      var key = host.getAttribute('data-locpick');
+      var fld = allFields().filter(function (x) { return x.key === key; })[0];
+      var base = fld ? optionsFor(fld).map(function (o) { return o.value; }) : [];
+      var hidden = host.nextElementSibling && host.nextElementSibling.type === 'hidden' ? host.nextElementSibling : null;
+      var ph = host.getAttribute('data-ph');
+      var kind = host.getAttribute('data-kind');
+      if (kind === 'client') {
+        window.HRMSLocations.mount(host, { options: window.HRMSLocations.CLIENTS || [], values: host.getAttribute('data-default'), placeholder: ph || 'Search or add company…', input: hidden, single: true, allowCustom: true, noun: 'company' });
+        return;
+      }
+      if (kind === 'clocation') {
+        window.HRMSLocations.mount(host, { options: window.HRMSLocations.options([]), values: host.getAttribute('data-default'), placeholder: ph || 'Search or add location…', input: hidden, allowCustom: true, noun: 'location' });
+        return;
+      }
+      window.HRMSLocations.mount(host, {
+        options: window.HRMSLocations.options(base),
+        values: host.getAttribute('data-default'),
+        placeholder: (window.HRMSLocations.region() === 'usa' ? 'Search states…' : (ph || 'Search locations…')),
+        input: hidden
+      });
+    });
+  }
   function wireMultiselects(root) {
+    wireLocationPickers(root);
     root.querySelectorAll('.pjf-multi').forEach(function (box) {
       if (box._wired) return; box._wired = true;
       var vals = (box.getAttribute('data-default') || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
@@ -793,16 +897,22 @@
       '</div>' +
       '<div class="pjf-foot"><span class="pjf-msg" id="pjf-msg"></span><button class="jfb-btn ghost" id="pjf-cancel">Cancel</button><button class="jfb-btn" id="pjf-submit">' + esc(o.submitLabel || 'Post Job') + '</button></div></div>';
     document.body.appendChild(ovl);
-    document.getElementById('pjf-bodywrap').innerHTML = formHtml();
-    ensureJobCodeField(ovl);
+    renderPostJobBody(ovl);
     setupLinkedInRow(ovl);
-    wireMultiselects(ovl.querySelector('.pjf-form'));
-    wireConditional(ovl.querySelector('.pjf-form'));
+    // Any edit by the user stops a background refresh from rebuilding the form under them.
+    ovl.addEventListener('input', function () { ovl._dirty = true; }, true);
+    ovl.addEventListener('change', function () { ovl._dirty = true; }, true);
     ovl.addEventListener('mousedown', function (e) { if (e.target === ovl) closePostJob(); });
     ovl.querySelector('#pjf-close').addEventListener('click', closePostJob);
     ovl.querySelector('#pjf-cancel').addEventListener('click', closePostJob);
     ovl.querySelector('#pjf-gear').addEventListener('click', function () { closePostJob(); openBuilderEnsured(); });
     ovl.querySelector('#pjf-submit').addEventListener('click', submitPostJob);
+  }
+  function renderPostJobBody(ovl) {
+    document.getElementById('pjf-bodywrap').innerHTML = formHtml();
+    ensureJobCodeField(ovl);
+    wireMultiselects(ovl.querySelector('.pjf-form'));
+    wireConditional(ovl.querySelector('.pjf-form'));
   }
   function closePostJob() { var o = document.getElementById('pjf-ovl'); if (o) o.remove(); }
   // Job Code is a system field: the Board shows it as a column and Resume
@@ -870,10 +980,10 @@
       else if (f.type === 'multiselect') { var box = formRoot.querySelector('.pjf-multi[data-multi="' + cssEsc(f.key) + '"]'); val = box && box._vals ? box._vals.slice() : []; }
       else if (f.type === 'salary') {
         var mn = formRoot.querySelector('[name="' + cssEsc(f.key) + '__min"]'); var mx = formRoot.querySelector('[name="' + cssEsc(f.key) + '__max"]'); var cu = formRoot.querySelector('[name="' + cssEsc(f.key) + '__cur"]');
-        var mnv = mn ? mn.value.trim() : '', mxv = mx ? mx.value.trim() : ''; var cc = cu ? currencyByCode(cu.value) : null; if (cu && (mnv || mxv)) localStorage.setItem(LS_CURRENCY, cu.value);
+        var mnv = mn ? mn.value.trim() : '', mxv = mx ? mx.value.trim() : ''; var cc = cu ? currencyByCode(cu.value) : null; if (cu && (mnv || mxv)) rememberCurrency(cu.value);
         val = (mnv || mxv) ? ((cc ? cc.symbol + ' ' : (cu ? cu.value + ' ' : '')) + mnv + (mxv ? ' - ' + mxv : '')) : '';
       }
-      else if (f.type === 'currency') { var e2 = formRoot.querySelector('[name="' + cssEsc(f.key) + '"]'); var cu2 = formRoot.querySelector('[name="' + cssEsc(f.key) + '__cur"]'); var cc2 = cu2 ? currencyByCode(cu2.value) : null; if (cu2 && e2 && e2.value) localStorage.setItem(LS_CURRENCY, cu2.value); val = e2 && e2.value ? ((cc2 ? cc2.symbol + ' ' : '') + e2.value) : ''; }
+      else if (f.type === 'currency') { var e2 = formRoot.querySelector('[name="' + cssEsc(f.key) + '"]'); var cu2 = formRoot.querySelector('[name="' + cssEsc(f.key) + '__cur"]'); var cc2 = cu2 ? currencyByCode(cu2.value) : null; if (cu2 && e2 && e2.value) rememberCurrency(cu2.value); val = e2 && e2.value ? ((cc2 ? cc2.symbol + ' ' : '') + e2.value) : ''; }
       else { var e3 = formRoot.querySelector('[name="' + cssEsc(f.key) + '"]'); val = e3 ? e3.value : ''; }
       vals[f.key] = val;
       if (f.required && visible && (val === '' || (Array.isArray(val) && !val.length))) { ok = false; var eEl = grp && grp.querySelector('[data-err]'); if (eEl) eEl.classList.add('on'); if (!firstErr) firstErr = grp; }
@@ -889,6 +999,11 @@
       // JobPost.custom_fields clean (no empty strings / empty arrays).
       else if (!(v === '' || v == null || (Array.isArray(v) && v.length === 0))) payload.customFields[f.key] = v;
     });
+    if (isRegionalRecruiter()) {
+      // The job's location is the client's location (Client Location may hold several places).
+      var clf = allFields().filter(function (x) { return clientKind(x) === 'clocation'; })[0];
+      if (clf && vals[clf.key]) payload.location = String(vals[clf.key]);
+    }
     var codeEl = formRoot.querySelector('[name="code"]');
     if (codeEl) payload.code = (codeEl.value || '').trim().toUpperCase();   // '' -> server assigns
     if (!payload.title || !payload.dept) { pjfMsg('Title and Department are required.', 'err'); return; }
@@ -998,7 +1113,22 @@
   // Always re-fetch the latest published schema on open so the builder and the
   // Post-a-Job form never show a stale field set.
   function openBuilderEnsured() { load(function () { openBuilder(); }); }
-  document.addEventListener('click', function (e) { var t = isPostJobTrigger(e.target); if (!t) return; e.preventDefault(); e.stopPropagation(); load(function () { openPostJob(); }); }, true);
+  // Open at once from the form that was loaded when the page started, then fetch the latest
+  // published schema in the background; if it changed and nothing has been typed yet, the open
+  // form is rebuilt from it. (Only the very first open, before the page has loaded it, waits.)
+  function refreshOpenForm() {
+    if (state._loading) return;
+    var before = JSON.stringify(state.sections);
+    load(function () {
+      var ovl = document.getElementById('pjf-ovl');
+      if (!ovl || ovl._dirty || JSON.stringify(state.sections) === before) return;
+      renderPostJobBody(ovl);
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var t = isPostJobTrigger(e.target); if (!t) return; e.preventDefault(); e.stopPropagation();
+    if (state.loaded) { openPostJob(); refreshOpenForm(); } else load(function () { openPostJob(); });
+  }, true);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeFieldEditor(); });
 
   function tick() { ensureStyle(); injectBuilderButton(); }

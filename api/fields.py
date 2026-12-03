@@ -24,11 +24,10 @@ Behaviour without a usable key
 * Code that needs the real value (bank files, payslips, statutory returns,
   reveal) calls ``plain(value)``, which raises ``SecretsNotConfigured`` with a
   clear message instead of writing ciphertext into a file.
-* Writing a non-blank plain value raises ``SecretsNotConfigured``. Unlike the
-  SMTP password, a key is **never auto-generated** here: an unnoticed,
-  un-backed-up key would put every employee's identifiers at risk, while a
-  refused save is visible and recoverable. Configure ``HRMS_SECRETS_KEY`` (or
-  the key file) first.
+* Writing a non-blank plain value needs a key. An existing key (env or key file)
+  is always used as-is. With none configured, a key is created on first save only
+  in local development (DEBUG on, see ``_autocreate_allowed``); in production the
+  write raises ``SecretsNotConfigured`` until an admin sets one up.
 
 Lookups: the ciphertext is randomised, so ``filter(field=value)`` can never
 match. Only ``isnull`` and ``exact`` against a blank value are allowed; any
@@ -98,6 +97,18 @@ def _key_fernet():
     return secret_box.fernet(create=False)
 
 
+def _autocreate_allowed():
+    """Local development only (DJANGO_DEBUG on): with no key configured, one may be
+    created on the first save into the key file (~/.hrms/secrets.key, owner-only),
+    as the SMTP/AI secrets already do. Never in production (DEBUG off): a server that
+    already has a key (HRMS_SECRETS_KEY or the key file) keeps using it unchanged,
+    and a server without one is NOT given one - the save is refused until an admin
+    configures it. HRMS_SECRETS_AUTOGEN=0 switches it off locally too.
+    """
+    from django.conf import settings
+    return bool(getattr(settings, 'DEBUG', False)) and secret_box._autogen_allowed()
+
+
 def decrypt_value(value):
     """Plain text for ``enc1:`` values, the value itself for legacy plain text,
     a ``LockedValue`` when the ciphertext cannot be decrypted."""
@@ -125,6 +136,8 @@ def encrypt_value(value):
     if secret_box.is_encrypted(value):
         return value
     f = _key_fernet()
+    if f is None and _autocreate_allowed():
+        f = secret_box.fernet(create=True)
     if f is None:
         raise SecretsNotConfigured(NO_KEY_WRITE_MSG)
     return secret_box.PREFIX + f.encrypt(value.encode()).decode()
@@ -154,6 +167,9 @@ def blind_index(value):
     if not norm:
         return ''
     raw = raw_key()
+    if not raw and _autocreate_allowed():
+        secret_box.fernet(create=True)
+        raw = raw_key()
     if not raw or _key_fernet() is None:
         raise SecretsNotConfigured(NO_KEY_WRITE_MSG)
     sub = hmac.new(raw.encode(), b'hrms-blind-index-v1', hashlib.sha256).digest()

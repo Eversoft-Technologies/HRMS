@@ -72,6 +72,7 @@ from .views import (
     to_int,
 )
 from . import mailer
+from . import region as regions
 
 # ---------------------------------------------------------------------------
 # Domain rules
@@ -294,11 +295,8 @@ WORK_AUTH_RESERVED_KEYS = (
 def _actor(request):
     """The acting user's email. Same header contract as permissions.py — there
     is no request.user to trust here."""
-    return norm_email(
-        request.META.get('HTTP_X_USER_EMAIL')
-        or request.META.get('HTTP_X_ACTOR_EMAIL')
-        or ''
-    )
+    from .permissions import header_email
+    return norm_email(header_email(request))
 
 
 def _actor_name(email):
@@ -350,9 +348,16 @@ def set_stage(candidate, stage, status, actor_email=''):
     return row
 
 
-def get_candidate(pk):
-    """Fetch a live (non-soft-deleted) candidate."""
-    return OnboardingCandidate.objects.filter(pk=pk, is_deleted=False).first()
+def get_candidate(pk, request=None):
+    """Fetch a live (non-soft-deleted) candidate.
+
+    With ``request`` the lookup is limited to the caller's region, so a regional
+    recruiter gets "not found" for the other region's candidates by id.
+    """
+    qs = OnboardingCandidate.objects.filter(pk=pk, is_deleted=False)
+    if request is not None:
+        qs = regions.scope(qs, request)
+    return qs.first()
 
 
 def decode_document(file_data, file_mime, allowed=None, error=None):
@@ -756,7 +761,7 @@ def _next_candidate_code():
 @require_perm({'GET': 'onboarding.view', 'POST': 'onboarding.create'})
 def candidates(request):
     if request.method == 'GET':
-        qs = OnboardingCandidate.objects.filter(is_deleted=False).select_related(
+        qs = regions.scope(OnboardingCandidate.objects.filter(is_deleted=False), request).select_related(
             'work_authorization', 'hr_verification', 'payroll',
         ).prefetch_related('stages')
 
@@ -832,6 +837,7 @@ def candidates(request):
     with transaction.atomic():
         candidate = serializer.save(
             created_by=actor,
+            region=regions.stamp_region(request, body),
             custom_fields=custom,
             requested_docs=body.get('requestedDocs') or DEFAULT_REQUESTED_DOCS
         )
@@ -861,7 +867,7 @@ def candidates(request):
     'DELETE': 'onboarding.delete',
 })
 def candidate_detail(request, pk):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
 
@@ -1101,7 +1107,7 @@ def candidate_form_template_detail(request, pk):
 @api_view(['GET'])
 @require_perm('onboarding.view')
 def candidate_timeline(request, pk):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
     logs = candidate.activity_logs.all()
@@ -1131,7 +1137,7 @@ def _check_core_required(body, form):
 @api_view(['GET', 'PUT'])
 @require_perm({'GET': 'onboarding.view', 'PUT': 'onboarding.edit'})
 def candidate_work_authorization(request, pk):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
 
@@ -1314,7 +1320,7 @@ def resolve_doc_type(candidate, body, portal=False):
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'onboarding.view', 'POST': ('onboarding.edit', 'onboarding.create', 'onboarding.view')})
 def candidate_documents(request, pk):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
 
@@ -1376,7 +1382,7 @@ def candidate_documents(request, pk):
 @api_view(['GET', 'DELETE'])
 @require_perm({'GET': 'onboarding.view', 'DELETE': 'onboarding.edit'})
 def candidate_document_detail(request, pk, doc_id):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
     doc = candidate.documents.filter(pk=doc_id).first()
@@ -1411,7 +1417,7 @@ def candidate_document_detail(request, pk, doc_id):
 def candidate_document_preview(request, pk, doc_id):
     """A Word document as safe HTML, so the app can show it in place (see word_preview)."""
     from . import word_preview
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     doc = candidate.documents.filter(pk=doc_id).first() if candidate else None
     if not doc:
         return err('Document not found', 404)
@@ -1430,7 +1436,7 @@ def candidate_document_preview(request, pk, doc_id):
 @api_view(['GET'])
 @require_perm('onboarding.view')
 def candidate_document_versions(request, pk, doc_type):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
     doc_type = (doc_type or '').strip().lower()
@@ -1512,7 +1518,7 @@ def clean_custom_verified(raw, candidate):
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'onboarding.view', 'POST': 'onboarding.verify'})
 def candidate_verification(request, pk):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
 
@@ -1611,7 +1617,7 @@ def candidate_verification(request, pk):
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'onboarding.view', 'POST': 'onboarding.approve'})
 def candidate_approval(request, pk):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
 
@@ -1697,7 +1703,7 @@ def _asset_register(name, *args):
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'onboarding.view', 'POST': 'onboarding.assets'})
 def candidate_assets(request, pk):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
 
@@ -1782,7 +1788,7 @@ def candidate_assets(request, pk):
 @api_view(['PATCH', 'DELETE'])
 @require_perm('onboarding.assets')
 def candidate_asset_detail(request, pk, asset_id):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
     allocation = candidate.asset_allocations.filter(pk=asset_id).first()
@@ -1835,7 +1841,7 @@ from .sensitive import mask as mask_identifier  # noqa: E402
 @api_view(['GET', 'PUT'])
 @require_perm('onboarding.payroll')
 def candidate_payroll(request, pk):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
 
@@ -1889,7 +1895,7 @@ def candidate_payroll(request, pk):
 @api_view(['POST'])
 @require_perm('onboarding.edit')
 def candidate_activate(request, pk):
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
     if candidate.status == 'Onboarded':
@@ -1964,7 +1970,8 @@ def candidate_activate(request, pk):
 @api_view(['GET'])
 @require_perm('onboarding.view')
 def onboarding_dashboard(request):
-    live = OnboardingCandidate.objects.filter(is_deleted=False)
+    live = regions.scope(OnboardingCandidate.objects.filter(is_deleted=False), request)
+    R = lambda qs: regions.scope(qs, request, 'candidate__region')
     today = date.today()
     soon = today + timedelta(days=EXPIRY_WARNING_DAYS)
 
@@ -1972,7 +1979,7 @@ def onboarding_dashboard(request):
         live.values_list('status').annotate(n=Count('id')).values_list('status', 'n')
     )
     by_auth_type = dict(
-        WorkAuthorization.objects.filter(candidate__is_deleted=False)
+        R(WorkAuthorization.objects.filter(candidate__is_deleted=False))
         .values_list('auth_type').annotate(n=Count('id')).values_list('auth_type', 'n')
     )
 
@@ -2000,7 +2007,7 @@ def onboarding_dashboard(request):
         monthly.append({'month': f'{y}-{m:02d}', 'count': n})
 
     stage_counts = dict(
-        OnboardingStatus.objects.filter(candidate__is_deleted=False)
+        R(OnboardingStatus.objects.filter(candidate__is_deleted=False))
         .values_list('status').annotate(n=Count('id')).values_list('status', 'n')
     )
 
@@ -2027,14 +2034,14 @@ def onboarding_dashboard(request):
                 .prefetch_related('stages')[:5], many=True,
             ).data,
             'documents': CandidateDocumentSerializer(
-                CandidateDocument.objects.filter(
+                R(CandidateDocument.objects.filter(
                     candidate__is_deleted=False, is_active=True,
-                )[:5], many=True,
+                ))[:5], many=True,
             ).data,
             'approvals': ManagerApprovalSerializer(
-                ManagerApproval.objects.filter(
+                R(ManagerApproval.objects.filter(
                     candidate__is_deleted=False, action='Approved',
-                )[:5], many=True,
+                ))[:5], many=True,
             ).data,
         },
     })
@@ -2047,8 +2054,9 @@ def onboarding_dashboard(request):
 # a documents view wants document coverage, not a candidate roster — and each
 # resolves in a single query rather than N+1 fetches per candidate.
 # ---------------------------------------------------------------------------
-def _live():
-    return OnboardingCandidate.objects.filter(is_deleted=False)
+def _live(request=None):
+    qs = OnboardingCandidate.objects.filter(is_deleted=False)
+    return regions.scope(qs, request) if request is not None else qs
 
 
 def _who(c):
@@ -2071,7 +2079,7 @@ def work_authorization_list(request):
     """
     today = date.today()
     out = []
-    for c in _live().select_related('work_authorization__detail'):
+    for c in _live(request).select_related('work_authorization__detail'):
         a = getattr(c, 'work_authorization', None)
         row = _who(c)
         detail = getattr(a, 'detail', None) if a else None
@@ -2095,7 +2103,7 @@ def work_authorization_list(request):
 def documents_list(request):
     """Document coverage per candidate — which are in, which are still missing."""
     out = []
-    for c in _live().prefetch_related('documents'):
+    for c in _live(request).prefetch_related('documents'):
         active = [d for d in c.documents.all() if d.is_active]
         by_type = {d.doc_type: d for d in active}
         
@@ -2165,7 +2173,7 @@ def documents_list(request):
 def verifications_list(request):
     """The HR verification queue."""
     out = []
-    for c in _live().select_related('hr_verification').prefetch_related('documents'):
+    for c in _live(request).select_related('hr_verification').prefetch_related('documents'):
         v = getattr(c, 'hr_verification', None)
         row = _who(c)
         missing = missing_mandatory_docs(c)
@@ -2218,7 +2226,7 @@ def asset_allocations_list(request):
     """One row per allocation, not per candidate — a person can hold a client
     laptop and an Eversoft laptop at once, and IT needs to see both."""
     out = []
-    for c in _live().prefetch_related('asset_allocations'):
+    for c in _live(request).prefetch_related('asset_allocations'):
         allocs = list(c.asset_allocations.all())
         if not allocs:
             row = _who(c)
@@ -2255,7 +2263,7 @@ def payroll_list(request):
     as they are on the detail endpoint.
     """
     out = []
-    for c in _live().select_related('payroll'):
+    for c in _live(request).select_related('payroll'):
         p = getattr(c, 'payroll', None)
         acct = (p.account_number or '') if p else ''
         row = _who(c)
@@ -2276,7 +2284,7 @@ def payroll_list(request):
 @require_perm('onboarding.view')
 def onboarding_alerts(request):
     """Everything needing human attention, newest deadline first."""
-    live = OnboardingCandidate.objects.filter(is_deleted=False)
+    live = regions.scope(OnboardingCandidate.objects.filter(is_deleted=False), request)
     today = date.today()
     soon = today + timedelta(days=EXPIRY_WARNING_DAYS)
     alerts = []
@@ -2329,7 +2337,7 @@ import uuid
 @require_perm('onboarding.edit')
 def send_portal_link(request, pk):
     """Generate a secure onboarding/payroll forms portal link and email it to the candidate."""
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
 
@@ -2836,7 +2844,7 @@ def payroll_template_detail(request, pk):
 @require_perm('onboarding.view')
 def candidate_form_submissions(request, pk):
     """View forms submitted by a candidate (admin side)."""
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
     
@@ -2862,7 +2870,7 @@ def candidate_form_submissions(request, pk):
 @require_perm('onboarding.view')
 def candidate_submission_pdf(request, pk, sub_id):
     """Retrieve the signed/completed PDF file of a candidate's submission (admin side)."""
-    candidate = get_candidate(pk)
+    candidate = get_candidate(pk, request)
     if not candidate:
         return err('Candidate not found', 404)
     sub = CandidateFormSubmission.objects.filter(pk=sub_id, candidate=candidate).first()
