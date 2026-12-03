@@ -22,7 +22,7 @@
 (function () {
   'use strict';
 
-  var LOGO = '/landing/assets/img/eversoft-logo.png';
+  var LOGO = '/logo.jpg';
   var ROLE_META = {
     'Employee': ['EM', '#3b82f6'],
     'Team Lead': ['TL', '#06b6d4'],
@@ -73,7 +73,8 @@
   /* ---- 3. "Secured with one-time email codes" ---- */
   function ensureSecure(card) {
     var form = card.querySelector('form');
-    var isLogin = !!(form && form.querySelector('#auth-role'));
+    /* the sign-up form has the role field too, but is told apart by its Full Name field */
+    var isLogin = !!(form && form.querySelector('#auth-role') && !form.querySelector('#auth-name'));
     var note = card.querySelector('.hrms-secure');
     if (isLogin && !note) {
       note = document.createElement('p');
@@ -300,7 +301,88 @@
     setInterval(leaveIfSignedIn, 400);
   }
 
+  /* ---- signing in on the stand-alone /login page ----
+     The server sends /login a light page without the app's sidecar scripts, so once the session
+     exists the window must do a full load of "/" (React's own client-side jump to the dashboard
+     would leave those scripts missing). */
+  if (!EMBED && location.pathname.replace(/\/+$/, '') === '/login') {
+    var leaving = false;
+    setInterval(function () {
+      if (leaving || !signedIn()) return;
+      leaving = true;
+      location.replace('/');
+    }, 250);
+  }
+
   /* ---- keep everything in place as the login screen renders ---- */
+  /* ---- Back button on Sign Up / Forgot password ----
+     Those forms are not pages of their own (React swaps them inside /login), so the browser's
+     or phone's Back button used to leave the login page altogether. Opening one of them now adds a
+     history step (#signup / #forgot) and Back returns to the sign-in form. A link to
+     /login#signup opens the sign-up form directly. */
+  var KINDS = { signup: /create your account/i, forgot: /reset your password/i };
+  function currentKind(card) {
+    var t = ((card.querySelector('.auth-title') || {}).textContent || '').trim();
+    for (var k in KINDS) if (KINDS[k].test(t)) return k;
+    return /welcome back/i.test(t) ? 'login' : 'other';
+  }
+  function clickByText(card, re) {
+    var bs = card.querySelectorAll('button[type="button"]');
+    for (var i = 0; i < bs.length; i++) {
+      if (re.test((bs[i].textContent || '').trim())) { bs[i].click(); return true; }
+    }
+    return false;
+  }
+  /* a clear way back at the top of the Sign Up / Forgot password forms (on a phone the
+     "Already have an account? Sign In" link is a long scroll away) */
+  function ensureBackLink(card, kind) {
+    var old = card.querySelector(':scope > .hm-backin');
+    if (kind !== 'signup' && kind !== 'forgot') {
+      if (old) old.remove();
+      return;
+    }
+    if (old) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'hm-backin';
+    b.innerHTML = '&larr; Back to sign in';
+    b.addEventListener('click', function () {
+      if (location.hash === '#signup' || location.hash === '#forgot') history.back();
+      else clickByText(card, /^(back to )?sign in$/i);
+    });
+    var title = card.querySelector('.auth-title');
+    card.insertBefore(b, title || card.firstChild);
+  }
+  var lastKind = null,
+    openedFromHash = false;
+  function syncHistory(card) {
+    if (EMBED || location.pathname.replace(/\/+$/, '') !== '/login') return;
+    var kind = currentKind(card),
+      want = location.hash.replace('#', '');
+    if (lastKind === null && !openedFromHash && (want === 'signup' || want === 'forgot') && kind === 'login') {
+      openedFromHash = true; // arrived on /login#signup: show that form
+      clickByText(card, want === 'signup' ? /^sign up$/i : /^forgot password\?$/i);
+      lastKind = kind;
+      return;
+    }
+    if (kind !== lastKind) {
+      if ((kind === 'signup' || kind === 'forgot') && want !== kind) location.hash = kind; // adds a history step
+      else if (kind === 'login' && (want === 'signup' || want === 'forgot') && lastKind && lastKind !== 'login') history.back();
+      lastKind = kind;
+    }
+  }
+  window.addEventListener('popstate', function () {
+    var card = document.querySelector('.auth-wrap .auth-card');
+    if (!card || EMBED) return;
+    var want = location.hash.replace('#', '');
+    var kind = currentKind(card);
+    // Back from the sign-up / forgot form: go to the sign-in form
+    if ((kind === 'signup' || kind === 'forgot') && want !== kind) {
+      lastKind = 'login';
+      clickByText(card, /^(back to )?sign in$/i);
+    }
+  });
+
   var observer = null,
     queued = false;
   function run() {
@@ -310,6 +392,8 @@
     if (!card) return;
     if (observer) observer.disconnect();
     try {
+      syncHistory(card);
+      ensureBackLink(card, currentKind(card));
       ensurePanel(card);
       ensureRole(card);
       ensureSecure(card);
