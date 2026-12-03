@@ -73,6 +73,7 @@
     sortKey: null, sortDir: 1,
     page: 1, pageSize: 25
   };
+  var activeJobsReviewDone = false;
 
   /* ── helpers ──────────────────────────────────────────────────────────── */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -238,6 +239,8 @@
     var R = '#' + ID.root, D = '.jt-dr', M = '#' + ID.menu, P = '#' + ID.pop, MD = '.jt-md';
     var css = [
       R + '{margin:0;}',
+      R + '.jt-active-review-highlight{animation:jt-active-review-highlight 2.5s ease-out;scroll-margin-top:16px;}',
+      '@keyframes jt-active-review-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}',
       R + ' .jt-h{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap;}',
       R + ' .jt-h h2{margin:0;font-size:20px;font-weight:700;flex:1;color:var(--text,#f8fafc);}',
       R + ' .jt-sub{color:var(--text3,#8a9bb8);font-size:13px;margin:-10px 0 18px;}',
@@ -882,8 +885,23 @@
   }
 
   /* ── mount ────────────────────────────────────────────────────────────── */
+  function focusActiveJobs(root) {
+    if (location.hash !== '#active-jobs') {
+      activeJobsReviewDone = false;
+      return;
+    }
+    if (!root || activeJobsReviewDone) return;
+    state.predef = 'active';
+    state.page = 1;
+    renderTable();
+    activeJobsReviewDone = true;
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    root.classList.remove('jt-active-review-highlight');
+    void root.offsetWidth;
+    root.classList.add('jt-active-review-highlight');
+  }
   function ensureLayout() {
-    if (!onJobsPage()) { var r0 = document.getElementById(ID.root); if (r0) r0.remove(); closeDrawer(); closeFDrawer(); return; }
+    if (!onJobsPage()) { activeJobsReviewDone = false; var r0 = document.getElementById(ID.root); if (r0) r0.remove(); closeDrawer(); closeFDrawer(); return; }
     var content = appContent(); if (!content) return;
     var parent = content.parentElement; if (!parent) return;
     ensureStyle();
@@ -893,6 +911,7 @@
     root.style.display = '';
     if (root.parentElement !== parent) parent.appendChild(root);
     if (fresh) { renderTable(); if (!state.loaded) loadJobs(); }
+    focusActiveJobs(root);
   }
 
   function start() {
