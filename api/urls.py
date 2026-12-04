@@ -311,6 +311,10 @@ urlpatterns = [
     path('recruit/bench-submissions/<int:pk>', views.bench_submission_detail),
 
     # Recruit module — Bench Sales — consultant profile roster
+    path('recruit/resume-bank', views.resume_bank),
+    path('recruit/resume-bank/<int:pk>', views.resume_bank_detail),
+    path('recruit/resume-bank/<int:pk>/upload', views.resume_bank_upload),
+    path('recruit/resume-bank/<int:pk>/file', views.resume_bank_file),
     path('recruit/bench-sales', views.bench_sales_profiles),
     path('recruit/bench-sales/<int:pk>', views.bench_sales_profile_detail),
     path('recruit/bench-sales/<int:pk>/file/<str:field>', views.bench_sales_profile_file),
