@@ -536,7 +536,12 @@
       '.bss-f .full{grid-column:1/-1}',
       '.bss-f>.bss-sec{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent,#4f8ef7);padding:10px 0 6px;border-bottom:1px solid var(--border2,#1d2634);margin-top:4px}',
       '.bss-f>.bss-sec:first-child{margin-top:0;padding-top:0}',
+      '.bss-f>div{min-width:0}',
       '.bss-f .bss-in,.bss-f .bss-sel{height:38px;padding:0 10px}',
+      '.bss-f input[type="file"]{width:100%!important;min-width:0!important;height:38px!important;padding:4px 8px!important;box-sizing:border-box!important;line-height:28px!important;overflow:hidden}',
+      '.bss-f input[type="file"]::file-selector-button{height:28px;margin-right:8px;border:1px solid var(--border,#2a3446);border-radius:6px;background:var(--bg3,#1c2433);color:var(--text,#e6edf7);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}',
+      '#bsam-resume,#bsam-i94,#bsam-dl,#bsam-certs,#bsam-certns{display:block;width:100%!important;max-width:100%!important}',
+      '#bsam-certlist-wrap,#bsam-certnlist-wrap{min-width:0}',
       '.bss-f .bss-ta{padding:8px 10px}',
       /* the Location picker is built by hrms-location-picker.js with its own look: match the other fields */
       '.bss-f .hlp-box{background:var(--bg2,#141b26);border:1px solid var(--border,#2a3446);border-radius:8px;min-height:38px;padding:3px 8px;gap:5px}',
@@ -1371,7 +1376,7 @@
           fileField('bsam-resume', 'Resume', row.resumeFileName, true, 'resume', 'resume') +
           (isIndiaRecruiter() ? '' : fileField('bsam-i94', 'I-94', row.i94FileName, true, 'i94', 'i94') +
             fileField('bsam-dl', 'DL (Optional)/State ID', row.dlStateIdFileName, false, 'dlStateId', 'dl-state-id')) +
-          certsField(false) +
+          certsField(true) +
           certificationsField(true) +
         '</div>' +
         '<div class="bss-act"><button class="bss-btn primary" id="bsam-save">' + (isEdit ? 'Save Changes' : 'Create Profile') + '</button>' +

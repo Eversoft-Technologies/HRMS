@@ -7125,6 +7125,12 @@ def task_assignees(request):
         .filter(status='active')
         .filter(Q(email__istartswith=q) | Q(full_name__istartswith=q))
     )
+    # A plain 'Employee' must not browse other people's email addresses:
+    # their picker only ever finds their own account. Assigning to others is
+    # done by Super Admin / HR / Team Lead, whose search stays company-wide.
+    own = _employee_caller_email(request)
+    if own:
+        qs = qs.filter(email__iexact=own)
     # ?teamId= narrows the picker to that team's members (team first, then
     # assignee). The API re-checks membership on save.
     team_id = request.GET.get('teamId')
@@ -7233,6 +7239,15 @@ def tasks(request):
               .select_related('team', 'project', 'milestone', 'review_team', 'parent')
               .prefetch_related('blocked_by')
               .annotate(comment_count=Count('comments', filter=Q(comments__comment_type='comment'))))
+        # A caller holding the plain 'Employee' role sees only their own
+        # perspective: tasks assigned to them, created by them, or naming them
+        # as reviewer — never other employees' tasks or email addresses.
+        # Super Admin, HR, Team Lead, Manager (any other role) keep the full list.
+        own = _employee_caller_email(request)
+        if own:
+            qs = qs.filter(Q(assignee_email__iexact=own)
+                           | Q(created_by__iexact=own)
+                           | Q(reviewer_email__iexact=own))
         assignee = request.GET.get('assignee')
         if assignee:
             qs = qs.filter(assignee=assignee)
@@ -8869,11 +8884,11 @@ def dashboard_stats(request):
         pending_submissions = 0
 
     pending_actions = [
-        {'label': f"{pending_leaves} leave request{'s' if pending_leaves != 1 else ''}", 'color': 'blue', 'path': '/employees/leave', 'count': pending_leaves},
-        {'label': f"{pending_wfh} WFH request{'s' if pending_wfh != 1 else ''}", 'color': 'purple', 'path': '/employees/attendance', 'count': pending_wfh},
+        {'label': f"{pending_leaves} leave request{'s' if pending_leaves != 1 else ''}", 'color': 'blue', 'path': '/employees/leave#leave-requests', 'count': pending_leaves},
+        {'label': f"{pending_wfh} WFH request{'s' if pending_wfh != 1 else ''}", 'color': 'purple', 'path': '/employees/checkin#hrms-att-wfh', 'count': pending_wfh},
         {'label': f"{pending_corrections} attendance correction{'s' if pending_corrections != 1 else ''}", 'color': 'orange', 'path': '/employees/attendance', 'count': pending_corrections},
-        {'label': f"{pending_submissions} work deliverable{'s' if pending_submissions != 1 else ''}", 'color': 'green', 'path': '/employees/submissions', 'count': pending_submissions},
-        {'label': f"{active_jobs_count} active job post{'s' if active_jobs_count != 1 else ''}", 'color': 'cyan', 'path': '/recruit/job-board', 'count': active_jobs_count},
+        {'label': f"{pending_submissions} work deliverable{'s' if pending_submissions != 1 else ''}", 'color': 'green', 'path': '/employees/submissions#submission-queue', 'count': pending_submissions},
+        {'label': f"{active_jobs_count} active job post{'s' if active_jobs_count != 1 else ''}", 'color': 'cyan', 'path': '/recruit/job-board#active-jobs', 'count': active_jobs_count},
     ]
 
     # 6. Headcount Trend (Past 6 Months)
@@ -8980,11 +8995,11 @@ def dashboard_stats(request):
         pending_submissions = WorkSubmission.objects.filter(email__in=S, status='Pending').count()
         _pl = lambda n, w: f"{n} {w}{'s' if n != 1 else ''}"
         pending_actions = [
-            {'label': _pl(pending_leaves, 'leave request'), 'color': 'blue', 'path': '/employees/leave', 'count': pending_leaves},
-            {'label': _pl(pending_wfh, 'WFH request'), 'color': 'purple', 'path': '/employees/attendance', 'count': pending_wfh},
+            {'label': _pl(pending_leaves, 'leave request'), 'color': 'blue', 'path': '/employees/leave#leave-requests', 'count': pending_leaves},
+            {'label': _pl(pending_wfh, 'WFH request'), 'color': 'purple', 'path': '/employees/checkin#hrms-att-wfh', 'count': pending_wfh},
             {'label': _pl(pending_corrections, 'attendance correction'), 'color': 'orange', 'path': '/employees/attendance', 'count': pending_corrections},
-            {'label': _pl(pending_submissions, 'work deliverable'), 'color': 'green', 'path': '/employees/submissions', 'count': pending_submissions},
-            {'label': _pl(0, 'active job post'), 'color': 'cyan', 'path': '/recruit/job-board', 'count': 0},
+            {'label': _pl(pending_submissions, 'work deliverable'), 'color': 'green', 'path': '/employees/submissions#submission-queue', 'count': pending_submissions},
+            {'label': _pl(0, 'active job post'), 'color': 'cyan', 'path': '/recruit/job-board#active-jobs', 'count': 0},
         ]
         months_trend = []
         for i in range(5, -1, -1):

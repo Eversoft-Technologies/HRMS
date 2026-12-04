@@ -43,6 +43,7 @@
     style: 'hrms-att-actions-style'
   };
   var state = { actFilter: 'all', teamFilter: 'all', teamSearch: '' };
+  var wfhReviewFocusDone = false;
   var PIN_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
   var PIN_BIG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="#e11d48" stroke="#fff" stroke-width="1.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3" fill="#fff"></circle></svg>';
 
@@ -151,6 +152,8 @@
       '.haa-scope .haa-pill.travelling{background:rgba(6,182,212,.16);color:#06b6d4;}',
       '.haa-scope .haa-pill.inameeting,.haa-scope .haa-pill.meeting{background:rgba(139,92,246,.18);color:#8b5cf6;}',
       '.haa-scope .haa-pill.invisible{background:rgba(148,163,184,.16);color:var(--text3);}',
+      W + '.haa-wfh-review-highlight{animation:haa-wfh-review-highlight 2.5s ease-out;scroll-margin-top:16px;}',
+      '@keyframes haa-wfh-review-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}',
       /* filters */
       '.haa-scope .haa-flt{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;color:var(--text);font:inherit;font-size:11.5px;font-weight:600;padding:5px 8px;cursor:pointer;}',
       '.haa-scope .haa-flt:focus{border-color:var(--accent);outline:none;}',
@@ -1177,8 +1180,23 @@
     node.style.webkitColumnBreakInside = '';
     if (node.parentElement !== grid) grid.appendChild(node);
   }
+  function focusWfhCard() {
+    if (!onCheckinPage() || location.hash !== '#' + ID.wfh) {
+      wfhReviewFocusDone = false;
+      return;
+    }
+    if (wfhReviewFocusDone) return;
+    var card = document.getElementById(ID.wfh);
+    if (!card) return;
+    wfhReviewFocusDone = true;
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    card.classList.remove('haa-wfh-review-highlight');
+    void card.offsetWidth;
+    card.classList.add('haa-wfh-review-highlight');
+  }
   function ensureLayout() {
     if (!onCheckinPage()) {
+      wfhReviewFocusDone = false;
       document.body.classList.remove('hrms-checkin-page');
       [ID.wfh, ID.act, ID.team, ID.ot, ID.brk, ID.stats, ID.regz].forEach(function (id) { var el = document.getElementById(id); if (el && el.parentNode) el.parentNode.removeChild(el); });
       return;
@@ -1271,6 +1289,7 @@
     if (freshAct) { loadActivity(); }
     if (freshTeam) { loadTeam(); }
     if (freshRegz) { /* HRMSRegularize.mount() loads it */ }
+    focusWfhCard();
   }
 
   /* ── boot ─────────────────────────────────────────────────────────────── */
