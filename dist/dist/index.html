@@ -419,6 +419,51 @@
       restorePanel();
     })();
   </script>
+  <script>
+    /* Blue hover for stat cards: Overtime & Comp-off, My Pay & Loans */
+    (function () {
+      if (window.__esCardHover) return; window.__esCardHover = true;
+      var BLUE = '79, 110, 247';                       // swap for the Dashboard card's rgb if needed
+      var PATHS = ['/attendance/overtime', '/my-pay'];
+      var LABELS = ['approved overtime','pending approval','comp-off balance','expiring in 14 days',
+                    'max salary advance','max loan','max tenure (loan)','loan interest'];
+      var CLS = 'es-stat-card';
+    
+      var s = document.createElement('style');
+      s.textContent =
+        '.'+CLS+'{transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease !important}' +
+        '.'+CLS+':hover,.'+CLS+':focus-within{border-color:rgb('+BLUE+') !important;' +
+        'box-shadow:0 0 0 1px rgba('+BLUE+',.55),0 12px 28px -6px rgba('+BLUE+',.45),0 4px 12px rgba('+BLUE+',.18) !important;' +
+        'transform:translateY(-3px) !important}' +
+        '@media (prefers-reduced-motion:reduce){.'+CLS+':hover,.'+CLS+':focus-within{transform:none !important}}';
+      document.head.appendChild(s);
+    
+      function onPage(){ var p=location.pathname; return PATHS.some(function(x){return p===x||p.indexOf(x+'/')===0;}); }
+      function findCard(el){
+        var n = el.parentElement;
+        for (var i=0; i<5 && n && n!==document.body; i++){
+          var cs = getComputedStyle(n), r = parseFloat(cs.borderTopLeftRadius)||0;
+          var boxed = (parseFloat(cs.borderTopWidth)||0)>0 || cs.boxShadow!=='none' ||
+                      !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(cs.backgroundColor);
+          if (r>=6 && boxed && n.offsetWidth>=160 && n.offsetHeight>=48) return n;
+          n = n.parentElement;
+        }
+        return null;
+      }
+      function scan(){
+        if (!onPage()) return;
+        var els = (document.querySelector('main')||document.body).querySelectorAll('div,span,p,small,label,h3,h4,h5,h6');
+        for (var i=0;i<els.length;i++){
+          var el = els[i]; if (el.childElementCount) continue;
+          if (LABELS.indexOf((el.textContent||'').trim().toLowerCase())<0) continue;
+          var c = findCard(el); if (c) c.classList.add(CLS);
+        }
+      }
+      var t=null; function later(){ if(!t) t=setTimeout(function(){t=null;scan();},120); }
+      function start(){ scan(); new MutationObserver(later).observe(document.body,{childList:true,subtree:true}); window.addEventListener('popstate',later); }
+      document.readyState==='loading' ? document.addEventListener('DOMContentLoaded',start) : start();
+    })();
+    </script>
   <!-- Must run BEFORE the app bundle: the bundle draws the Leave page on its first
        render, and if this file is not there yet it falls back to the old built-in
        page (cards + table only) and stays on it until you navigate away and back. -->
