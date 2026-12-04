@@ -19,6 +19,8 @@ from datetime import date
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator
+from django.db import models
+from django.utils import timezone
 from rest_framework import serializers
 
 from .sensitive import MaskedFieldsMixin, is_masked_input, mask as mask_identifier, scrub as scrub_identifiers
@@ -939,6 +941,50 @@ class EmployeeAttendanceSerializer(serializers.ModelSerializer):
             instance.check_in
             and (instance.check_out is None or instance.check_in > instance.check_out)
         )
+
+        display_status = instance.status
+        display_late = instance.late_minutes or 0
+        if instance.check_in:
+            from datetime import datetime, timedelta
+
+            shift = None
+            if instance.shift_id:
+                shift = Shift.objects.filter(pk=instance.shift_id, is_active=True).first()
+            if shift is None:
+                assignment = (ShiftAssignment.objects
+                    .filter(email__iexact=instance.email,
+                            effective_from__lte=instance.date,
+                            shift__is_active=True)
+                    .filter(models.Q(effective_to__isnull=True) |
+                            models.Q(effective_to__gte=instance.date))
+                    .select_related('shift')
+                    .order_by('-effective_from', '-id')
+                    .first())
+                if assignment:
+                    shift = assignment.shift
+            if shift is None:
+                shift = Shift.objects.filter(pk=1, is_active=True).first()
+
+            if shift:
+                if shift.is_flexible:
+                    display_status = 'present'
+                    display_late = 0
+                else:
+                    check_in = instance.check_in
+                    local_tz = timezone.get_current_timezone()
+                    if timezone.is_naive(check_in):
+                        check_in = timezone.make_aware(check_in, local_tz)
+                    shift_start = timezone.make_aware(
+                        datetime.combine(instance.date, shift.start_time), local_tz
+                    )
+                    grace_end = shift_start + timedelta(minutes=shift.grace_minutes or 0)
+                    if check_in > grace_end:
+                        display_late = max(0, int((check_in - grace_end).total_seconds() // 60))
+                        display_status = 'late'
+                    else:
+                        display_late = 0
+                        display_status = 'present'
+
         return {
             'id': instance.id,
             'email': instance.email,
@@ -950,7 +996,7 @@ class EmployeeAttendanceSerializer(serializers.ModelSerializer):
             'checkOutTime': instance.check_out.strftime('%H:%M') if instance.check_out else None,
             'checkedIn': checked_in,
             'device': instance.device or '',
-            'status': instance.status,
+            'status': display_status,
             'presence': instance.presence or '',
             'workedMinutes': instance.worked_minutes,
             'note': instance.note or '',
@@ -958,7 +1004,7 @@ class EmployeeAttendanceSerializer(serializers.ModelSerializer):
             'isWfh': bool(instance.is_wfh),
             'breakMinutes': instance.break_minutes,
             'overtimeMinutes': instance.overtime_minutes,
-            'lateMinutes': instance.late_minutes,
+            'lateMinutes': display_late,
             'earlyExitMinutes': instance.early_exit_minutes,
             'locationLat': instance.location_lat,
             'locationLng': instance.location_lng,
@@ -1416,6 +1462,8 @@ class BenchSubmissionSerializer(serializers.ModelSerializer):
     candidateEmail = serializers.CharField(source='candidate_email', required=False, allow_blank=True, default='')
     workType = serializers.CharField(source='work_type', required=False, allow_blank=True, default='')
     visa = serializers.CharField(required=False, allow_blank=True, default='')
+    technology = serializers.CharField(required=False, allow_blank=True, default='')
+    submissionDate = serializers.DateField(source='submission_date', required=False, allow_null=True, default=None)
     roleResponsibilities = serializers.CharField(source='role_responsibilities', required=False, allow_blank=True, default='')
     followUpVendor = serializers.DateField(source='follow_up_vendor', required=False, allow_null=True, default=None)
     interviewSchedule = serializers.DateTimeField(source='interview_schedule', required=False, allow_null=True, default=None)
@@ -1449,7 +1497,7 @@ class BenchSubmissionSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'clientName', 'vendorPrimeVendor', 'vendorPersonName',
             'vendorEmail', 'vendorContact', 'implementationPartner', 'rate',
-            'candidateContact', 'candidateEmail', 'workType', 'visa',
+            'candidateContact', 'candidateEmail', 'workType', 'visa', 'technology', 'submissionDate',
             'roleResponsibilities', 'status', 'followUpVendor', 'interviewSchedule',
             'createdBy', 'location', 'recruiterName',
         ]
@@ -1473,6 +1521,10 @@ class BenchSubmissionSerializer(serializers.ModelSerializer):
             'candidateEmail': instance.candidate_email or '',
             'workType': instance.work_type or '',
             'visa': instance.visa or '',
+            'technology': instance.technology or '',
+            # Rows saved before the field existed show the day they were created.
+            'submissionDate': (instance.submission_date or (instance.created_at.date() if instance.created_at else None)).strftime(DATE_FMT)
+                              if (instance.submission_date or instance.created_at) else None,
             'rate': instance.rate or '',
             'roleResponsibilities': instance.role_responsibilities or '',
             'status': instance.status or 'Submitted',
@@ -1805,6 +1857,13 @@ class ShiftSerializer(serializers.ModelSerializer):
             'isActive', 'createdBy'
         ]
         read_only_fields = ['id']
+
+    def validate(self, attrs):
+        grace = attrs.get('grace_minutes')
+        if grace is not None:
+            if grace < 0 or grace > 240:
+                raise serializers.ValidationError({'graceMinutes': 'Grace must be between 0 and 240 minutes.'})
+        return attrs
 
     def to_representation(self, instance):
         return {

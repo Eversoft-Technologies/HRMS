@@ -72,6 +72,7 @@ from .models import (
     UserProfile,
     WorkSubmission,
     BenchSubmission,
+    ResumeBankEntry,
     BenchSalesProfile,
     BenchSalesCertificate,
     Shift,
@@ -7353,6 +7354,12 @@ def task_assignees(request):
         .filter(status='active')
         .filter(Q(email__istartswith=q) | Q(full_name__istartswith=q))
     )
+    # A plain 'Employee' must not browse other people's email addresses:
+    # their picker only ever finds their own account. Assigning to others is
+    # done by Super Admin / HR / Team Lead, whose search stays company-wide.
+    own = _employee_caller_email(request)
+    if own:
+        qs = qs.filter(email__iexact=own)
     # ?teamId= narrows the picker to that team's members (team first, then
     # assignee). The API re-checks membership on save.
     team_id = request.GET.get('teamId')
@@ -7461,6 +7468,15 @@ def tasks(request):
               .select_related('team', 'project', 'milestone', 'review_team', 'parent')
               .prefetch_related('blocked_by')
               .annotate(comment_count=Count('comments', filter=Q(comments__comment_type='comment'))))
+        # A caller holding the plain 'Employee' role sees only their own
+        # perspective: tasks assigned to them, created by them, or naming them
+        # as reviewer — never other employees' tasks or email addresses.
+        # Super Admin, HR, Team Lead, Manager (any other role) keep the full list.
+        own = _employee_caller_email(request)
+        if own:
+            qs = qs.filter(Q(assignee_email__iexact=own)
+                           | Q(created_by__iexact=own)
+                           | Q(reviewer_email__iexact=own))
         assignee = request.GET.get('assignee')
         if assignee:
             qs = qs.filter(assignee=assignee)
@@ -7867,7 +7883,7 @@ def bench_submissions(request):
             qs = qs.filter(
                 Q(name__icontains=search) | Q(client_name__icontains=search) |
                 Q(vendor_prime_vendor__icontains=search) | Q(vendor_person_name__icontains=search) |
-                Q(location__icontains=search)
+                Q(location__icontains=search) | Q(technology__icontains=search)
             )
         qs = regions.filter_by_param(qs, request)
         return Response(regions.add_region(BenchSubmissionSerializer(qs, many=True).data, qs, request))
@@ -7905,6 +7921,184 @@ def bench_submission_detail(request, pk):
         return serializer_err(serializer)
     inst = serializer.save()
     return Response(BenchSubmissionSerializer(inst).data)
+
+
+# --- Resume Pool (Recruit > Resume Pool) — resumes kept for future openings --
+_RB_TEXT = {
+    'name': 'name', 'email': 'email', 'phone': 'phone', 'location': 'location',
+    'technology': 'technology', 'experience': 'experience', 'currentCompany': 'current_company',
+    'qualification': 'qualification', 'workAuthorization': 'work_authorization',
+    'expectedRate': 'expected_rate', 'noticePeriod': 'notice_period', 'source': 'source',
+    'status': 'status', 'notes': 'notes',
+    'vendorPrimeVendor': 'vendor_prime_vendor', 'vendorPersonName': 'vendor_person_name',
+    'vendorEmail': 'vendor_email', 'vendorContact': 'vendor_contact'
+}
+_RB_MAX = {'name': 255, 'email': 255, 'phone': 60, 'location': 500, 'technology': 1000, 'experience': 60,
+           'current_company': 255, 'qualification': 255, 'work_authorization': 60, 'expected_rate': 60,
+           'notice_period': 60, 'source': 120, 'status': 30, 'vendor_prime_vendor': 255, 'vendor_person_name': 255,
+           'vendor_email': 255, 'vendor_contact': 60}
+
+
+def _rb_row(o):
+    return {
+        'id': o.id, 'name': o.name, 'email': o.email, 'phone': o.phone, 'location': o.location,
+        'technology': o.technology, 'experience': o.experience, 'currentCompany': o.current_company,
+        'qualification': o.qualification, 'workAuthorization': o.work_authorization,
+        'expectedRate': o.expected_rate, 'noticePeriod': o.notice_period, 'source': o.source,
+        'status': o.status or 'Available', 'notes': o.notes,
+        'vendorPrimeVendor': o.vendor_prime_vendor, 'vendorPersonName': o.vendor_person_name,
+        'vendorEmail': o.vendor_email, 'vendorContact': o.vendor_contact,
+        'resumeFileName': o.resume_file_name if o.resume_has_file else '',
+        'hasResume': bool(o.resume_has_file),
+        'createdBy': o.created_by,
+        'createdAt': o.created_at.isoformat() if o.created_at else '',
+    }
+
+
+def _rb_apply(obj, body):
+    """Copy the text fields present in ``body`` onto ``obj``; returns an error string or None."""
+    for key, col in _RB_TEXT.items():
+        if key in body:
+            val = str(body.get(key) if body.get(key) is not None else '').strip()
+            if col in _RB_MAX and len(val) > _RB_MAX[col]:
+                return f'{key} is too long (max {_RB_MAX[col]} characters)'
+            setattr(obj, col, val)
+    if 'email' in body and obj.email and not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', obj.email):
+        return 'Enter a valid email address'
+    if 'vendorEmail' in body and obj.vendor_email and not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', obj.vendor_email):
+        return 'Enter a valid vendor email address'
+    return None
+
+
+def _rb_required(request):
+    """Fields a Resume Pool entry must have: email, contact and experience for everyone, plus
+    Work Authorization for the USA recruiter (it does not apply to India)."""
+    req = [('email', 'Candidate Email'), ('phone', 'Candidate Contact'), ('experience', 'Total Experience')]
+    if regions.viewer_region(request) == 'usa':
+        req.append(('workAuthorization', 'Work Authorization'))
+    return req
+
+
+def _rb_qs():
+    # never drag the resume blob into list queries
+    return ResumeBankEntry.objects.defer('resume_file_data')
+
+
+@api_view(['GET', 'POST'])
+@require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
+def resume_bank(request):
+    if request.method == 'GET':
+        qs = regions.scope(_rb_qs().all(), request)
+        status_filter = request.query_params.get('status')
+        search = (request.query_params.get('search') or '').strip()
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        if search:
+            qs = qs.filter(
+                Q(name__icontains=search) | Q(email__icontains=search) | Q(phone__icontains=search) |
+                Q(technology__icontains=search) | Q(location__icontains=search) |
+                Q(current_company__icontains=search) | Q(qualification__icontains=search) |
+                Q(vendor_prime_vendor__icontains=search) | Q(vendor_person_name__icontains=search)
+            )
+        qs = regions.filter_by_param(qs, request)
+        return Response(regions.add_region([_rb_row(o) for o in qs], qs, request))
+
+    body = dict(request.data or {})
+    if not str(body.get('name') or '').strip():
+        return err('name is required')
+    for _k, _label in _rb_required(request):
+        if not str(body.get(_k) or '').strip():
+            return err(_label + ' is required')
+    obj = ResumeBankEntry()
+    bad = _rb_apply(obj, body)
+    if bad:
+        return err(bad)
+    _, caller_email, _ = check_perm(request, 'recruitment.create')
+    obj.created_by = caller_email or ''
+    obj.status = obj.status or 'Available'
+    obj.region = regions.stamp_region(request, body)
+    obj.save()
+    return Response(_rb_row(obj), status=201)
+
+
+@api_view(['GET', 'PATCH', 'PUT', 'DELETE'])
+@require_perm({'GET': 'recruitment.view', 'PATCH': 'recruitment.edit',
+               'PUT': 'recruitment.edit', 'DELETE': 'recruitment.delete'})
+def resume_bank_detail(request, pk):
+    obj = regions.scope(_rb_qs().filter(pk=pk), request).first()
+    if not obj:
+        return err('Resume not found', 404)
+    if request.method == 'GET':
+        return Response(_rb_row(obj))
+    if request.method == 'DELETE':
+        obj.delete()
+        return Response({'ok': True})
+    body = dict(request.data or {})
+    if 'name' in body and not str(body.get('name') or '').strip():
+        return err('name is required')
+    for _k, _label in _rb_required(request):
+        if _k in body and not str(body.get(_k) or '').strip():
+            return err(_label + ' is required')
+    bad = _rb_apply(obj, body)
+    if bad:
+        return err(bad)
+    obj.save(update_fields=[c for c in _RB_TEXT.values()] + ['updated_at'])
+    return Response(_rb_row(obj))
+
+
+@api_view(['POST'])
+@parser_classes([MultiPartParser])
+@require_perm('recruitment.edit')
+def resume_bank_upload(request, pk):
+    """Attach / replace the resume (PDF, DOC or DOCX) of one Resume Pool entry."""
+    import base64
+    import mimetypes
+
+    obj = regions.scope(ResumeBankEntry.objects.only('id').filter(pk=pk), request).first()
+    if not obj:
+        return err('Resume not found', 404)
+    upload = request.FILES.get('file')
+    if not upload:
+        return err('file is required')
+    if not _is_document(upload.content_type, upload.name):
+        return err(upload.name + BENCH_SALES_DOC_ERROR)
+    if upload.size > MAX_BENCH_SALES_FILE_BYTES:
+        return err(f'{upload.name} is larger than {MAX_BENCH_SALES_FILE_MB} MB — '
+                   f'each file must be {MAX_BENCH_SALES_FILE_MB} MB or smaller.')
+    mime = upload.content_type or mimetypes.guess_type(upload.name)[0] or 'application/octet-stream'
+    data = base64.b64encode(upload.read()).decode('ascii')
+    ResumeBankEntry.objects.filter(pk=pk).update(
+        resume_file_name=upload.name, resume_file_mime=mime, resume_file_data=data, resume_has_file=True)
+    return Response(_rb_row(_rb_qs().get(pk=pk)))
+
+
+@api_view(['GET', 'DELETE'])
+@require_perm({'GET': 'recruitment.view', 'DELETE': 'recruitment.edit'})
+def resume_bank_file(request, pk):
+    """Serve (GET) or clear (DELETE) the stored resume of a Resume Pool entry."""
+    import base64
+    from django.http import HttpResponse
+
+    if request.method == 'DELETE':
+        if not regions.scope(ResumeBankEntry.objects.filter(pk=pk), request).exists():
+            return err('Resume not found', 404)
+        ResumeBankEntry.objects.filter(pk=pk).update(
+            resume_file_name='', resume_file_mime='', resume_file_data='', resume_has_file=False)
+        return Response(_rb_row(_rb_qs().get(pk=pk)))
+    obj = regions.scope(ResumeBankEntry.objects.only(
+        'resume_file_name', 'resume_file_mime', 'resume_file_data', 'region').filter(pk=pk), request).first()
+    if not obj or not obj.resume_file_data:
+        return HttpResponse('No resume stored', status=404)
+    try:
+        raw = base64.b64decode(obj.resume_file_data)
+    except Exception:
+        return HttpResponse('Stored file data is corrupted', status=500)
+    mime = obj.resume_file_mime or 'application/octet-stream'
+    name = (obj.resume_file_name or 'resume').replace('"', '')
+    response = HttpResponse(raw, content_type=mime)
+    response['Content-Disposition'] = ('inline' if 'pdf' in mime.lower() else 'attachment') + f'; filename="{name}"'
+    response['Content-Length'] = len(raw)
+    return response
 
 
 # --- Bench Sales (Recruit > Bench Sales) — consultant profile roster -------
@@ -8919,11 +9113,11 @@ def dashboard_stats(request):
         pending_submissions = 0
 
     pending_actions = [
-        {'label': f"{pending_leaves} leave request{'s' if pending_leaves != 1 else ''}", 'color': 'blue', 'path': '/employees/leave', 'count': pending_leaves},
-        {'label': f"{pending_wfh} WFH request{'s' if pending_wfh != 1 else ''}", 'color': 'purple', 'path': '/employees/attendance', 'count': pending_wfh},
+        {'label': f"{pending_leaves} leave request{'s' if pending_leaves != 1 else ''}", 'color': 'blue', 'path': '/employees/leave#leave-requests', 'count': pending_leaves},
+        {'label': f"{pending_wfh} WFH request{'s' if pending_wfh != 1 else ''}", 'color': 'purple', 'path': '/employees/checkin#hrms-att-wfh', 'count': pending_wfh},
         {'label': f"{pending_corrections} attendance correction{'s' if pending_corrections != 1 else ''}", 'color': 'orange', 'path': '/employees/attendance', 'count': pending_corrections},
-        {'label': f"{pending_submissions} work deliverable{'s' if pending_submissions != 1 else ''}", 'color': 'green', 'path': '/employees/submissions', 'count': pending_submissions},
-        {'label': f"{active_jobs_count} active job post{'s' if active_jobs_count != 1 else ''}", 'color': 'cyan', 'path': '/recruit/job-board', 'count': active_jobs_count},
+        {'label': f"{pending_submissions} work deliverable{'s' if pending_submissions != 1 else ''}", 'color': 'green', 'path': '/employees/submissions#submission-queue', 'count': pending_submissions},
+        {'label': f"{active_jobs_count} active job post{'s' if active_jobs_count != 1 else ''}", 'color': 'cyan', 'path': '/recruit/job-board#active-jobs', 'count': active_jobs_count},
     ]
 
     # 6. Headcount Trend (Past 6 Months)
@@ -9030,11 +9224,11 @@ def dashboard_stats(request):
         pending_submissions = WorkSubmission.objects.filter(email__in=S, status='Pending').count()
         _pl = lambda n, w: f"{n} {w}{'s' if n != 1 else ''}"
         pending_actions = [
-            {'label': _pl(pending_leaves, 'leave request'), 'color': 'blue', 'path': '/employees/leave', 'count': pending_leaves},
-            {'label': _pl(pending_wfh, 'WFH request'), 'color': 'purple', 'path': '/employees/attendance', 'count': pending_wfh},
+            {'label': _pl(pending_leaves, 'leave request'), 'color': 'blue', 'path': '/employees/leave#leave-requests', 'count': pending_leaves},
+            {'label': _pl(pending_wfh, 'WFH request'), 'color': 'purple', 'path': '/employees/checkin#hrms-att-wfh', 'count': pending_wfh},
             {'label': _pl(pending_corrections, 'attendance correction'), 'color': 'orange', 'path': '/employees/attendance', 'count': pending_corrections},
-            {'label': _pl(pending_submissions, 'work deliverable'), 'color': 'green', 'path': '/employees/submissions', 'count': pending_submissions},
-            {'label': _pl(0, 'active job post'), 'color': 'cyan', 'path': '/recruit/job-board', 'count': 0},
+            {'label': _pl(pending_submissions, 'work deliverable'), 'color': 'green', 'path': '/employees/submissions#submission-queue', 'count': pending_submissions},
+            {'label': _pl(0, 'active job post'), 'color': 'cyan', 'path': '/recruit/job-board#active-jobs', 'count': 0},
         ]
         months_trend = []
         for i in range(5, -1, -1):

@@ -337,7 +337,7 @@
      "Already have an account? Sign In" link is a long scroll away) */
   function ensureBackLink(card, kind) {
     var old = card.querySelector(':scope > .hm-backin');
-    if (kind !== 'signup' && kind !== 'forgot') {
+    if (kind !== 'forgot') {
       if (old) old.remove();
       return;
     }

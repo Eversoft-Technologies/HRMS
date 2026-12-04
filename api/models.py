@@ -991,6 +991,10 @@ class BenchSubmission(models.Model):
     work_type = models.CharField(max_length=60, default='', blank=True)
     # Visa / work-authorization status (Recruiter (USA) only; same choices as a bench profile's Work Authorization).
     visa = models.CharField(max_length=60, default='', blank=True)
+    # The candidate's technologies (Recruiter (USA) work-submission sheet): one or more, comma-separated.
+    technology = models.CharField(max_length=1000, default='', blank=True)
+    # The day the candidate was submitted. Rows saved before this existed show their created date.
+    submission_date = models.DateField(null=True, blank=True)
     # Comma-separated list of locations (US states / India cities).
     location = models.CharField(max_length=1000, default='', blank=True)
     # Editable. Defaults to the creating recruiter's name; created_by stays the
@@ -1009,6 +1013,45 @@ class BenchSubmission(models.Model):
 
     class Meta:
         db_table = 'bench_submissions'
+        ordering = ['-id']
+
+
+class ResumeBankEntry(models.Model):
+    """Recruit > Resume Bank: a candidate's resume kept for future openings.
+    The resume file is stored base64-in-row (house style, see BenchSalesProfile)."""
+    name = models.CharField(max_length=255)
+    email = models.CharField(max_length=255, default='', blank=True)
+    phone = models.CharField(max_length=60, default='', blank=True)
+    location = models.CharField(max_length=500, default='', blank=True)
+    technology = models.CharField(max_length=1000, default='', blank=True)
+    experience = models.CharField(max_length=60, default='', blank=True)
+    current_company = models.CharField(max_length=255, default='', blank=True)
+    qualification = models.CharField(max_length=255, default='', blank=True)
+    work_authorization = models.CharField(max_length=60, default='', blank=True)
+    expected_rate = models.CharField(max_length=60, default='', blank=True)
+    notice_period = models.CharField(max_length=60, default='', blank=True)
+    source = models.CharField(max_length=120, default='', blank=True)
+    status = models.CharField(max_length=30, default='Available', blank=True)
+    notes = models.TextField(default='', blank=True)
+    # Vendor details (Recruiter (USA)).
+    vendor_prime_vendor = models.CharField(max_length=255, default='', blank=True)
+    vendor_person_name = models.CharField(max_length=255, default='', blank=True)
+    vendor_email = models.CharField(max_length=255, default='', blank=True)
+    vendor_contact = models.CharField(max_length=60, default='', blank=True)
+
+    resume_file_name = models.CharField(max_length=255, default='', blank=True)
+    resume_file_mime = models.CharField(max_length=100, default='', blank=True)
+    resume_file_data = models.TextField(default='', blank=True)  # base64
+    resume_has_file = models.BooleanField(default=False)
+
+    # 'usa' | 'india' | '' (admin-only). See api/region.py.
+    region = models.CharField(max_length=10, default='', blank=True, db_index=True)
+    created_by = models.CharField(max_length=255, default='', blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'resume_bank'
         ordering = ['-id']
 
 

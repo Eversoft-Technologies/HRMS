@@ -121,12 +121,13 @@
   var USA_PATH_PERMS = {
     '/employees/leave': 'leave.view',
     '/employees/attendance': 'attendance.view',
+    '/employees/checkin': 'attendance.view',
     '/employees/submissions': 'employee.view',
     '/recruit/job-board': 'recruitment.view',
     '/hr/hris': 'employee.view'
   };
   function usaCanOpen(path) {
-    var need = USA_PATH_PERMS[path];
+    var need = USA_PATH_PERMS[String(path || '').split(/[?#]/)[0]];
     if (!need || typeof window.__hrmsCan !== 'function') return true;
     try { return !!window.__hrmsCan(need); } catch (_) { return true; }
   }
@@ -654,11 +655,11 @@
 
   function renderPendingActionsHtml(actions) {
     var list = actions || [
-      { label: '4 leave requests', type: 'leave', color: 'blue', path: '/employees/leave' },
-      { label: '4 WFH requests', type: 'wfh', color: 'purple', path: '/employees/attendance' },
+      { label: '4 leave requests', type: 'leave', color: 'blue', path: '/employees/leave#leave-requests' },
+      { label: '4 WFH requests', type: 'wfh', color: 'purple', path: '/employees/checkin#hrms-att-wfh' },
       { label: '0 attendance corrections', type: 'correction', color: 'orange', path: '/employees/attendance' },
-      { label: '3 work deliverables', type: 'submission', color: 'green', path: '/employees/submissions' },
-      { label: '14 active job posts', type: 'job', color: 'cyan', path: '/recruit/job-board' }
+      { label: '3 work deliverables', type: 'submission', color: 'green', path: '/employees/submissions#submission-queue' },
+      { label: '14 active job posts', type: 'job', color: 'cyan', path: '/recruit/job-board#active-jobs' }
     ];
 
     var actionIcons = {
