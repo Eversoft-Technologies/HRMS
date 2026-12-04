@@ -581,7 +581,20 @@
       ? prior + Math.max(0, (now - inAt) / 60000 - sessionBreak)
       : (rec.workedMinutes || 0);
     var threshold = (rec.overtimeAfterMinutes != null) ? Number(rec.overtimeAfterMinutes) : 540;
-    var ot = checkedIn ? Math.max(0, worked - threshold) : (rec.overtimeMinutes || 0);
+    var ot;
+    if (!checkedIn) {
+      ot = rec.overtimeMinutes || 0;
+    } else if (rec.overtimeMode === 'shift-end') {
+      // Overtime = time worked after the shift's end, counting on until the
+      // employee checks out. The server says how much there was when it
+      // answered (rec.overtimeBaseMinutes); from then on every minute counts,
+      // except while on a break — and nothing before the shift has ended.
+      var endAt = parseLocal(rec.shiftEndAt);
+      var from = Math.max(rec._fetchedAt || now, isNaN(endAt) ? 0 : endAt);
+      ot = (Number(rec.overtimeBaseMinutes) || 0) + (onBreak ? 0 : Math.max(0, (now - from) / 60000));
+    } else {
+      ot = Math.max(0, worked - threshold);
+    }
     return { work: Math.floor(worked), ot: Math.floor(ot), brk: Math.floor(breakMin), live: checkedIn, onBreak: onBreak };
   }
   function ensureLiveStyle() {
@@ -617,6 +630,7 @@
     api('/api/attendance/today?email=' + encodeURIComponent(em))
       .then(function (rec) {
         todayRec = Array.isArray(rec) ? (rec[0] || {}) : (rec || {});
+        todayRec._fetchedAt = Date.now();
         paintLive();
       })
       .catch(function () {

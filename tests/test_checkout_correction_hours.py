@@ -32,13 +32,13 @@ class CheckoutCorrectionHoursTests(TestCase):
         r = self.raise_request('2026-11-03 03:16:00')
         self.assertEqual(r.status_code, 201, r.content)
         p = r.json()['preview']
-        self.assertEqual((p['grossMinutes'], p['workedMinutes'], p['overtimeMinutes']), (510, 480, 0))
+        self.assertEqual((p['grossMinutes'], p['workedMinutes'], p['overtimeMinutes']), (510, 480, 46))     # overtime = time after the 02:30 shift end
 
     def test_history_shows_the_pending_hours(self):
         self.raise_request('2026-11-03 04:46:00')                 # 10h gross, 9h30 worked
         row = self.c.get('/api/attendance?email=' + self.email + '&from=2026-11-01&to=2026-11-04').json()[0]
         pc = row['pendingCorrection']
-        self.assertEqual((pc['requestedCheckOutTime'], pc['workedMinutes'], pc['overtimeMinutes']), ('04:46', 570, 90))
+        self.assertEqual((pc['requestedCheckOutTime'], pc['workedMinutes'], pc['overtimeMinutes']), ('04:46', 570, 136))   # 02:30 → 04:46
         self.assertIsNone(row['checkOut'])                        # nothing applied before approval
 
     def test_approval_applies_hours_with_breaks_deducted(self):
@@ -47,12 +47,12 @@ class CheckoutCorrectionHoursTests(TestCase):
                        content_type='application/json')
         self.assertEqual(r.status_code, 200, r.content)
         row = EmployeeAttendance.objects.get(email=self.email, date=MON)
-        # Overtime now waits for approval: the 90 min are a pending record and
+        # Overtime now waits for approval: the 136 min after the shift end are a pending record and
         # nothing is payable on the day until a manager approves them.
         self.assertEqual((row.check_out, row.worked_minutes, row.overtime_minutes, row.early_exit_minutes),
                          (datetime(2026, 11, 3, 4, 46), 570, 0, 0))
         rec = OvertimeRecord.objects.get(email=self.email, date=MON)
-        self.assertEqual((rec.status, rec.overtime_minutes), ('Pending', 90))
+        self.assertEqual((rec.status, rec.overtime_minutes), ('Pending', 136))
         hist = self.c.get('/api/attendance?email=' + self.email + '&from=2026-11-01&to=2026-11-04').json()[0]
         self.assertNotIn('pendingCorrection', hist)
         self.assertEqual(hist['workedMinutes'], 570)
