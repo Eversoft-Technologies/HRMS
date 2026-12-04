@@ -1125,6 +1125,17 @@ div[style*="position: fixed"][style*="bottom: 80px"][style*="right: 28px"] {
   transition: transform .2s cubic-bezier(.22, 1, .36, 1),
               box-shadow .2s ease, border-color .2s ease;
 }
+/* Keep the highlights list below its heading instead of spreading it vertically. */
+#hrms-live-dashboard-wrap .hrms-dash-3col-row > .hrms-dash-pro-card:nth-child(3) {
+  justify-content: flex-start;
+}
+/* Preserve the normal bottom inset on the final item in each list. */
+#hrms-live-dashboard-wrap #dash-pending-actions-list > .hrms-action-row:last-child {
+  padding-bottom: 9px;
+}
+#hrms-live-dashboard-wrap #dash-live-highlights-list > .hrms-event-row:last-child {
+  padding-bottom: 8px;
+}
 /* .hrms-dash-pro-card is the newer card used for Department Headcount,
    Today's Attendance, Pending Actions and Live Highlights. It was left out
    of this rule, so those four cards did not react to the pointer while the
@@ -3602,14 +3613,14 @@ html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme=
   box-shadow: none !important;
 }
 
-/* accent bar: top edge -> left edge (colors still come from .blue/.purple/.green/.orange) */
+/* Match the horizontal accent stripe used on the payroll KPI cards. */
 #hrms-live-dashboard-wrap .stat-card::before {
   top: 0;
-  bottom: 0;
   left: 0;
-  right: auto;
-  width: 3px;
-  height: auto !important;
+  right: 0;
+  bottom: auto;
+  width: auto;
+  height: 3px !important;
 }
 
 /* hover: small lift only, no shadow, no blue border */
