@@ -23,7 +23,7 @@
 
   var BTN_ID = 'hrms-att-admin-btn';
   var OVERLAY_ID = 'hrms-att-admin-overlay';
-  var state = { tab: 'live_map', fences: [], shifts: [], assignments: [], reviews: [],
+  var state = { tab: 'live_map', editingShiftId: null, fences: [], shifts: [], assignments: [], reviews: [],
                 arrangements: [], roster: [], homes: [], mapFeed: { fences: [], employees: [] },
                 departurePolicy: { enabled: true, timeout_minutes: 10, warning_seconds: 10, warning_sound: true, recheckin_requires_approval: true },
                 mapMode: 'markers', mapFilter: 'all', deptFilter: 'all', basemap: 'auto',
@@ -2070,7 +2070,7 @@
         '<input type="checkbox" data-night-shift="' + s.id + '"' + (night ? ' checked' : '') + '> Night shift</label></td>' +
         '<td>' + esc(s.graceMinutes != null ? s.graceMinutes : s.grace_minutes) + ' min</td>' +
         '<td>' + Math.round((s.overtimeAfterMinutes != null ? s.overtimeAfterMinutes : s.overtime_after_minutes || 540) / 60) + ' h</td>' +
-        '<td style="text-align:right"><button class="haa-btn dgr" data-del-shift="' + s.id + '">Delete</button></td></tr>';
+        '<td style="text-align:right"><button class="haa-btn" data-edit-shift="' + s.id + '">Edit</button> <button class="haa-btn dgr" data-del-shift="' + s.id + '" style="margin-left:6px">Delete</button></td></tr>';
     }).join('');
     var opts = state.shifts.map(function (s) {
       return '<option value="' + s.id + '">' + esc(s.name) + '</option>';
@@ -2115,7 +2115,7 @@
       '<div><label class="haa-lbl">Name</label><input class="haa-in" id="haa-s-name" placeholder="Morning Shift"></div>' +
       '<div><label class="haa-lbl">Start</label><input class="haa-in" id="haa-s-start" type="time" value="09:00"></div>' +
       '<div><label class="haa-lbl">End</label><input class="haa-in" id="haa-s-end" type="time" value="18:00"></div>' +
-      '<div><label class="haa-lbl">Grace (min)</label><input class="haa-in" id="haa-s-grace" value="15"></div>' +
+      '<div><label class="haa-lbl">Grace (min)</label><input class="haa-in" id="haa-s-grace" type="number" min="0" max="240" step="1" value="15"></div>' +
       '<div><label class="haa-lbl">Overtime after (h)</label><input class="haa-in" id="haa-s-ot" value="9"></div>' +
       '</div>' +
       '<label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;cursor:pointer">' +
@@ -3140,23 +3140,45 @@
       });
     };
 
+    body.querySelectorAll('[data-edit-shift]').forEach(function (btn) {
+      btn.onclick = function () {
+        var id = Number(btn.getAttribute('data-edit-shift'));
+        var shift = state.shifts.find(function (s) { return Number(s.id) === id; });
+        if (!shift) return;
+        state.editingShiftId = id;
+        var set = function (id, value) { var el = body.querySelector('#' + id); if (el) el.value = value == null ? '' : value; };
+        set('haa-s-name', shift.name);
+        set('haa-s-start', String(shift.startTime || shift.start_time || '09:00').slice(0, 5));
+        set('haa-s-end', String(shift.endTime || shift.end_time || '18:00').slice(0, 5));
+        set('haa-s-grace', shift.graceMinutes != null ? shift.graceMinutes : (shift.grace_minutes != null ? shift.grace_minutes : 15));
+        set('haa-s-ot', (shift.overtimeAfterMinutes != null ? shift.overtimeAfterMinutes : shift.overtime_after_minutes || 540) / 60);
+        var night = body.querySelector('#haa-s-night');
+        if (night) night.checked = !!(shift.isNightShift != null ? shift.isNightShift : shift.is_night_shift);
+        var add = body.querySelector('#haa-s-add');
+        if (add) add.textContent = 'Update shift';
+        var nameInput = body.querySelector('#haa-s-name');
+        if (nameInput) { nameInput.scrollIntoView({ block: 'center' }); nameInput.focus(); }
+      };
+    });
+
     var sAdd = body.querySelector('#haa-s-add');
     if (sAdd) sAdd.onclick = function () {
       var name = val('haa-s-name');
       if (!name) return toast('Shift name is required', true);
       var otH = parseFloat(val('haa-s-ot')); if (isNaN(otH)) otH = 9;
-      api('/api/shifts', {
-        method: 'POST',
+      var editingId = state.editingShiftId;
+      api(editingId ? '/api/shifts/' + editingId : '/api/shifts', {
+        method: editingId ? 'PUT' : 'POST',
         body: JSON.stringify({
           name: name,
           startTime: val('haa-s-start') || '09:00', start_time: val('haa-s-start') || '09:00',
           endTime: val('haa-s-end') || '18:00', end_time: val('haa-s-end') || '18:00',
-          graceMinutes: parseInt(val('haa-s-grace'), 10) || 15,
-          grace_minutes: parseInt(val('haa-s-grace'), 10) || 15,
+          graceMinutes: Math.max(0, Math.min(240, parseInt(val('haa-s-grace'), 10) || 0)),
+          grace_minutes: Math.max(0, Math.min(240, parseInt(val('haa-s-grace'), 10) || 0)),
           overtimeAfterMinutes: Math.round(otH * 60), overtime_after_minutes: Math.round(otH * 60),
           isNightShift: !!(body.querySelector('#haa-s-night') || {}).checked
         })
-      }).then(function () { toast('Shift created'); loadAll(); })
+      }).then(function () { toast(editingId ? 'Shift updated' : 'Shift created'); state.editingShiftId = null; sAdd.textContent = 'Create shift'; loadAll(); })
         .catch(function (e) { toast(e.message, true); });
     };
 
