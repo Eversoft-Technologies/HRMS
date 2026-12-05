@@ -959,10 +959,17 @@
         if (checkedIn) showLocating('Verifying with the office\u2026');
         return post(pos || {}).then(function handle(r) {
           hideLocating();
-          if (r.ok) return settle(r);
+          if (r.ok && r.status !== 202) return settle(r);
           if (!isGeofenceEnabled()) return settle(r);
           return r.json().catch(function () { return {}; }).then(function (d) {
             d = d || {};
+
+            // The request was accepted but HR has not decided: not checked in yet.
+            if (r.status === 202 || d.code === 'LOCATION_APPROVAL_REQUESTED') {
+              setOffsiteWaiting(true);
+              notice('Sent to HR', d.message || 'Your request has been sent to HR. You will be checked in as soon as it is approved.');
+              return false;
+            }
 
             // If geofence is disabled, do not show any location reason dialogs
             if (!isGeofenceEnabled()) {
@@ -1019,6 +1026,7 @@
             // also a 409, and announcing it as "waiting for HR approval" would
             // send someone chasing an approval that does not exist.
             if (d.code === 'LOCATION_APPROVAL_PENDING') {
+              setOffsiteWaiting(true);
               notice('Waiting for HR approval',
                 d.message || 'Your off-site check-in is still awaiting approval.');
               return false;
@@ -1066,8 +1074,12 @@
                 : {};
               retry.locationReason = reason;
               return post(retry).then(function (r2) {
-                if (r2.ok) return settle(r2);            // e.g. HR pre-approved
+                // 202 = "sent to HR": a 2xx, but nothing is checked in yet. Treating it as a
+                // success left the page on "Checked In" with no record, so it is handled below
+                // (toggle rolls back, and we watch for HR's decision).
+                if (r2.ok && r2.status !== 202) return settle(r2);            // e.g. HR pre-approved
                 return r2.json().catch(function () { return {}; }).then(function (d2) {
+                  if (r2.status === 202) setOffsiteWaiting(true);   // check in by itself once HR decides
                   notice(
                     r2.status === 202 ? 'Sent to HR' : 'Could not check in',
                     (d2 && d2.message) ||
@@ -1082,6 +1094,83 @@
       })
       .catch(function (e) { hideLocating(); console.warn('[hrms-checkin] attendance sync failed', e); });
   }
+
+  /* ── off-site check-in: check in the moment HR approves ───────────────
+     An off-site check-in is not recorded until HR approves it, and the employee
+     used to have to come back and click Check In again — the Activity Log and
+     the clock stayed empty until they did. While a request is waiting, this
+     browser watches its status and, when it turns Approved, performs that
+     check-in itself, so the log and the clock update straight away. The waiting
+     flag lives in localStorage so a refresh does not lose it, and it is tied to
+     the person and the day (an old "Approved" never triggers a surprise check-in). */
+  var OFFSITE_WAIT_KEY = 'hrms_offsite_wait';
+  var offsitePoll = null;
+  function offsiteToken() { var e = sessionEmail(); return e ? e + '|' + todayStamp() : ''; }
+  function offsiteWaiting() {
+    try { var t = offsiteToken(); return !!t && localStorage.getItem(OFFSITE_WAIT_KEY) === t; } catch (_) { return false; }
+  }
+  function setOffsiteWaiting(on) {
+    try {
+      if (on) localStorage.setItem(OFFSITE_WAIT_KEY, offsiteToken());
+      else localStorage.removeItem(OFFSITE_WAIT_KEY);
+    } catch (_) {}
+    if (on) startOffsitePoll(); else stopOffsitePoll();
+  }
+  function stopOffsitePoll() { if (offsitePoll) { clearInterval(offsitePoll); offsitePoll = null; } }
+  function startOffsitePoll() {
+    if (offsitePoll) return;
+    offsitePoll = setInterval(checkOffsiteDecision, 8000);
+    checkOffsiteDecision();
+  }
+  function checkOffsiteDecision() {
+    if (document.hidden) return;                      // checked again when the tab is shown
+    if (!offsiteWaiting()) { stopOffsitePoll(); return; }
+    var email = sessionEmail();
+    fetch('/api/attendance/today?email=' + encodeURIComponent(email), { headers: { 'Content-Type': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !offsiteWaiting()) return;
+        if (d.checkedIn) {
+          // Already in: HR's approval checks the employee in on the server, so the record,
+          // the log and the clock exist — this page only has to catch up.
+          setOffsiteWaiting(false);
+          if (d.locationStatus === 'Approved') notice('Check-in approved', 'HR approved your off-site check-in. You are checked in.');
+          catchUpWithServer();
+          return;
+        }
+        if (d.locationStatus === 'Approved') {
+          setOffsiteWaiting(false);
+          var wrap = document.getElementById(WRAPPER_ID), toggle = document.getElementById(TOGGLE_ID);
+          notice('Check-in approved', 'HR approved your off-site check-in. Checking you in now.');
+          // The server has no check-in yet, whatever the widget last painted: start from
+          // "checked out" so the toggle performs a real check-in (record + log + clock).
+          if (wrap && toggle) { isCheckedIn = false; handleToggle(wrap, toggle, wrap.querySelector('.hrms-ci-icon')); }
+        } else if (d.locationStatus === 'Rejected') {
+          setOffsiteWaiting(false);
+          notice('Off-site check-in rejected', 'HR did not approve your off-site check-in. Check the bell for details.');
+        }
+      })
+      .catch(function () {});
+  }
+  /* The server can check someone in without this page's help (HR approving an off-site
+     request does). Repaint the toggle and tell the Activity Log / clock to reload. */
+  function catchUpWithServer() {
+    return syncFromServer(true).then(function (truth) {
+      if (truth) window.dispatchEvent(new CustomEvent('hrmsAttendanceSynced', { detail: { checkedIn: true, record: null } }));
+      return truth;
+    });
+  }
+  // While this page believes "not checked in", look again every 30 s (visible tab only), so a
+  // check-in made elsewhere — another tab, a phone, HR's approval — shows up without a refresh.
+  setInterval(function () {
+    if (document.hidden || isCheckedIn || !sessionEmail()) return;
+    catchUpWithServer();
+  }, 30000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !isCheckedIn && sessionEmail()) catchUpWithServer();
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && offsiteWaiting()) startOffsitePoll(); });
+  window.addEventListener('focus', function () { if (offsiteWaiting()) checkOffsiteDecision(); });
 
   /* ── SVG icons ───────────────────────────────────────────────────────── */
   var MOBILE_ICON =
@@ -1717,6 +1806,9 @@
         checkInAt = (truth && d.checkIn) ? parseLocal(d.checkIn) : null;
         rememberState(truth);
         setRecheckinStatus(d.recheckinStatus || '');
+        // An off-site request is waiting on HR (made before this page loaded, in another
+        // tab, or before a refresh): keep watching so the check-in happens on approval.
+        if (!truth && d.locationStatus === 'Pending' && !offsiteWaiting()) setOffsiteWaiting(true);
         paintState();
         if (truth) ensureGeoWatch(); else stopGeoWatch();
         return truth;
@@ -1746,6 +1838,7 @@
     wireSettingsFallback();
     watchTopbar();
     syncFromServer(true);
+    if (offsiteWaiting()) startOffsitePoll();          // a request was waiting before this refresh
     // Measure in the background (only if location is already allowed) so a
     // position is waiting when the employee reaches for the toggle.
     setTimeout(warmGeo, 1500);

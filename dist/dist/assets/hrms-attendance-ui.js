@@ -361,7 +361,7 @@
       var headers = ['Employee', 'Date', 'Day', 'Check In', 'Check Out', 'Working', 'Break', 'OT', 'Status', 'Mode'];
       var lines = [headers].concat(list.map(function (r) {
         return [r.employee, r.date, dayShort(r.date), fmtTime(r.checkInTime), fmtTime(r.checkOutTime),
-          hm(r.workedMinutes), hm(r.breakMinutes), (r.overtimeMinutes || 0) + 'm', r.status, r.isWfh ? 'WFH' : 'Office'];
+          hm(r.workedMinutes), hm(r.breakMinutes), (r.overtimeMinutes || 0) + 'm', r.status, r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')];
       }));
       var csv = lines.map(function (row) {
         return row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
@@ -421,7 +421,7 @@
                 '<td>' + esc(r.date) + '</td><td>' + dayShort(r.date) + '</td>' +
                 '<td>' + esc(fmtTime(r.checkInTime)) + '</td>' + pendingCells(r) +
                 '<td class="hram-status-cell"><span class="hram-status-badge ' + esc((r.status || '').toLowerCase()) + '">' + esc(r.status || '--') + '</span></td>' +
-                '<td>' + (r.isWfh ? 'WFH' : 'Office') + '</td>' +
+                '<td>' + (r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')) + '</td>' +
                 '</tr>';
             }).join('') +
             '</tbody></table></div>' +
@@ -467,6 +467,35 @@
         })
         .catch(function (e) { console.error('[hrms-attendance-ui]', e); rows = []; loaded = true; render(); });
     }
+
+    /* Someone who has checked in but not out has no stored hours yet — the
+       server works them out live (row.live). Keep those figures moving while
+       the table is on screen: re-ask quietly (no "Loading…" flash) and redraw
+       only when a number changed and the user is not typing in the card. */
+    var liveTimer = null, wasShown = false;
+    function refreshLive() {
+      // The page was left (card removed from the DOM): stop for good.
+      if (!el.isConnected) { if (wasShown) clearInterval(liveTimer); return; }
+      wasShown = true;
+      if (document.hidden || !loaded) return;
+      if (!rows.some(function (r) { return r.live; })) return;
+      if (el.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+      api('/api/attendance?from=' + rangeFrom() + '&to=' + rangeTo())
+        .then(function (data) {
+          if (!Array.isArray(data)) return;
+          var next = data.sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
+          var sig = function (list) {
+            return list.map(function (r) {
+              return [r.id, r.checkOutTime, r.workedMinutes, r.breakMinutes, r.overtimeMinutes, r.live ? 1 : 0].join(':');
+            }).join('|');
+          };
+          if (sig(next) !== sig(rows)) { rows = next; render(); }
+        })
+        .catch(function () { /* next tick tries again */ });
+    }
+    liveTimer = setInterval(refreshLive, 30000);
+    window.addEventListener('hrmsAttendanceSynced', function () { setTimeout(refreshLive, 300); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshLive(); });
 
     load();
     return el;
@@ -1077,7 +1106,7 @@
       var headers = ['Date', 'Day', 'Check In', 'Check Out', 'Working', 'Break', 'OT', 'Status', 'Mode'];
       var lines = [headers].concat(list.map(function (r) {
         return [r.date, dayShort(r.date), fmtTime(r.checkInTime), fmtTime(r.checkOutTime),
-          hm(r.workedMinutes), hm(r.breakMinutes), (r.overtimeMinutes || 0) + 'm', r.status, r.isWfh ? 'WFH' : 'Office'];
+          hm(r.workedMinutes), hm(r.breakMinutes), (r.overtimeMinutes || 0) + 'm', r.status, r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')];
       }));
       var csv = lines.map(function (row) {
         return row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
@@ -1129,7 +1158,7 @@
                 '<td class="hram-strong">' + esc(r.date) + '</td><td>' + dayShort(r.date) + '</td>' +
                 '<td>' + esc(fmtTime(r.checkInTime)) + '</td>' + pendingCells(r) +
                 '<td class="hram-status-cell"><span class="hram-status-badge ' + esc((r.status || '').toLowerCase()) + '">' + esc(r.status || '--') + '</span></td>' +
-                '<td>' + (r.isWfh ? 'WFH' : 'Office') + '</td>' +
+                '<td>' + (r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')) + '</td>' +
                 '</tr>';
             }).join('') +
             '</tbody></table></div>' + hp.html(list)));
