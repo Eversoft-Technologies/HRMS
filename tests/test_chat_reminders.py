@@ -3,7 +3,9 @@ from datetime import timedelta, timezone as dt_timezone
 from unittest import mock
 
 from django.core.management import call_command
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 
 from api import views
 from api.chat_extras import deliver_due_reminders
@@ -259,6 +261,19 @@ class ChatReminderDeliveryTests(ChatReminderTestBase):
             self.assertEqual(deliver_due_reminders(), 0)
         self.assertEqual(self.notes('bob@co.com').count(), 1)
         self.assertIsNotNone(ChatReminderAssignee.objects.get(reminder_id=rid).notified_at)
+
+    def test_claim_is_one_single_table_conditional_update(self):
+        # A join in the claim makes Django split the UPDATE on MySQL and drop
+        # the "notified_at IS NULL" guard; check the SQL itself on any database.
+        rid = self.created(self.ann, assignees=['bob@co.com'])['id']
+        self.make_due(rid)
+        with CaptureQueriesContext(connection) as ctx:
+            self.assertEqual(deliver_due_reminders(), 1)
+        claims = [q['sql'] for q in ctx.captured_queries
+                  if q['sql'].lstrip().upper().startswith('UPDATE') and 'chat_reminder_assignees' in q['sql']]
+        self.assertEqual(len(claims), 1, claims)
+        self.assertRegex(claims[0], r'notified_at["`]?\s+IS\s+NULL')
+        self.assertNotIn('chat_reminders', claims[0])
 
     def test_editing_the_time_rearms_delivery(self):
         rid = self.created(self.ann, assignees=['bob@co.com'])['id']

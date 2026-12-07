@@ -860,9 +860,12 @@ def deliver_due_reminders(now=None, email=None):
         rem = row.reminder
         try:
             with transaction.atomic():
+                # Single-table on purpose: a filter through ``reminder__`` makes
+                # Django split the UPDATE on MySQL (select ids, then update by id
+                # without these conditions), so two runs could both claim the row.
+                # The outer query already skips cancelled reminders.
                 claimed = (ChatReminderAssignee.objects
-                           .filter(pk=row.pk, notified_at__isnull=True, completed_at__isnull=True,
-                                   reminder__cancelled_at__isnull=True)
+                           .filter(pk=row.pk, notified_at__isnull=True, completed_at__isnull=True)
                            .update(notified_at=now))
                 if claimed != 1:
                     continue
