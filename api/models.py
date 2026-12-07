@@ -2638,6 +2638,39 @@ class ChatStar(models.Model):
         ordering = ['-created_at', '-id']
 
 
+class ChatReminder(models.Model):
+    """A Cliq-style reminder ("⋯ → Set Reminder"): a text and a time for one or
+    more people (see api/chat_extras.py). ``room_id`` is the chat it was set
+    from, as a plain id (the chat tables are unmanaged). Times are naive, in the
+    business timezone, like every other chat time."""
+    created_by = models.CharField(max_length=255)
+    text = models.CharField(max_length=500)
+    room_id = models.IntegerField(null=True, blank=True)
+    remind_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField()
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'chat_reminders'
+        ordering = ['remind_at', 'id']
+
+
+class ChatReminderAssignee(models.Model):
+    """One person a reminder is for, with their own state. Their due time is
+    ``snoozed_until`` when set, else the reminder's ``remind_at``."""
+    reminder = models.ForeignKey(ChatReminder, on_delete=models.CASCADE, related_name='assignees')
+    email = models.CharField(max_length=255)
+    notified_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    snoozed_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'chat_reminder_assignees'
+        unique_together = (('reminder', 'email'),)
+        indexes = [models.Index(fields=['email', 'notified_at'])]
+        ordering = ['id']
+
+
 # ---------------------------------------------------------------------------
 # Phase 3 — service desk tickets (api/tickets.py)
 # ---------------------------------------------------------------------------

@@ -18,24 +18,31 @@ WebSocket tickets
 Extras
     reactions, @mention notifications, the Threads view, per-member unread
     counts, channel settings (rename / public-private), browse + join public
-    channels, and the total unread count for the sidebar badge.
+    channels, the total unread count for the sidebar badge, and reminders
+    (⋯ → Set Reminder) delivered as bell notifications.
 """
 import functools
+import logging
+import math
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 
 from django.core import signing
+from django.db import transaction
 from django.db.models import Q, Value
-from django.db.models.functions import Length, Right, StrIndex
+from django.db.models.functions import Coalesce, Length, Right, StrIndex
 from django.http import JsonResponse
 from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import AppUser, ChatMember, ChatMessage, ChatReaction, ChatRoom, ChatStar
+from .models import (AppUser, ChatMember, ChatMessage, ChatReaction, ChatReminder, ChatReminderAssignee,
+                     ChatRoom, ChatStar)
 from .permissions import _CACHE as _PERM_CACHE, _get_caller
+
+logger = logging.getLogger(__name__)
 
 ATTACHMENT_SALT = 'hrms-chat-attachment'
 ATTACHMENT_MAX_AGE = 7 * 24 * 3600
@@ -681,3 +688,377 @@ def chat_join_channel(request, room_id):
         ChatMember.objects.create(employee_email=me, room=room, joined_at=_now(), is_admin=False)
     from .views import _room_payload
     return Response(_room_payload(room, me))
+
+
+# ---------------------------------------------------------------------------
+# reminders (⋯ → Set Reminder)
+#
+# A reminder has a text, a time and 1–20 people. Each person has their own
+# row (ChatReminderAssignee) with their own state: notified, completed,
+# snoozed. A person's due time is their snoozed_until when set, else the
+# reminder's remind_at. Due reminders become bell notifications: lazily when
+# the person's page polls /api/notifications, and for everyone from the
+# ``chat_reminders`` management command.
+# ---------------------------------------------------------------------------
+REMINDER_TEXT_MAX = 500
+REMINDER_MAX_ASSIGNEES = 20
+REMINDER_PAST_GRACE = timedelta(seconds=60)
+REMINDER_SNOOZE_MINUTES = (15, 60, 1440)
+REMINDER_SCOPES = ('mine', 'created')
+REMINDER_STATUSES = ('upcoming', 'completed', 'due')
+REMINDER_LIST_MAX = 200
+REMINDER_LINK = '/employees/chat?reminders=1'
+
+
+class _Invalid(ValueError):
+    """A reminder field the caller must fix (answered with a 400)."""
+
+
+def _due_expr():
+    return Coalesce('snoozed_until', 'reminder__remind_at')
+
+
+def _body(request):
+    data = getattr(request, 'data', None)
+    return data if hasattr(data, 'get') else {}
+
+
+def _clean_reminder_text(raw):
+    text = str(raw if raw is not None else '').strip()
+    if not text:
+        raise _Invalid('Write what you want to be reminded about.')
+    if len(text) > REMINDER_TEXT_MAX:
+        raise _Invalid(f'A reminder can be at most {REMINDER_TEXT_MAX} characters.')
+    return text
+
+
+def _clean_remind_at(raw):
+    if raw is None or str(raw).strip() == '':
+        raise _Invalid('Choose when to be reminded.')
+    try:
+        when = _parse_client_dt(raw)
+    except (TypeError, ValueError):
+        raise _Invalid('remind_at must be an ISO date-time with a timezone offset.')
+    if when < _now() - REMINDER_PAST_GRACE:
+        raise _Invalid('Choose a time in the future.')
+    return when
+
+
+def _chattable(emails):
+    """The emails /api/chat/contacts would list: login accounts that are not
+    disabled, employee profiles, and onboarded people (not rejected)."""
+    from .models import OnboardingCandidate, UserProfile
+    if not emails:
+        return set()
+    q = Q()
+    for e in emails:
+        q |= Q(email__iexact=e)
+    found = {_norm(e) for e in AppUser.objects.filter(q).exclude(status='disabled')
+             .values_list('email', flat=True)}
+    found |= {_norm(e) for e in UserProfile.objects.filter(q).values_list('email', flat=True)}
+    found |= {_norm(e) for e in OnboardingCandidate.objects.filter(q, is_deleted=False)
+              .exclude(status='Rejected').values_list('email', flat=True)}
+    return found
+
+
+def _clean_assignees(raw, me):
+    """1–20 unique lower-cased emails; an empty list means "me"."""
+    if raw is None:
+        raw = []
+    if not isinstance(raw, (list, tuple)):
+        raise _Invalid('assignees must be a list of emails.')
+    emails = []
+    for value in raw:
+        e = _norm(value)
+        if e and e not in emails:
+            emails.append(e)
+    if not emails:
+        emails = [me]
+    if len(emails) > REMINDER_MAX_ASSIGNEES:
+        raise _Invalid(f'A reminder can be for at most {REMINDER_MAX_ASSIGNEES} people.')
+    others = [e for e in emails if e != me]
+    known = _chattable(others)
+    unknown = [e for e in others if e not in known]
+    if unknown:
+        raise _Invalid('You can only remind people in your organization: ' + ', '.join(unknown) + '.')
+    return emails
+
+
+def _reminder_payloads(reminders, viewer):
+    """API items for ``reminders`` as seen by ``viewer`` (same order)."""
+    reminders = list(reminders)
+    if not reminders:
+        return []
+    from .views import _contacts_directory, _fmt_dt
+    rows = {}
+    for a in ChatReminderAssignee.objects.filter(reminder_id__in=[r.id for r in reminders]).order_by('id'):
+        rows.setdefault(a.reminder_id, []).append(a)
+    emails = {r.created_by for r in reminders} | {a.email for lst in rows.values() for a in lst}
+    directory = _contacts_directory(sorted(emails))
+
+    def name(e):
+        return (directory.get(e) or {}).get('name') or e.split('@')[0]
+
+    # The chat name only for people in that chat, so it never leaks outside it.
+    labels = {}
+    room_ids = {r.room_id for r in reminders if r.room_id}
+    if room_ids:
+        member_of = ChatMember.objects.filter(employee_email=viewer, room_id__in=room_ids).values('room_id')
+        for room in ChatRoom.objects.filter(id__in=member_of):
+            labels[room.id] = _room_label(room, viewer)
+
+    now = _now()
+    out = []
+    for r in reminders:
+        assignees = rows.get(r.id, [])
+        own = next((a for a in assignees if a.email == viewer), None)
+        due = (own.snoozed_until or r.remind_at) if own else r.remind_at
+        out.append({
+            'id': r.id,
+            'text': r.text,
+            'room_id': r.room_id,
+            'room_label': labels.get(r.room_id),
+            'created_by': r.created_by,
+            'created_by_name': name(r.created_by),
+            'remind_at': _fmt_dt(r.remind_at),
+            # Seconds until the viewer's own due time (negative once due), on
+            # the business clock, so the screen can show it in local time.
+            'remind_in_seconds': math.floor((due - now).total_seconds()),
+            'cancelled': r.cancelled_at is not None,
+            'assignees': [{
+                'email': a.email,
+                'name': name(a.email),
+                'completed_at': _fmt_dt(a.completed_at) if a.completed_at else None,
+                'notified': a.notified_at is not None,
+                'snoozed_until': _fmt_dt(a.snoozed_until) if a.snoozed_until else None,
+            } for a in assignees],
+        })
+    return out
+
+
+def _reminder_payload(rem, viewer):
+    return _reminder_payloads([rem], viewer)[0]
+
+
+def deliver_due_reminders(now=None, email=None):
+    """Send a bell notification for every due reminder row (only ``email``'s
+    when given): due, not yet notified, not completed, not cancelled. Each row
+    is claimed atomically (notified_at set only while still empty) together
+    with its notification, so two runs at once notify once; if the
+    notification fails the claim rolls back and the next run retries.
+    Returns how many notifications were sent."""
+    from . import views
+    now = now or _now()
+    rows = (ChatReminderAssignee.objects.annotate(due_at=_due_expr())
+            .filter(due_at__lte=now, notified_at__isnull=True, completed_at__isnull=True,
+                    reminder__cancelled_at__isnull=True)
+            .select_related('reminder').order_by('due_at', 'id'))
+    if email:
+        rows = rows.filter(email=_norm(email))
+    sent = 0
+    for row in rows:
+        rem = row.reminder
+        try:
+            with transaction.atomic():
+                claimed = (ChatReminderAssignee.objects
+                           .filter(pk=row.pk, notified_at__isnull=True, completed_at__isnull=True,
+                                   reminder__cancelled_at__isnull=True)
+                           .update(notified_at=now))
+                if claimed != 1:
+                    continue
+                text = rem.text if len(rem.text) <= 140 else rem.text[:140] + '…'
+                if rem.created_by != row.email:
+                    text += ' — set by ' + (views._display_name_for(rem.created_by) or rem.created_by)
+                views.create_notification(row.email, '⏰ Reminder', text, 'info', REMINDER_LINK)
+            sent += 1
+        except Exception:
+            logger.exception('chat reminder %s for %s could not be delivered', rem.id, row.email)
+    return sent
+
+
+@api_view(['GET', 'POST'])
+@chat_guard(membership=False)
+def chat_reminders(request):
+    """POST {text, remind_at, assignees: [emails], room_id?}: set a reminder.
+    GET ?scope=mine|created &status=upcoming|completed|due: list reminders."""
+    me = request.chat_email
+    if request.method == 'POST':
+        return _create_reminder(request, me)
+    return _list_reminders(request, me)
+
+
+def _create_reminder(request, me):
+    data = _body(request)
+    try:
+        text = _clean_reminder_text(data.get('text'))
+        remind_at = _clean_remind_at(data.get('remind_at'))
+        assignees = _clean_assignees(data.get('assignees'), me)
+    except _Invalid as e:
+        return _deny(str(e), 400)
+
+    room_id = data.get('room_id')
+    if room_id is None or str(room_id).strip() == '':
+        room_id = None
+    else:
+        try:
+            if isinstance(room_id, bool):
+                raise ValueError
+            room_id = int(str(room_id).strip())
+        except ValueError:
+            return _deny('room_id must be a number.', 400)
+        if not ChatRoom.objects.filter(id=room_id).exists():
+            return _deny('Room not found', 404)
+        if not is_member(room_id, me):
+            return _deny('You are not part of this chat.', 403, 'NOT_A_MEMBER')
+
+    with transaction.atomic():
+        rem = ChatReminder.objects.create(created_by=me, text=text, room_id=room_id,
+                                          remind_at=remind_at, created_at=_now())
+        ChatReminderAssignee.objects.bulk_create([ChatReminderAssignee(reminder=rem, email=e) for e in assignees])
+    return Response(_reminder_payload(rem, me), status=201)
+
+
+def _list_reminders(request, me):
+    scope = _norm(request.GET.get('scope')) or 'mine'
+    status = _norm(request.GET.get('status')) or 'upcoming'
+    if scope not in REMINDER_SCOPES:
+        return _deny('scope must be one of: ' + ', '.join(REMINDER_SCOPES) + '.', 400)
+    if status not in REMINDER_STATUSES:
+        return _deny('status must be one of: ' + ', '.join(REMINDER_STATUSES) + '.', 400)
+    if status == 'due' and scope != 'mine':
+        return _deny('status=due is only for scope=mine.', 400)
+
+    deliver_due_reminders(email=me)   # so "notified" / due is up to date
+
+    if scope == 'mine':
+        rows = ChatReminderAssignee.objects.filter(email=me, reminder__cancelled_at__isnull=True)
+        if status == 'completed':
+            rows = rows.filter(completed_at__isnull=False).order_by('-completed_at', '-id')
+        else:
+            rows = rows.filter(completed_at__isnull=True)
+            if status == 'due':
+                rows = rows.filter(notified_at__isnull=False)
+            rows = rows.annotate(due_at=_due_expr()).order_by('due_at', 'id')
+        ids = list(rows.values_list('reminder_id', flat=True)[:REMINDER_LIST_MAX])
+        by_id = ChatReminder.objects.in_bulk(ids)
+        reminders = [by_id[i] for i in ids if i in by_id]
+    else:
+        qs = ChatReminder.objects.filter(created_by=me, cancelled_at__isnull=True)
+        open_ids = ChatReminderAssignee.objects.filter(completed_at__isnull=True).values('reminder_id')
+        if status == 'upcoming':
+            qs = qs.filter(id__in=open_ids).order_by('remind_at', 'id')
+        else:
+            qs = qs.exclude(id__in=open_ids).order_by('-remind_at', '-id')
+        reminders = list(qs[:REMINDER_LIST_MAX])
+    return Response(_reminder_payloads(reminders, me))
+
+
+@api_view(['PATCH', 'DELETE'])
+@chat_guard(membership=False)
+def chat_reminder_detail(request, reminder_id):
+    """PATCH {text?, remind_at?, assignees?}: edit. DELETE: cancel. Creator only."""
+    me = request.chat_email
+    rem = ChatReminder.objects.filter(id=reminder_id).first()
+    if not rem:
+        return _deny('Reminder not found', 404)
+    if rem.created_by != me:
+        return _deny('Only the person who set this reminder can change it.', 403)
+
+    if request.method == 'DELETE':
+        if rem.cancelled_at is None:
+            rem.cancelled_at = _now()
+            rem.save(update_fields=['cancelled_at'])
+        return Response(_reminder_payload(rem, me))
+
+    if rem.cancelled_at is not None:
+        return _deny('This reminder was deleted.', 400)
+    data = _body(request)
+    fields, new_time, assignees = [], None, None
+    try:
+        if 'text' in data:
+            rem.text = _clean_reminder_text(data.get('text'))
+            fields.append('text')
+        if 'remind_at' in data:
+            when = _clean_remind_at(data.get('remind_at'))
+            if when != rem.remind_at:
+                rem.remind_at = new_time = when
+                fields.append('remind_at')
+        if 'assignees' in data:
+            assignees = _clean_assignees(data.get('assignees'), me)
+    except _Invalid as e:
+        return _deny(str(e), 400)
+
+    with transaction.atomic():
+        if fields:
+            rem.save(update_fields=fields)
+        if new_time is not None:
+            # A new time re-arms delivery for everyone still to do it (and
+            # drops old snoozes, which would otherwise win over the new time).
+            rem.assignees.filter(completed_at__isnull=True).update(notified_at=None, snoozed_until=None)
+        if assignees is not None:
+            rem.assignees.exclude(email__in=assignees).delete()
+            have = set(rem.assignees.values_list('email', flat=True))
+            ChatReminderAssignee.objects.bulk_create(
+                [ChatReminderAssignee(reminder=rem, email=e) for e in assignees if e not in have])
+    return Response(_reminder_payload(rem, me))
+
+
+def _own_assignment(request, reminder_id):
+    """(reminder, the caller's assignee row, None) or (None, None, error response)."""
+    rem = ChatReminder.objects.filter(id=reminder_id).first()
+    if not rem:
+        return None, None, _deny('Reminder not found', 404)
+    row = rem.assignees.filter(email=request.chat_email).first()
+    if not row:
+        return None, None, _deny('This reminder is not for you.', 403)
+    if rem.cancelled_at is not None:
+        return None, None, _deny('This reminder was deleted.', 400)
+    return rem, row, None
+
+
+@api_view(['POST'])
+@chat_guard(membership=False)
+def chat_reminder_complete(request, reminder_id):
+    rem, row, error = _own_assignment(request, reminder_id)
+    if error:
+        return error
+    if row.completed_at is None:
+        row.completed_at = _now()
+        row.save(update_fields=['completed_at'])
+    return Response(_reminder_payload(rem, request.chat_email))
+
+
+@api_view(['POST'])
+@chat_guard(membership=False)
+def chat_reminder_uncomplete(request, reminder_id):
+    rem, row, error = _own_assignment(request, reminder_id)
+    if error:
+        return error
+    if row.completed_at is not None:
+        row.completed_at = None
+        row.save(update_fields=['completed_at'])
+    return Response(_reminder_payload(rem, request.chat_email))
+
+
+@api_view(['POST'])
+@chat_guard(membership=False)
+def chat_reminder_snooze(request, reminder_id):
+    """{minutes: 15|60|1440}: fire again for the caller after that long."""
+    rem, row, error = _own_assignment(request, reminder_id)
+    if error:
+        return error
+    raw = _body(request).get('minutes')
+    try:
+        if isinstance(raw, bool):
+            raise ValueError
+        minutes = int(str(raw).strip())
+    except ValueError:
+        minutes = None
+    if minutes not in REMINDER_SNOOZE_MINUTES:
+        return _deny('minutes must be one of: ' + ', '.join(map(str, REMINDER_SNOOZE_MINUTES)) + '.', 400)
+    if row.completed_at is not None:
+        return _deny('This reminder is already completed.', 400)
+    row.snoozed_until = _now() + timedelta(minutes=minutes)
+    row.notified_at = None
+    row.save(update_fields=['snoozed_until', 'notified_at'])
+    return Response(_reminder_payload(rem, request.chat_email))
