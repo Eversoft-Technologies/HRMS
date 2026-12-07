@@ -505,6 +505,11 @@ urlpatterns += [
     path("chat/message/<int:msg_id>/react", chat_extras.chat_message_react),
     path("chat/message/<int:msg_id>/star", chat_extras.chat_message_star),
     path("chat/stars", chat_extras.chat_my_stars),
+    path("chat/reminders", chat_extras.chat_reminders),
+    path("chat/reminders/<int:reminder_id>", chat_extras.chat_reminder_detail),
+    path("chat/reminders/<int:reminder_id>/complete", chat_extras.chat_reminder_complete),
+    path("chat/reminders/<int:reminder_id>/uncomplete", chat_extras.chat_reminder_uncomplete),
+    path("chat/reminders/<int:reminder_id>/snooze", chat_extras.chat_reminder_snooze),
     path("chat/meetings", views.chat_meetings),
     path("chat/meetings/<int:meeting_id>", views.chat_meeting_detail),
     # Payroll extensions (tax, statutory, payouts, US, ESS, F&F) — api/payroll_ext
