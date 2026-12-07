@@ -3580,6 +3580,7 @@ html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme=
     box-shadow: 0 10px 26px rgba(12, 20, 40, .10) !important;
   }
   #hrms-live-dashboard-wrap .hrms-dash-charts > .hrms-dash-pro-card:hover,
+  #hrms-live-dashboard-wrap .hrms-dash-charts > .card:hover,
   #hrms-live-dashboard-wrap .hrms-dash-3col-row > .hrms-dash-pro-card:nth-child(1):hover,
   #hrms-live-dashboard-wrap .hrms-dash-3col-row > .hrms-dash-pro-card:nth-child(2):hover,
   #hrms-live-dashboard-wrap .hrms-dash-3col-row > .hrms-dash-pro-card:nth-child(3):hover {
@@ -3590,6 +3591,7 @@ html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme=
   :root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page))
   :is(.content, .main > :not(.topbar):not(.content)) #hrms-live-dashboard-wrap
   :is(.hrms-dash-charts > .hrms-dash-pro-card,
+      .hrms-dash-charts > .card,
       .hrms-dash-3col-row > .hrms-dash-pro-card:nth-child(1),
       .hrms-dash-3col-row > .hrms-dash-pro-card:nth-child(2),
       .hrms-dash-3col-row > .hrms-dash-pro-card:nth-child(3)):hover {
