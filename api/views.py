@@ -7225,6 +7225,12 @@ def notifications(request):
         _checkout_reminders(email)
     except Exception:
         logger.exception('attendance reminders failed for %s', email)
+    # Chat reminders (⋯ → Set Reminder) that are due for this person.
+    try:
+        from .chat_extras import deliver_due_reminders
+        deliver_due_reminders(local_now(), email=email)
+    except Exception:
+        logger.exception('chat reminders failed for %s', email)
     # Missed-punch detection for this one employee (throttled; works without cron).
     from .attendance_ext.missed_punch import detect_for_employee
     detect_for_employee(email, local_now())
