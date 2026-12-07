@@ -3395,9 +3395,66 @@ def _recompute_worked(att):
     return total + last
 
 
-def _overtime_for(worked, shift):
+def _break_minutes_in(att, start, until):
+    """Break minutes of this work day inside [start, until]: finished breaks
+    that began in the window, plus one still running at ``until``."""
+    total, started = 0, None
+    for event, at in (AttendanceEvent.objects
+                      .filter(email=att.email, date=att.date, event__in=('break-start', 'break-end'), at__lt=until)
+                      .order_by('at', 'id').values_list('event', 'at')):
+        if event == 'break-start':
+            started = at
+        elif started is not None:
+            if started >= start:
+                total += max(int((at - started).total_seconds() // 60), 0)
+            started = None
+    if started is not None:                       # a break still open at ``until``
+        total += max(int((until - max(started, start)).total_seconds() // 60), 0)
+    return total
+
+
+def _shift_end_overtime(att, shift, until, check_in=None, earlier=None, exact=False):
+    """Overtime as the time WORKED AFTER THE SHIFT'S END on this work day (all
+    of the day's sessions, each minus its own breaks), up to ``until`` (the
+    check-out, or now while the session is still open). None when it cannot be
+    told — a flexible shift (it has daily hours, no end), or a check-in /
+    check-out trail that does not pair up — and the caller falls back to the
+    worked-minutes threshold."""
+    check_in = check_in or att.check_in
+    if shift is None or shift.is_flexible or not check_in:
+        return None
+    if earlier is None:
+        earlier = _earlier_sessions(att)
+    if earlier is None:
+        return None
+    # Sessions after an automatic check-out whose re-check-in the manager has
+    # not approved (Pending) or refused (Rejected) do not count.
+    uncounted_from = (att.recheckin_at if (att.recheckin_status in ('Pending', 'Rejected') and att.recheckin_at)
+                      else None)
+    end = _shift_end_dt(shift, att.date)
+    total = 0
+    for i, o in earlier + [(check_in, until)]:
+        if uncounted_from is not None and i >= uncounted_from:
+            continue
+        start = max(i, end)
+        if o > start:
+            total += max((o - start).total_seconds() / 60 - _break_minutes_in(att, start, o), 0)
+    # Whole minutes, like every other figure — except for the live tile, which
+    # keeps the fraction so it ticks in step with the Working tile.
+    return round(total, 3) if exact else int(total)
+
+
+def _overtime_for(worked, shift, att=None, until=None):
+    """Overtime minutes of the day. Flexible shifts: worked minutes past the
+    day's hours. Fixed shifts: the time worked after the shift ends — when the
+    row and the moment it counts up to are given and the day's trail allows —
+    else worked minutes past the shift's overtime threshold."""
     if shift.is_flexible:
         return max(worked - int((shift.flex_hours_per_day or 8) * 60), 0)
+    if att is not None and until is not None:
+        ot = _shift_end_overtime(att, shift, until)
+        if ot is not None:
+            return ot
     return max(worked - (shift.overtime_after_minutes or 540), 0)
 
 
@@ -3433,9 +3490,14 @@ def _session_figures(att, check_in, check_out, shift, prior=None, breaks=None):
         return {'workedMinutes': worked, 'overtimeMinutes': max(worked - req, 0),
                 'earlyExitMinutes': max(req - worked, 0)}
     end = _shift_end_dt(shift, att.date)
+    # Overtime = time worked after the shift's end (the day's earlier sessions
+    # included when ``prior`` carries them); the threshold only when the trail
+    # cannot say.
+    ot = _shift_end_overtime(att, shift, check_out, check_in=check_in,
+                             earlier=(_earlier_sessions(att) if prior else []))
     return {
         'workedMinutes': worked,
-        'overtimeMinutes': max(worked - (shift.overtime_after_minutes or 540), 0),
+        'overtimeMinutes': ot if ot is not None else max(worked - (shift.overtime_after_minutes or 540), 0),
         'earlyExitMinutes': max(int((end - check_out).total_seconds() // 60), 0) if check_out < end else 0,
     }
 
@@ -3464,12 +3526,88 @@ def _correction_basis(corr, att):
     return {'prior': 0, 'breaks': att.break_minutes or 0}
 
 
+def _apply_live_figures(rows, data, now=None):
+    """Fill Working / Break / OT for rows whose session is still open.
+
+    worked_minutes / overtime_minutes are only written at check-out and
+    break_minutes only when a break ends, so an employee who has checked in
+    but not out would show 0h 0m in the history table all day. For those rows
+    this works out what the live Working / Break tiles show: the day's earlier
+    sessions + the running one (minus its breaks, an open break included), and
+    overtime past the shift's threshold. Stored values are never changed, and
+    closed rows are left exactly as they are."""
+    open_idx = [i for i, r in enumerate(rows) if _is_checked_in(r)]
+    if not open_idx:
+        return
+    now = now or local_now()
+    keys = {(rows[i].email, rows[i].date) for i in open_idx}
+    trail = {}
+    for email, day, event, at in (AttendanceEvent.objects
+                                  .filter(email__in={k[0] for k in keys}, date__in={k[1] for k in keys},
+                                          event__in=('break-start', 'break-end'))
+                                  .order_by('at', 'id').values_list('email', 'date', 'event', 'at')):
+        trail.setdefault((email, day), []).append((event, at))
+    shifts = {}
+
+    def shift_for(att):
+        k = att.shift_id or (att.email, att.date)
+        if k not in shifts:
+            s = Shift.objects.filter(pk=att.shift_id).first() if att.shift_id else None
+            shifts[k] = s or _get_active_shift(att.email, att.date)
+        return shifts[k]
+
+    today = now.date()
+    for i in open_idx:
+        att = rows[i]
+        # A re-check-in the manager has not approved (or refused) is not counted.
+        if (att.recheckin_status in ('Pending', 'Rejected') and att.recheckin_at
+                and att.check_in >= att.recheckin_at):
+            continue
+        # Only a session that can still be running is live: today's, or
+        # yesterday's that is still open (it keeps counting past midnight until
+        # the employee checks out). An older row with no check-out is a
+        # forgotten check-out — counting it up to now would show days of
+        # "work", so it keeps its stored figures until it is corrected.
+        if att.date != today:
+            try:
+                shift = shift_for(att)
+            except Exception:
+                shift = None
+            if not (att.date == today - timedelta(days=1) and shift
+                    and not _night_session_expired(att, shift, now)):
+                continue
+        before, started, open_since = 0, None, None
+        for event, at in trail.get((att.email, att.date), []):
+            if event == 'break-start':
+                started = at
+            elif started is not None:
+                if at <= att.check_in:
+                    before += max(int((at - started).total_seconds() // 60), 0)
+                started = None
+        open_since = started
+        open_break = max(int((now - open_since).total_seconds() // 60), 0) if open_since else 0
+        stored_breaks = att.break_minutes or 0
+        session_breaks = max(stored_breaks - before, 0) + open_break
+        running = max(int((now - att.check_in).total_seconds() // 60) - session_breaks, 0)
+        worked = (att.worked_minutes or 0) + running
+        data[i]['workedMinutes'] = worked
+        data[i]['breakMinutes'] = stored_breaks + open_break
+        try:
+            shift = shift_for(att)
+            data[i]['overtimeMinutes'] = (_overtime_for(worked, shift, att, now)
+                                          if shift else (att.overtime_minutes or 0))
+        except Exception:
+            logger.debug('live history: shift lookup failed for %s', att.email, exc_info=True)
+        data[i]['live'] = True
+
+
 @api_view(['GET'])
 @require_perm('attendance.view', or_self=True)
 def attendance(request):
     """List attendance rows, filterable by ?email=, ?date=, ?from=, ?to=.
     Rows with a pending check-out correction carry ``pendingCorrection`` — the
-    requested clock-out and the hours it would give — for the history table."""
+    requested clock-out and the hours it would give — for the history table.
+    Rows still checked in carry live Working / Break / OT (``live: true``)."""
     qs = EmployeeAttendance.objects.all()
     email = norm_email(request.GET.get('email'))
     if email:
@@ -3486,6 +3624,23 @@ def attendance(request):
     rows = list(qs)
     data = EmployeeAttendanceSerializer(rows, many=True).data
     if rows:
+        _apply_live_figures(rows, data)
+        # A row that never got a check-in or a check-out is a day nobody worked —
+        # what an abandoned / refused check-in attempt leaves behind (older ones
+        # were stored as "present"). Say so instead of showing Present; leave
+        # leave / holiday / half-day rows alone.
+        for i, r in enumerate(rows):
+            if not r.check_in and not r.check_out and (data[i].get('status') or '') in ('present', 'late', 'absent', ''):
+                data[i]['status'] = 'absent'
+                data[i]['noCheckIn'] = True
+        # Such a row has no name (it is only filled in by a successful check-in):
+        # show the person's name rather than their email.
+        nameless = {r.email for r in rows if not (r.employee_name or '').strip()}
+        if nameless:
+            names = dict(AppUser.objects.filter(email__in=nameless).values_list('email', 'full_name'))
+            for i, r in enumerate(rows):
+                if r.email in nameless and names.get(r.email):
+                    data[i]['employee'] = names[r.email]
         pending = {}
         for c in (AttendanceCorrection.objects
                   .filter(status='Pending', requested_check_out__isnull=False,
@@ -3850,14 +4005,18 @@ def _open_attendance_session(email, today):
     ).first()
     if not previous or not _is_checked_in(previous) or not previous.shift_id:
         return None
-    shift = Shift.objects.filter(pk=previous.shift_id, is_night_shift=True).first()
+    # (A deleted shift falls back to the one the employee was on that day.)
+    shift = Shift.objects.filter(pk=previous.shift_id).first() or _get_active_shift(email, previous.date)
     if not shift:
         return None
-    # A night shift left open stays closable (someone working late gets all
-    # their time) until the NEXT shift's check-in window opens (next start −
-    # SHIFT_EARLY_WINDOW). After that — automatic check-out being removed —
-    # it is a forgotten check-out: it must not block the next check-in, and a
-    # plain check-out must not stamp it "now" (~40 h). It is regularized.
+    # A session left open — on ANY shift, not only a night one — keeps running
+    # past midnight and past the shift's end: nothing checks anyone out by
+    # itself, so the Working / Overtime clock keeps counting until they press
+    # Check Out (someone working late gets all their time). It stays closable
+    # until the NEXT shift's check-in window opens (next start −
+    # SHIFT_EARLY_WINDOW). After that it is a forgotten check-out: it must not
+    # block the next check-in, and a plain check-out must not stamp it "now"
+    # (~40 h). It is regularized.
     if _night_session_expired(previous, shift):
         return None
     return previous
@@ -4068,7 +4227,7 @@ def attendance_recheckin_decide(request, pk):
         if not _is_checked_in(att):
             shift = (Shift.objects.filter(pk=att.shift_id).first() if att.shift_id else None) \
                 or _get_active_shift(att.email, att.date)
-            att.overtime_minutes = _overtime_for(att.worked_minutes or 0, shift)
+            att.overtime_minutes = _overtime_for(att.worked_minutes or 0, shift, att, att.check_out)
         att.save()
         if closed_now:
             AttendanceEvent.objects.create(
@@ -4101,24 +4260,37 @@ def attendance_recheckin_decide(request, pk):
 @require_perm('attendance.create', or_self=True)
 def attendance_check_in(request):
     """Start a work session with shift, WFH, and geofence tracking."""
-    body = request.data
+    return _attendance_check_in(request, request.data)
+
+
+def _attendance_check_in(request, body):
+    """The check-in itself. ``request`` is only used to recognise the office
+    network; ``body`` carries email / position / reason as the browser sends them
+    (also what the server builds when HR's approval checks the employee in)."""
     email = norm_email(body.get('email'))
     if not email:
         return err('email is required')
     now = local_now()
-    # Last night's night-shift session still running: never open a second one
+    # Yesterday's session still running (any shift): never open a second one
     # on the new date (that split one shift into two half-recorded days).
     running = _open_attendance_session(email, now.date())
     if running is not None and running.date != now.date():
         return Response({
-            'message': (f'You are still checked in from {running.check_in:%d %b, %I:%M %p} '
-                        f'(night shift). Check out to end that session.'),
+            'message': (f'You are still checked in from {running.check_in:%d %b, %I:%M %p}. '
+                        f'Check out to end that session.'),
             'code': 'ALREADY_CHECKED_IN',
             'checkedIn': True,
             'date': running.date.strftime('%Y-%m-%d'),
         }, status=409)
     work_date = _work_date_for(email, now)
-    obj, created = EmployeeAttendance.objects.get_or_create(email=email, date=work_date)
+    # A row made here is only a placeholder until the check-in succeeds: if the
+    # attempt is refused or abandoned (outside the fence, no reason sent, HR
+    # never answers) it must not read "Present" for a day nobody worked. The
+    # successful path below sets late / present (it also clears a stale 'absent').
+    obj, created = EmployeeAttendance.objects.get_or_create(
+        email=email, date=work_date,
+        defaults={'status': 'absent',
+                  'employee_name': str(body.get('employee') or body.get('name') or '')[:255]})
     # Checked out automatically for leaving the office earlier today: coming
     # back needs the manager's approval (policy recheckin_requires_approval).
     recheckin = _recheckin_gate(obj, body)
@@ -4723,10 +4895,10 @@ def attendance_check_out(request):
         else:
             obj.early_exit_minutes = 0
 
-        if obj.worked_minutes > shift.overtime_after_minutes:
-            obj.overtime_minutes = obj.worked_minutes - shift.overtime_after_minutes
-        else:
-            obj.overtime_minutes = 0
+        # Overtime = time worked after the shift's end (until the employee
+        # checked out); the worked-minutes threshold only when that cannot be
+        # told from the day's check-in / check-out trail.
+        obj.overtime_minutes = _overtime_for(obj.worked_minutes or 0, shift, obj, close_at)
 
     # Day status from the hours worked, now that the day is closed
     # (attendance_ext/day_status.py, the employee's attendance policy):
@@ -5022,7 +5194,39 @@ def attendance_location_reviews(request):
         'success' if decision == 'Approved' else 'warning',
         '/employees/attendance',
     )
-    return Response({'ok': True, 'id': obj.id, 'status': obj.location_status})
+    checked_in = decision == 'Approved' and _check_in_after_approval(obj)
+    return Response({'ok': True, 'id': obj.id, 'status': obj.location_status, 'checkedIn': bool(checked_in)})
+
+
+def _check_in_after_approval(att):
+    """HR approved an off-site check-in the employee asked for: record that
+    check-in now, on the server, from the position they sent with the request.
+
+    The employee used to have to be looking at an open, visible tab with GPS
+    available at that moment for the browser to finish the check-in — otherwise
+    the Activity Log and the clock stayed empty until they clicked Check In
+    again. Doing it here makes it independent of their browser: their page just
+    picks it up on its next refresh. Returns True when the check-in was made;
+    False (nothing changed) when it is not applicable — a past day, already
+    checked in, or no position on the request — and the browser's own watcher
+    still handles those."""
+    try:
+        now = local_now()
+        att.refresh_from_db()
+        if att.date != now.date() or _is_checked_in(att):
+            return False
+        if att.location_lat is None or att.location_lng is None:
+            return False
+        from django.http import HttpRequest
+        resp = _attendance_check_in(HttpRequest(), {
+            'email': att.email, 'employee': att.employee_name or '', 'device': att.device or 'desktop',
+            'latitude': att.location_lat, 'longitude': att.location_lng,
+            'isWfh': bool(att.is_wfh),
+        })
+        return getattr(resp, 'status_code', 500) < 300
+    except Exception:
+        logger.exception('check-in after off-site approval failed for %s', getattr(att, 'email', ''))
+        return False
 
 
 @api_view(['GET'])
@@ -5052,6 +5256,9 @@ def attendance_today(request):
         }
     else:
         data = dict(EmployeeAttendanceSerializer(obj).data)
+    # Where an off-site check-in stands ('' | Pending | Approved | Rejected). The
+    # employee's browser watches this so it can check them in the moment HR approves.
+    data['locationStatus'] = (obj.location_status or '') if obj else ''
     data.update(_live_clock_extras(email, obj.date if obj else today, obj))
     # Defensive: a row that has a check-in must never read 'absent' on the
     # widget, even if an older late-sweep left that status on it.
@@ -5072,8 +5279,8 @@ def _live_clock_extras(email, day, obj):
     page's own Start/End Break buttons write.
     """
     threshold = 540
+    shift = None
     try:
-        shift = None
         if obj is not None and obj.shift_id:
             shift = Shift.objects.filter(pk=obj.shift_id).first()
         shift = shift or _get_active_shift(email, day)
@@ -5102,7 +5309,23 @@ def _live_clock_extras(email, day, obj):
         active_break = (Break.objects.filter(email=email, status='active')
                         .order_by('-break_start').first())
     open_session = obj is not None and _is_checked_in(obj)
+    # Overtime tile: on a fixed shift it is the time worked after the shift's
+    # end. ``overtimeBaseMinutes`` is that up to this moment; the browser keeps
+    # adding the minutes that pass after it (never during a break) until the
+    # next refresh. Otherwise (flexible shift, trail that does not pair up) the
+    # tile keeps using overtimeAfterMinutes as the worked-time threshold.
+    ot_extra = {'overtimeMode': 'threshold'}
+    if open_session and shift is not None and not shift.is_flexible:
+        try:
+            base = _shift_end_overtime(obj, shift, local_now(), exact=True)
+        except Exception:
+            logger.debug('live clock: overtime lookup failed for %s', email, exc_info=True)
+            base = None
+        if base is not None:
+            ot_extra = {'overtimeMode': 'shift-end', 'overtimeBaseMinutes': base,
+                        'shiftEndAt': _shift_end_dt(shift, obj.date).strftime('%Y-%m-%d %H:%M:%S')}
     return {
+        **ot_extra,
         'overtimeAfterMinutes': threshold,
         'onBreak': on_break,
         'breakStartedAt': since.strftime('%Y-%m-%d %H:%M:%S') if since else None,
@@ -5156,7 +5379,7 @@ def attendance_detail(request, pk):
             shift = (Shift.objects.filter(pk=obj.shift_id).first() if obj.shift_id else None) \
                 or _get_active_shift(obj.email, obj.date)
             obj.worked_minutes = worked
-            obj.overtime_minutes = _overtime_for(worked, shift)
+            obj.overtime_minutes = _overtime_for(worked, shift, obj, obj.check_out)
             obj.save(update_fields=['worked_minutes', 'overtime_minutes'])
     actor, _name = _actor_identity(request)
     AttendanceEvent.objects.create(
@@ -6101,11 +6324,17 @@ def _build_team_rows():
     # of those count is decided from one shared lookup of the night shifts, not a
     # query per person (that was ~3 queries for each person still checked in).
     night_shift_ids = set(Shift.objects.filter(is_night_shift=True).values_list('id', flat=True))
+    # A day shift's session left open stays running too (nothing checks anyone
+    # out automatically) until the next shift's check-in window opens.
+    shifts_by_id = {s.id: s for s in Shift.objects.all()}
+    now = local_now()
     for a in EmployeeAttendance.objects.filter(date=today - timedelta(days=1), check_in__isnull=False,
                                                check_out__isnull=True):
         cur = today_att.get(a.email)
-        if (cur is None or not _is_checked_in(cur)) and _is_checked_in(a) and a.shift_id in night_shift_ids:
-            today_att[a.email] = a
+        if (cur is None or not _is_checked_in(cur)) and _is_checked_in(a):
+            sh = shifts_by_id.get(a.shift_id)
+            if sh is not None and (a.shift_id in night_shift_ids or not _night_session_expired(a, sh, now)):
+                today_att[a.email] = a
 
     # Latest event per email for the session shown (queryset is ordered by
     # ``at`` ascending, so the last write wins) + the best name seen for them.
