@@ -156,7 +156,10 @@
   function linkify(str) {
     var safe = esc(str);
     return safe.replace(/(https?:\/\/[^\s<]+)/g, function (url) {
-      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer" class="hcx-link">' + url + "</a>";
+      // An HRMS profile link (same origin only) gets a marker so a click opens the contact card.
+      var pe = profileEmailFromUrl(url);
+      var extra = pe ? ' data-email="' + esc(pe) + '"' : "";
+      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer" class="hcx-link' + (pe ? " hcx-plink" : "") + '"' + extra + ">" + url + "</a>";
     });
   }
 
@@ -485,6 +488,21 @@
       "#" + ROOT_ID + " .hcx-pcard button:focus-visible{outline:2px solid var(--hcx-primary);outline-offset:2px;}",
       // Phone width: a centred sheet across the screen (beats the inline left/top set by JS).
       "@media (max-width:600px){#" + ROOT_ID + " .hcx-pcard{left:12px !important;right:12px;top:50% !important;width:auto;max-width:none;transform:translateY(-50%);}}",
+      // Profile link preview inside a message bubble (received = neutral, sent = on the blue bubble).
+      "#" + ROOT_ID + " .hcx-lp{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;max-width:320px;box-sizing:border-box;border-radius:10px;background:var(--hcx-hover);border:1px solid var(--hcx-border);border-left:3px solid var(--hcx-primary);color:var(--hcx-text);}",
+      "#" + ROOT_ID + " .hcx-lp .hcx-av.lp-av{width:36px;height:36px;font-size:13px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-who{flex:1;min-width:0;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-name{font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-sub{font-size:12px;color:var(--hcx-muted);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-btn{flex:none;padding:5px 10px;border-radius:8px;border:1px solid var(--hcx-primary);background:transparent;color:var(--hcx-primary);font:600 12px var(--hcx-font);cursor:pointer;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-btn:hover{background:var(--hcx-primary);color:#fff;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-btn:focus-visible{outline:2px solid var(--hcx-primary);outline-offset:2px;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-lp{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);border-left-color:#fff;color:#fff;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-lp .lp-sub{color:rgba(255,255,255,.82);}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-lp .lp-btn{border-color:rgba(255,255,255,.85);color:#fff;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-lp .lp-btn:hover{background:#fff;color:var(--hcx-primary);}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-lp .lp-btn:focus-visible{outline-color:#fff;}",
+      "@media (max-width:600px){#" + ROOT_ID + " .hcx-lp{max-width:100%;padding:7px 8px;gap:8px;}#" + ROOT_ID + " .hcx-lp .lp-btn{padding:4px 8px;font-size:11.5px;}}",
       "#" + ROOT_ID + " .hcx-starpop .row{display:flex;}",
       "#" + ROOT_ID + " .hcx-starpop .row button{display:flex;flex-direction:column;align-items:center;gap:3px;border:none;background:transparent;color:var(--hcx-text);font:500 11.5px inherit;font-family:inherit;padding:6px 9px;border-radius:8px;cursor:pointer;white-space:nowrap;}",
       "#" + ROOT_ID + " .hcx-starpop .row button + button{border-left:1px solid var(--hcx-line,#eef2f7);border-radius:0;}",
@@ -1414,6 +1432,9 @@
         // a poll or a hover/click to turn them green.
         renderList();
         refreshHeaderPresence();
+        // Messages may have rendered before contacts arrived: redraw once so
+        // profile-link previews appear (renderMessages keeps the scroll position).
+        if (state.messages && state.messages.length) renderMessages();
       })
       .catch(function (e) {
         console.warn("[hcx] contacts load failed", e);
@@ -2006,7 +2027,7 @@
         '<div class="qt">' + esc(m.reply_to_text || "") + "</div></div>";
     }
 
-    var body = quote + attachmentHTML(m) + (m.message ? highlightMentions(linkify(m.message)) : "");
+    var body = quote + attachmentHTML(m) + (m.message ? highlightMentions(linkify(m.message)) + profilePreviewsHTML(m.message) : "");
     body += reactionsHTML(m);
     if (m.reply_count > 0 && m.id != null) {
       body += '<div><button class="hcx-threadlink" data-act="thread-open" data-mid="' + esc(m.id) + '">' +
@@ -2959,7 +2980,7 @@
     function line(x, cls) {
       var who = x.sender_email === state.me.email ? "You" : (x.sender_name || x.sender_email);
       return '<div class="' + cls + '"><b>' + esc(who) + "</b><small>" + esc(fmtTimeOf(msgDate(x))) + "</small><div>" +
-        (x.is_deleted ? "<i>This message was deleted</i>" : highlightMentions(linkify(x.message || (x.attachment_name ? "📎 " + x.attachment_name : "")))) + "</div></div>";
+        (x.is_deleted ? "<i>This message was deleted</i>" : highlightMentions(linkify(x.message || (x.attachment_name ? "📎 " + x.attachment_name : ""))) + profilePreviewsHTML(x.message)) + "</div></div>";
     }
     var html =
       '<div class="hcx-modal-h"><h3>Thread</h3><button class="hcx-modal-x" data-act="modal-close">' + ICON.close + "</button></div>" +
@@ -5084,6 +5105,16 @@
       }
       // Avatar / name → contact card. A second click on the same avatar just closes it
       // (the pointerdown before this click already closed the open card).
+      // A pasted HRMS profile link → the contact card, no page reload.
+      // Ctrl/Cmd/Shift/Alt-click keep the browser's normal new-tab behaviour
+      // (middle-click fires auxclick, not click, so it's untouched too).
+      var plink = t.closest ? t.closest("a.hcx-plink") : null;
+      if (plink && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        var pshut = state.pcardShut;
+        if (pshut && pshut.opener === plink && new Date().getTime() - pshut.at < 600) return;
+        return openProfileCard(plink.getAttribute("data-email"), plink);
+      }
       if (act === "profile") {
         var shut = state.pcardShut;
         if (shut && shut.opener === actEl && new Date().getTime() - shut.at < 600) return;
@@ -5740,6 +5771,49 @@
   }
   function findContact(email) {
     return (state.contacts || []).find(function (c) { return c && sameEmail(c.email, email); }) || null;
+  }
+
+  // ── Profile link previews (Cliq-style card under a pasted profile link).
+  // escapedUrl comes from linkify(), i.e. already HTML-escaped (& is &amp;).
+  // Returns the email ONLY for a link on this very origin + /employees/chat?profile=…;
+  // any other host returns "" so a foreign link can never look like an HRMS card.
+  function profileEmailFromUrl(escapedUrl) {
+    var raw = String(escapedUrl || "")
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+      .replace(/&#039;/g, "'").replace(/&amp;/g, "&");
+    var u;
+    try { u = new URL(raw); } catch (_) { return ""; }
+    if (u.origin !== location.origin) return "";
+    if (u.pathname !== "/employees/chat" && u.pathname !== "/employees/chat/") return "";
+    // Trailing sentence punctuation ("…?profile=a@b.com.") is not part of the email.
+    return (u.searchParams.get("profile") || "").trim().replace(/[.,;:!?)]+$/, "");
+  }
+
+  // Up to 3 previews per message, one per person, built ONLY from local data
+  // (state.contacts, or my own session) — never fetches the URL. Unknown → nothing.
+  function profilePreviewsHTML(text) {
+    if (!text || text.indexOf("http") === -1) return "";
+    var urls = esc(text).match(/https?:\/\/[^\s<]+/g) || [];
+    var seen = {}, out = "", count = 0;
+    for (var i = 0; i < urls.length && count < 3; i++) {
+      var email = profileEmailFromUrl(urls[i]);
+      if (!email || seen[email.toLowerCase()]) continue;
+      seen[email.toLowerCase()] = true;
+      var me = state.me && sameEmail(email, state.me.email);
+      var c = me
+        ? { email: state.me.email, name: state.me.name || state.me.email, profilePic: "", designation: "", department: "" }
+        : findContact(email);
+      if (!c) continue;
+      var name = c.name || c.email;
+      var sub = [c.designation, c.department].filter(Boolean).join(" · ");
+      out +=
+        '<div class="hcx-lp">' + avatarHTML(name, c.email, c.profilePic, "lp-av", c.email) +
+        '<div class="lp-who"><div class="lp-name" title="' + esc(name) + '">' + esc(me ? name + " (You)" : name) + "</div>" +
+        (sub ? '<div class="lp-sub" title="' + esc(sub) + '">' + esc(sub) + "</div>" : "") + "</div>" +
+        '<button type="button" class="lp-btn" data-act="profile" data-email="' + esc(c.email) + '">View profile</button></div>';
+      count++;
+    }
+    return out;
   }
   // Attributes that make an avatar / name open the card (mouse and keyboard).
   function profileAttrs(email, name) {
