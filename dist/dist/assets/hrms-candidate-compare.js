@@ -826,7 +826,7 @@
          so trim it here too. Together these keep the full label on one
          line at any width down to the mobile breakpoint. */
       '.cc-stats .stat-card{padding:12px 8px;min-width:0;}',
-      '.cc-stats .stat-label{font-size:8px!important;letter-spacing:0!important;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;}',
+      '.cc-stats .stat-label{font-size:12px!important;letter-spacing:0!important;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;}',
       /* Mobile */
       '.cc-mobile-hint{display:none;}',
       '@media (max-width: 768px){' +
@@ -849,7 +849,7 @@
         /* KPI cards: two per row, compact */
         '.content .stat-grid.cc-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px;}' +
         '.cc-stats .stat-card{padding:10px 12px;min-width:0;}' +
-        '.cc-stats .stat-label{font-size:9px!important;margin-bottom:4px;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;}' +
+        '.cc-stats .stat-label{font-size:12px!important;margin-bottom:4px;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;}' +
         '.cc-stats .stat-value{font-size:22px;}' +
         '.cc-stats .stat-sub,.cc-stats .stat-trend{font-size:10px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
         /* Edit Filters / Edit Columns: a bottom sheet sized to its content */

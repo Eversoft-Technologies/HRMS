@@ -80,7 +80,7 @@
       '.ot-table th{text-align:left;font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;padding:8px 10px;border-bottom:1px solid var(--border2);white-space:nowrap}',
       '.ot-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}',
       '.ot-table tr:hover td{background:var(--bg3)}',
-      '.ot-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}',
+      '.ot-num{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}',
       '.ot-muted{color:var(--text3)}.ot-small{font-size:11.5px}',
       '.ot-name{font-weight:600}',
       '.ot-nowrap{white-space:nowrap}',

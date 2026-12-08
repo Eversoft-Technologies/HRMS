@@ -1523,6 +1523,12 @@
       'letter-spacing:.5px;color:var(--haa-muted);text-align:left;padding:9px 12px}',
       '.haa-back .haa-tbl td{padding:9px 12px;border-top:1px solid var(--haa-line2);font-size:13px;',
       'color:var(--haa-text2)}',
+      '.haa-back #haa-asg-tbl{table-layout:fixed;min-width:980px}',
+      '.haa-back #haa-asg-tbl td{vertical-align:middle}',
+      '.haa-back #haa-asg-tbl tr.haa-asg-edit-row td{vertical-align:top}',
+      '.haa-back #haa-asg-tbl .haa-asg-edit-in{height:40px}',
+      '.haa-back #haa-asg-tbl .haa-asg-actions{display:flex;justify-content:flex-end;gap:6px;white-space:nowrap}',
+      '.haa-back #haa-asg-tbl .haa-asg-actions .haa-btn{padding:6px 6px}',
       /* ── form controls ──────────────────────────────────────────────── */
       '.haa-back .haa-in{padding:8px 10px;border:1px solid var(--haa-in-line);border-radius:7px;',
       'font-size:13px;font-family:inherit;box-sizing:border-box;width:100%;',
@@ -2089,7 +2095,9 @@
       var status = from > todayIso ? '<span class="haa-pill" style="background:var(--haa-info-bg);color:var(--haa-info-fg)">Upcoming</span>'
         : (!to || to >= todayIso) ? '<span class="haa-pill" style="background:var(--haa-ok-bg,#dcfce7);color:var(--haa-ok-fg,#166534)">Current</span>'
         : '<span class="haa-pill" style="background:var(--haa-chip);color:var(--haa-text2)">Ended</span>';
+      var employeeName = nameOf[a.email] || a.email;
       if ((!to || to >= todayIso) && from <= todayIso) shiftOf[a.email] = sh ? sh.name : (a.shiftName || '');
+      var editing = String(state.editingAssignmentId) === String(a.id);
       var timing = '—';
       if (sh) {
         var tSt = String(sh.startTime || sh.start_time || '').slice(0, 5);
@@ -2102,8 +2110,24 @@
             (conv.dayDiff >= 1 ? ' <span style="font-size:11px;color:var(--haa-faint)">(next day)</span>' : '');
         }
       }
-      return '<tr data-search="' + esc(((nameOf[a.email] || '') + ' ' + (a.email || '')).toLowerCase()) + '">' +
-        '<td>' + esc(nameOf[a.email] || a.email) + (nameOf[a.email] ? '<div style="font-size:11px;color:var(--haa-faint)">' + esc(a.email) + '</div>' : '') + ' ' + status + '</td><td>' + esc(sh ? sh.name : (a.shiftName || '—')) + '</td>' +
+      if (editing) {
+        var inlineShiftOptions = state.shifts.map(function (shift) {
+          return '<option value="' + shift.id + '"' + (String(shift.id) === String(a.shiftId || a.shift) ? ' selected' : '') + '>' + esc(shift.name) + '</option>';
+        }).join('');
+        var inlineTimezoneOptions = SHIFT_TIMEZONES.map(function (tz) {
+          return '<option value="' + tz[0] + '"' + (String(tz[0]) === String(a.timezone || 'IST') ? ' selected' : '') + '>' + esc(tz[1]) + '</option>';
+        }).join('');
+        return '<tr class="haa-asg-edit-row" data-assignment-row="' + a.id + '" data-search="' + esc(((employeeName || '') + ' ' + (a.email || '')).toLowerCase()) + '">' +
+          '<td><input class="haa-in haa-asg-edit-in" data-inline-asg-name="' + a.id + '" value="' + esc(employeeName) + '">' + (nameOf[a.email] ? '<div style="font-size:11px;color:var(--haa-faint)">' + esc(a.email) + '</div>' : '') + ' ' + status + '</td>' +
+          '<td><select class="haa-in haa-asg-edit-in" data-inline-asg-shift="' + a.id + '">' + inlineShiftOptions + '</select></td>' +
+          '<td><select class="haa-in haa-asg-edit-in" data-inline-asg-tz="' + a.id + '">' + inlineTimezoneOptions + '</select><div style="font-size:11px;color:var(--haa-faint);margin-top:4px">' + timing + '</div></td>' +
+          '<td><input class="haa-in haa-asg-edit-in" type="date" data-inline-asg-from="' + a.id + '" value="' + esc(from) + '"></td>' +
+          '<td><input class="haa-in haa-asg-edit-in" type="date" data-inline-asg-to="' + a.id + '" value="' + esc(to) + '"></td>' +
+          '<td><div class="haa-asg-actions"><button class="haa-btn" data-save-asg="' + a.id + '">Save</button><button class="haa-btn sec" data-cancel-asg="' + a.id + '">Cancel</button></div></td>' +
+          '</tr>';
+      }
+      return '<tr data-assignment-row="' + a.id + '" data-search="' + esc(((employeeName || '') + ' ' + (a.email || '')).toLowerCase()) + '">' +
+        '<td>' + esc(employeeName) + (nameOf[a.email] ? '<div style="font-size:11px;color:var(--haa-faint)">' + esc(a.email) + '</div>' : '') + ' ' + status + '</td><td>' + esc(sh ? sh.name : (a.shiftName || '—')) + '</td>' +
         '<td>' + timing + '</td>' +
         '<td>' + esc(a.effectiveFrom || a.effective_from || '') + '</td>' +
         '<td>' + esc(a.effectiveTo || a.effective_to || 'open-ended') + '</td>' +
@@ -2135,12 +2159,11 @@
       '<div><label class="haa-lbl">Effective from</label><input class="haa-in" id="haa-a-from" type="date"></div>' +
       '<div><label class="haa-lbl">Until (optional)</label><input class="haa-in" id="haa-a-to" type="date"></div>' +
       '</div><div style="margin-top:12px;display:flex;gap:8px;align-items:center"><button class="haa-btn" id="haa-a-add"' +
-      (state.shifts.length ? '' : ' disabled') + '>' + (state.editingAssignmentId != null ? 'Update assignment' : 'Assign') + '</button>' +
-      '<button class="haa-btn sec" id="haa-a-cancel" style="' + (state.editingAssignmentId != null ? '' : 'display:none;') + '">Cancel edit</button></div></div>' +
+      (state.shifts.length ? '' : ' disabled') + '>Assign</button></div></div>' +
       (state.assignments.length
         ? '<input class="haa-in" id="haa-asg-search" type="text" placeholder="Search employee…" ' +
           'autocomplete="off" style="max-width:280px;margin-bottom:10px" value="' + esc(state.asgSearch || '') + '">' +
-          '<table class="haa-tbl" id="haa-asg-tbl"><thead><tr><th>Employee</th><th>Shift</th><th>Timing</th><th>From</th><th>Until</th><th></th></tr></thead><tbody>' +
+          '<table class="haa-tbl" id="haa-asg-tbl"><colgroup><col><col><col><col><col><col></colgroup><thead><tr><th>Employee</th><th>Shift</th><th>Timing</th><th>From</th><th>Until</th><th></th></tr></thead><tbody>' +
           asg + '<tr id="haa-asg-empty-row" style="display:none"><td colspan="6" class="haa-empty"></td></tr>' +
           '</tbody></table>' +
           '<div id="haa-asg-pager"></div>'
@@ -2379,6 +2402,7 @@
   function bindAsgPager(body) {
     var tbl = body.querySelector('#haa-asg-tbl');
     if (!tbl) return;
+    setAsgColumnWidths(tbl);
     var searchEl = body.querySelector('#haa-asg-search');
     if (searchEl) {
       searchEl.addEventListener('input', function () {
@@ -2388,6 +2412,120 @@
       });
     }
     applyAsgPager(body);
+  }
+
+  function setAsgColumnWidths(table) {
+    var columns = table.querySelectorAll('colgroup col');
+    var widths = state.editingAssignmentId != null
+      ? ['17.6%', '17.6%', '17.6%', '17.6%', '17.6%', '12%']
+      : ['22%', '15%', '19%', '14%', '14%', '16%'];
+    for (var i = 0; i < columns.length; i++) columns[i].style.width = widths[i];
+  }
+
+  function bindAssignmentRowEvents(row) {
+    var editButton = row.querySelector('[data-edit-asg]');
+    if (editButton) editButton.onclick = function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var id = editButton.getAttribute('data-edit-asg');
+      var assignment = state.assignments.find(function (item) { return String(item.id) === String(id); });
+      if (!assignment) return toast('Could not find that shift assignment. Refresh and try again.', true);
+      var previousId = state.editingAssignmentId;
+      state.editingAssignmentId = assignment.id;
+      if (previousId != null && String(previousId) !== String(id)) replaceAssignmentRow(previousId);
+      replaceAssignmentRow(id, true);
+    };
+
+    var cancelButton = row.querySelector('[data-cancel-asg]');
+    if (cancelButton) cancelButton.onclick = function (e) {
+      e.preventDefault();
+      var id = cancelButton.getAttribute('data-cancel-asg');
+      state.editingAssignmentId = null;
+      replaceAssignmentRow(id, true);
+    };
+
+    var saveButton = row.querySelector('[data-save-asg]');
+    if (!saveButton) return;
+    saveButton.onclick = function (e) {
+      e.preventDefault();
+      var id = saveButton.getAttribute('data-save-asg');
+      var assignment = state.assignments.find(function (item) { return String(item.id) === String(id); });
+      if (!assignment) return toast('Could not find that shift assignment. Refresh and try again.', true);
+      var nameInput = row.querySelector('[data-inline-asg-name="' + id + '"]');
+      var shiftSelect = row.querySelector('[data-inline-asg-shift="' + id + '"]');
+      var timezoneSelect = row.querySelector('[data-inline-asg-tz="' + id + '"]');
+      var fromInput = row.querySelector('[data-inline-asg-from="' + id + '"]');
+      var toInput = row.querySelector('[data-inline-asg-to="' + id + '"]');
+      var shiftId = parseInt(shiftSelect.value, 10);
+      var employeeName = nameInput.value.trim();
+      var from = fromInput.value;
+      var to = toInput.value;
+      if (!employeeName) return toast('Employee name is required', true);
+      if (!from || !shiftId) return toast('Shift and start date are required', true);
+      if (to && to < from) return toast('The end date cannot be before the start date', true);
+      saveButton.disabled = true;
+      saveButton.textContent = 'Saving…';
+      var rosterEntry = state.roster.find(function (employee) {
+        return employee.email === assignment.email;
+      });
+      var originalEmployeeName = rosterEntry && rosterEntry.name ? rosterEntry.name : assignment.email;
+      var nameChanged = employeeName !== originalEmployeeName;
+      var employeeNameSaved = false;
+      var saveName = nameChanged
+        ? api('/api/users/' + encodeURIComponent(assignment.email), {
+            method: 'PUT',
+            body: JSON.stringify({ name: employeeName })
+          }).then(function () { employeeNameSaved = true; })
+        : Promise.resolve();
+      saveName.then(function () {
+        return api('/api/shift-assignments/' + encodeURIComponent(id), {
+          method: 'PUT',
+          body: JSON.stringify({
+            email: assignment.email, shift: shiftId, shiftId: shiftId,
+            effectiveFrom: from, effective_from: from,
+            effectiveTo: to || null, effective_to: to || null,
+            timezone: timezoneSelect.value || 'IST'
+          })
+        });
+      }).then(function () {
+        state.editingAssignmentId = null;
+        toast('Shift assignment updated');
+        loadAll();
+      }).catch(function (error) {
+        saveButton.disabled = false;
+        saveButton.textContent = 'Save';
+        if (employeeNameSaved) {
+          loadAll().then(function () {
+            toast('Employee name updated, but shift assignment could not be saved: ' + error.message, true);
+          });
+        } else {
+          toast(error.message, true);
+        }
+      });
+    };
+  }
+
+  function replaceAssignmentRow(id, focusEditor) {
+    var overlay = document.getElementById(OVERLAY_ID);
+    var body = overlay && overlay.querySelector('.haa-body');
+    var currentRow = body && body.querySelector('#haa-asg-tbl [data-assignment-row="' + id + '"]');
+    if (!currentRow) return;
+    var temp = document.createElement('div');
+    temp.innerHTML = shiftsHtml();
+    var replacement = temp.querySelector('[data-assignment-row="' + id + '"]');
+    if (!replacement) return;
+    currentRow.parentNode.replaceChild(replacement, currentRow);
+    var table = body.querySelector('#haa-asg-tbl');
+    if (table) setAsgColumnWidths(table);
+    bindAssignmentRowEvents(replacement);
+    applyAsgPager(body);
+    if (focusEditor) {
+      var focusTarget = replacement.querySelector('[data-inline-asg-name], [data-edit-asg]');
+      if (focusTarget) {
+        if (replacement.scrollIntoView) replacement.scrollIntoView({ block: 'nearest' });
+        try { focusTarget.focus({ preventScroll: true }); } catch (_) { focusTarget.focus(); }
+      }
+    }
   }
 
   function employeePicker() {
@@ -3207,48 +3345,7 @@
 
     bindAsgPager(body);
 
-    function fillAssignmentForm(assignment) {
-      setRosterCombobox('haa-a-email', assignment.email);
-      body.querySelector('#haa-a-shift').value = assignment.shiftId || assignment.shift || '';
-      body.querySelector('#haa-a-tz').value = assignment.timezone || 'IST';
-      body.querySelector('#haa-a-from').value = assignment.effectiveFrom || assignment.effective_from || '';
-      body.querySelector('#haa-a-to').value = assignment.effectiveTo || assignment.effective_to || '';
-      body.querySelector('#haa-a-add').textContent = 'Update assignment';
-      body.querySelector('#haa-a-cancel').style.display = '';
-    }
-
-    function clearAssignmentForm() {
-      state.editingAssignmentId = null;
-      setRosterCombobox('haa-a-email', '');
-      body.querySelector('#haa-a-shift').value = state.shifts.length ? state.shifts[0].id : '';
-      body.querySelector('#haa-a-tz').value = 'IST';
-      body.querySelector('#haa-a-from').value = '';
-      body.querySelector('#haa-a-to').value = '';
-      body.querySelector('#haa-a-add').textContent = 'Assign';
-      body.querySelector('#haa-a-cancel').style.display = 'none';
-    }
-
-    var editingAssignment = !body.querySelector('#haa-a-add') || state.editingAssignmentId == null
-      ? null
-      : state.assignments.find(function (assignment) {
-          return String(assignment.id) === String(state.editingAssignmentId);
-        });
-    if (editingAssignment) fillAssignmentForm(editingAssignment);
-
-    body.querySelectorAll('[data-edit-asg]').forEach(function (button) {
-      button.onclick = function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        var id = button.getAttribute('data-edit-asg');
-        var assignment = state.assignments.find(function (item) { return String(item.id) === String(id); });
-        if (!assignment) return toast('Could not find that shift assignment. Refresh and try again.', true);
-        state.editingAssignmentId = assignment.id;
-        fillAssignmentForm(assignment);
-      };
-    });
-
-    var cancelAssignmentEdit = body.querySelector('#haa-a-cancel');
-    if (cancelAssignmentEdit) cancelAssignmentEdit.onclick = clearAssignmentForm;
+    body.querySelectorAll('#haa-asg-tbl tr[data-assignment-row]').forEach(bindAssignmentRowEvents);
 
     var aAdd = body.querySelector('#haa-a-add');
     if (aAdd) aAdd.onclick = function () {
@@ -3257,11 +3354,10 @@
       var tz = val('haa-a-tz') || 'IST';
       if (!email || !from || !shiftId) return toast('Employee, shift and start date are required', true);
       if (to && to < from) return toast('The end date cannot be before the start date', true);
-      var editingId = state.editingAssignmentId;
       aAdd.disabled = true;
-      aAdd.textContent = editingId == null ? 'Assigning…' : 'Updating…';
-      api(editingId == null ? '/api/shift-assignments' : '/api/shift-assignments/' + encodeURIComponent(editingId), {
-        method: editingId == null ? 'POST' : 'PUT',
+      aAdd.textContent = 'Assigning…';
+      api('/api/shift-assignments', {
+        method: 'POST',
         body: JSON.stringify({
           email: email, shift: shiftId, shiftId: shiftId,
           effectiveFrom: from, effective_from: from,
@@ -3269,12 +3365,11 @@
           timezone: tz
         })
       }).then(function () {
-        state.editingAssignmentId = null;
-        toast(editingId == null ? 'Shift assigned' : 'Shift assignment updated');
+        toast('Shift assigned');
         loadAll();
       }).catch(function (e) {
         aAdd.disabled = false;
-        aAdd.textContent = state.editingAssignmentId == null ? 'Assign' : 'Update assignment';
+        aAdd.textContent = 'Assign';
         toast(e.message, true);
       });
     };
