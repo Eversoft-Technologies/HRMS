@@ -76,6 +76,11 @@
     keepScroll: false, // next renderMessages() must not jump to the bottom
     forceBottom: false,// next renderMessages() must end at the bottom (open / own send)
     prefetchAt: {},    // roomId -> when we last prefetched it (hover / touch)
+    remForm: null,     // Create / Edit Reminder overlay view-model (see openReminderForm)
+    remView: null,     // ⏰ Reminders view view-model (see openReminders)
+    remDue: 0,         // due reminders: badge on the ⏰ Reminders row
+    remCountAt: 0,     // when the badge count was last fetched (at most once a minute)
+    remCountSeq: 0,
   };
 
   // ───────────────────────────────────────────── helpers: session / api
@@ -331,6 +336,9 @@
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="8 5 19 12 8 19 8 5"/></svg>',
     copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
     goto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+    // Reminders (⋯ → Set Reminder, ⏰ Reminders view)
+    alarm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 15"/><path d="M5 3 2 6"/><path d="M22 6l-3-3"/><path d="M6.4 19.2 4 21"/><path d="M17.6 19.2 20 21"/></svg>',
+    at: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></svg>',
   };
 
   // Languages offered by the Translate tool (code → label). Must match the
@@ -364,6 +372,7 @@
     var old = document.getElementById("hrms-chat-styles");
     if (old) old.remove();
     if (document.getElementById("hcx-styles")) return;
+    var RX = "#" + ROOT_ID + " ";   // selector prefix for the reminder rules
     var css = [
       "#" + PAGE_ID + "{position:relative;overflow:hidden;}",
       // Palette is bound to the app's own theme tokens (--accent, --surface,
@@ -879,8 +888,107 @@
       "#" + ROOT_ID + " .hcx-mini.danger{color:#ef4444;border-color:rgba(239,68,68,.4);}",
       "#" + ROOT_ID + " .hcx-hint{font-size:12.5px;color:var(--hcx-muted);background:var(--hcx-bg);border:1px solid var(--hcx-border);border-radius:9px;padding:8px 10px;margin-bottom:12px;}",
 
+      // ── Create Reminder overlay (⋯ → Plan → Set Reminder), like Cliq: dark
+      // backdrop, white title, one white bar with ⏰ / @ / SET.
+      RX + ".hcx-rem-bg{position:absolute;inset:0;z-index:45;background:rgba(15,23,42,.62);display:flex;align-items:flex-start;justify-content:center;padding:12vh 20px 20px;}",
+      RX + ".hcx-rem-wrap{width:100%;max-width:760px;position:relative;}",
+      RX + ".hcx-rem-title{color:#fff;font-size:22px;font-weight:600;margin:0 0 12px;display:flex;align-items:center;}",
+      RX + ".hcx-rem-x{margin-left:auto;background:transparent;border:none;color:#fff;opacity:.8;width:34px;height:34px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;}",
+      RX + ".hcx-rem-x:hover{background:rgba(255,255,255,.14);opacity:1;}",
+      RX + ".hcx-rem-x svg{width:20px;height:20px;}",
+      RX + ".hcx-rem-bar{position:relative;display:flex;align-items:center;gap:8px;background:var(--hcx-surface);border-radius:12px;padding:10px 12px 10px 18px;box-shadow:0 18px 50px rgba(0,0,0,.35);}",
+      RX + ".hcx-rem-text{flex:1;min-width:0;border:none;outline:none;background:transparent;color:var(--hcx-text);font-family:inherit;font-size:17px;padding:10px 0;}",
+      RX + ".hcx-rem-sep{width:1px;align-self:stretch;background:var(--hcx-border);margin:0 4px;}",
+      RX + ".hcx-rem-when{border:1px solid var(--hcx-border);background:var(--hcx-hover);color:var(--hcx-text);border-radius:8px;padding:6px 10px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;}",
+      RX + ".hcx-rem-ib{position:relative;width:40px;height:40px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--hcx-text);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;}",
+      RX + ".hcx-rem-ib:hover," + RX + ".hcx-rem-ib.open{background:var(--hcx-hover);}",
+      RX + ".hcx-rem-ib.has{background:var(--hcx-primary);color:#fff;}",
+      RX + ".hcx-rem-ib svg{width:22px;height:22px;}",
+      RX + ".hcx-rem-ib .cnt{position:absolute;top:-6px;right:-6px;min-width:14px;height:14px;padding:0 3px;border-radius:99px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid var(--hcx-surface);box-sizing:content-box;}",
+      RX + ".hcx-rem-set{height:40px;padding:0 16px;border-radius:9px;border:none;background:var(--hcx-primary);color:#fff;font-family:inherit;font-size:14px;font-weight:700;letter-spacing:.3px;cursor:pointer;flex-shrink:0;}",
+      RX + ".hcx-rem-set:disabled{opacity:.45;cursor:default;}",
+      RX + ".hcx-rem-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;}",
+      RX + ".hcx-rem-chip{display:inline-flex;align-items:center;gap:4px;background:var(--hcx-surface);color:var(--hcx-text);border-radius:99px;padding:3px 4px 3px 10px;font-size:12.5px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.2);}",
+      RX + ".hcx-rem-chip button{border:none;background:transparent;color:var(--hcx-muted);width:22px;height:22px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;}",
+      RX + ".hcx-rem-chip button:hover{background:var(--hcx-hover);color:var(--hcx-danger);}",
+      RX + ".hcx-rem-chip button svg{width:12px;height:12px;}",
+      RX + ".hcx-rem-for{color:rgba(255,255,255,.85);font-size:12.5px;}",
+      RX + ".hcx-rem-err{margin-top:8px;color:#fff;background:rgba(185,28,28,.85);border-radius:8px;padding:7px 10px;font-size:13px;font-weight:600;}",
+      RX + ".hcx-rem-err:empty{display:none;}",
+      RX + ".hcx-rem-pop{position:absolute;top:calc(100% + 8px);right:0;z-index:2;width:340px;max-width:100%;background:var(--hcx-surface);color:var(--hcx-text);border:1px solid var(--hcx-border);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.35);padding:14px;}",
+      RX + ".hcx-rem-pop label{display:flex;align-items:center;gap:12px;font-size:13.5px;font-weight:700;margin-bottom:10px;}",
+      RX + ".hcx-rem-pop label span{width:42px;flex-shrink:0;}",
+      RX + ".hcx-rem-pop label .hcx-input{flex:1;}",
+      RX + ".hcx-rem-perr{color:var(--hcx-danger);font-size:12.5px;font-weight:600;margin:-2px 0 8px;}",
+      RX + ".hcx-rem-perr:empty{display:none;}",
+      RX + ".hcx-rem-pf{display:flex;border-top:1px solid var(--hcx-border);margin:4px -14px -14px;}",
+      RX + ".hcx-rem-pf button{flex:1;height:44px;border:none;background:transparent;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;color:var(--hcx-primary);}",
+      RX + ".hcx-rem-pf button.clear{color:var(--hcx-danger);border-right:1px solid var(--hcx-border);border-radius:0 0 0 12px;}",
+      RX + ".hcx-rem-pf button.save{border-radius:0 0 12px 0;}",
+      RX + ".hcx-rem-pf button:hover{background:var(--hcx-hover);}",
+      RX + ".hcx-rem-ph{font-size:13.5px;font-weight:700;margin:12px 0 6px;}",
+      RX + ".hcx-rem-plist{max-height:300px;overflow-y:auto;margin:0 -6px;}",
+      RX + ".hcx-rem-prow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;cursor:pointer;}",
+      RX + ".hcx-rem-prow:hover," + RX + ".hcx-rem-prow.on{background:var(--hcx-hover);}",
+      RX + ".hcx-rem-prow .hcx-mid{flex:1;min-width:0;}",
+      RX + ".hcx-rem-prow .nm{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      RX + ".hcx-rem-prow .em{font-size:12px;color:var(--hcx-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      RX + ".hcx-rem-prow .ck{width:20px;height:20px;border-radius:50%;border:2px solid var(--hcx-border);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#fff;}",
+      RX + ".hcx-rem-prow.sel .ck{background:var(--hcx-primary);border-color:var(--hcx-primary);}",
+      RX + ".hcx-rem-prow .ck svg{width:11px;height:11px;}",
+      RX + ".hcx-rem-pnote{font-size:12px;color:var(--hcx-danger);font-weight:600;margin-top:6px;}",
+      RX + ".hcx-rem-pnote:empty{display:none;}",
+      // ── ⏰ Reminders view (chat list → ⏰ Reminders), Cliq's For me / Assigned to others.
+      RX + ".hcx-remav{background:linear-gradient(135deg,#f59e0b,#ef4444)!important;color:#fff;}",
+      RX + ".hcx-remav svg{width:20px;height:20px;}",
+      RX + ".hcx-remtabs{display:flex;gap:4px;padding:8px 18px 0;background:var(--hcx-surface);border-bottom:1px solid var(--hcx-border);}",
+      RX + ".hcx-remtab{border:none;border-bottom:2px solid transparent;background:transparent;color:var(--hcx-muted);font-family:inherit;font-size:13.5px;font-weight:600;padding:9px 14px;border-radius:9px 9px 0 0;cursor:pointer;margin-bottom:-1px;}",
+      RX + ".hcx-remtab.on{color:var(--hcx-primary);border-bottom-color:var(--hcx-primary);background:rgba(37,99,235,.1);}",
+      RX + ".hcx-rembody{flex:1;overflow-y:auto;padding:16px 18px;}",
+      RX + ".hcx-remsec{font-size:13px;font-weight:700;margin:4px 0 10px;}",
+      RX + ".hcx-remcard{background:var(--hcx-surface);border:1px solid var(--hcx-border);border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 8px rgba(15,23,42,.06);font-size:14px;line-height:1.6;}",
+      RX + ".hcx-remcard .txt{font-weight:700;word-break:break-word;}",
+      RX + ".hcx-remcard .sub{font-size:12.5px;color:var(--hcx-muted);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;}",
+      RX + ".hcx-remcard .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px;}",
+      RX + ".hcx-rembtn{height:32px;padding:0 12px;border-radius:7px;border:1px solid var(--hcx-border);background:var(--hcx-surface);color:var(--hcx-text);font-family:inherit;font-size:13px;cursor:pointer;}",
+      RX + ".hcx-rembtn:hover{background:var(--hcx-hover);border-color:var(--hcx-primary);}",
+      RX + ".hcx-remlink{border:none;background:transparent;color:var(--hcx-primary);font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline;}",
+      RX + ".hcx-remday{font-size:13px;font-weight:700;margin:16px 0 2px;}",
+      RX + ".hcx-remday:first-child{margin-top:4px;}",
+      RX + ".hcx-remrow{display:flex;align-items:flex-start;gap:12px;padding:10px 4px;border-bottom:1px solid var(--hcx-border);}",
+      RX + ".hcx-remrow .body{flex:1;min-width:0;}",
+      RX + ".hcx-remrow .txt{font-size:14px;word-break:break-word;}",
+      RX + ".hcx-remrow .meta{font-size:12.5px;color:var(--hcx-muted);margin-top:3px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;}",
+      RX + ".hcx-remrow .when{display:inline-flex;align-items:center;gap:4px;}",
+      RX + ".hcx-remrow .when svg{width:14px;height:14px;}",
+      RX + ".hcx-remrow.over .txt," + RX + ".hcx-remrow.over .when{color:var(--hcx-danger);}",
+      RX + ".hcx-remrow.done .txt{text-decoration:line-through;color:var(--hcx-muted);}",
+      RX + ".hcx-remrow .acts{display:flex;flex-wrap:wrap;gap:6px;flex-shrink:0;}",
+      RX + ".hcx-remck{width:22px;height:22px;border-radius:50%;border:2px solid var(--hcx-primary);background:transparent;cursor:pointer;flex-shrink:0;margin-top:1px;display:flex;align-items:center;justify-content:center;color:#fff;padding:0;}",
+      RX + ".hcx-remck:hover{background:rgba(37,99,235,.15);}",
+      RX + ".hcx-remck.on{background:var(--hcx-primary);cursor:default;}",
+      RX + ".hcx-remck svg{width:11px;height:11px;}",
+      RX + ".hcx-remicon{width:22px;height:22px;flex-shrink:0;color:var(--hcx-muted);margin-top:1px;}",
+      RX + ".hcx-remrow.over .hcx-remicon{color:var(--hcx-danger);}",
+      RX + ".hcx-remppl{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}",
+      RX + ".hcx-remp{font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--hcx-hover);color:var(--hcx-muted);}",
+      RX + ".hcx-remp.ok{background:rgba(22,163,74,.14);color:#16a34a;}",
+      RX + ".hcx-remnote{font-size:12.5px;color:var(--hcx-muted);margin:10px 0 0;}",
+      RX + ".hcx-remfoot{display:flex;justify-content:center;padding:10px;background:var(--hcx-surface);border-top:1px solid var(--hcx-border);}",
+      RX + ".hcx-remdone{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--hcx-border);background:var(--hcx-surface);color:var(--hcx-text);border-radius:10px;padding:7px 14px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;}",
+      RX + ".hcx-remdone.on{background:var(--hcx-primary);border-color:var(--hcx-primary);color:#fff;}",
+      RX + ".hcx-remdone svg{width:13px;height:13px;}",
+
       // Touch screens (no hover): keep the outline star faintly visible so it can be tapped.
       "@media (hover: none){",
+      // Reminders: bigger tap targets.
+      "  " + RX + ".hcx-rembtn{height:40px;padding:0 14px;}",
+      "  " + RX + ".hcx-remck{width:30px;height:30px;}",
+      "  " + RX + ".hcx-remrow .acts .hcx-mini{height:36px;padding:0 12px;}",
+      "  " + RX + ".hcx-rem-prow{padding:12px 10px;}",
+      "  " + RX + ".hcx-rem-chip button{width:30px;height:30px;}",
+      "  " + RX + ".hcx-rem-ib," + RX + ".hcx-rem-set{height:44px;}",
+      "  " + RX + ".hcx-remdone{padding:10px 16px;}",
       "  #" + ROOT_ID + " .hcx-starbtn{visibility:visible;opacity:.5;}",
       // Media window: Download / ⋯ stay visible on tiles and rows so they can be tapped.
       "  #" + ROOT_ID + " .hcx-mhover{visibility:visible;opacity:1;}",
@@ -911,6 +1019,16 @@
       "  #" + ROOT_ID + " .hcx-hicon svg{width:16px;height:16px;}",
       "  #" + ROOT_ID + " .hcx-hbtn{font-size:0;gap:0;padding:0;width:36px;height:36px;justify-content:center;flex-shrink:0;}",
       "  #" + ROOT_ID + " .hcx-hbtn svg{width:17px;height:17px;}",
+      // Reminders on a narrow screen: the bar wraps, popovers use the full width.
+      "  " + RX + ".hcx-rem-bg{padding:9vh 10px 10px;}",
+      "  " + RX + ".hcx-rem-title{font-size:18px;}",
+      "  " + RX + ".hcx-rem-bar{flex-wrap:wrap;padding:8px 10px 8px 14px;gap:6px;}",
+      "  " + RX + ".hcx-rem-text{flex-basis:100%;font-size:15px;}",
+      "  " + RX + ".hcx-rem-sep{display:none;}",
+      "  " + RX + ".hcx-rem-when{margin-right:auto;}",
+      "  " + RX + ".hcx-rem-pop{left:0;right:0;width:auto;}",
+      "  " + RX + ".hcx-remtabs{padding:6px 10px 0;}",
+      "  " + RX + ".hcx-rembody{padding:12px;}",
       "}",
     ].join("\n");
     var el = document.createElement("style");
@@ -941,6 +1059,10 @@
         "<p style=\"margin:0;font-size:14px;\">Your session was not found — log in again to use chat.</p></div></div>";
       return;
     }
+
+    // A fresh mount starts without the reminders view / overlay of an earlier one.
+    state.remView = null;
+    state.remForm = null;
 
     var root = document.createElement("div");
     root.id = ROOT_ID;
@@ -1008,6 +1130,10 @@
   }
 
   function refreshRooms() {
+    // A bell click while the chat is open may change the URL with pushState,
+    // which fires no popstate and maybe no DOM change: catch ?reminders=1 here.
+    checkReminderLink();
+    refreshReminderCount(false);   // at most once a minute
     if (state.tab === "threads") loadThreads();
     if (state.tab === "pins") loadMyPins();
     apiGet("/api/chat/rooms?email=" + encodeURIComponent(state.me.email))
@@ -1329,6 +1455,7 @@
         renderList();
         applyDeepLink();
         updateNavBadge();
+        refreshReminderCount(true);
       });
   }
 
@@ -1458,6 +1585,8 @@
     if (state.tab === "people") return renderPeopleList(list);
     var rooms = roomsForTab();
     rooms = sortPinned(rooms);
+    // Fixed "⏰ Reminders" entry at the top of the Chats list.
+    var remEntry = state.tab === "direct" ? reminderEntryHTML() : "";
 
     if (!rooms.length) {
       var msg =
@@ -1466,11 +1595,11 @@
           : state.tab === "channels"
           ? "No channels yet.<small>Create one with the + button, or Browse public channels.</small>"
           : "No direct chats yet.<small>Start one with the + button.</small>";
-      list.innerHTML = '<div class="hcx-empty">' + msg + "</div>";
+      list.innerHTML = remEntry + '<div class="hcx-empty">' + msg + "</div>";
       return;
     }
 
-    list.innerHTML = rooms
+    list.innerHTML = remEntry + rooms
       .map(function (r) {
         var isCh = !!r.is_group;
         var name = r.display_name || r.name || "Chat";
@@ -1504,6 +1633,7 @@
   function openRoom(roomId) {
     var room = state.rooms.find(function (r) { return String(r.id) === String(roomId); });
     if (!room) return;
+    state.remView = null;   // opening a chat leaves the ⏰ Reminders view
     state.activeRoomId = room.id;
     state.activeRoom = room;
     room.unread = 0;
@@ -2889,10 +3019,742 @@
     }).catch(function (e) { if (btn) { btn.disabled = false; btn.textContent = "Join"; } alert(e.message); });
   }
 
+  // ───────────────────────────────────────────── reminders
+  // API: /api/chat/reminders (api/chat_extras.py). Two screens:
+  //   • the Create / Edit Reminder overlay  → state.remForm  (openReminderForm)
+  //   • the ⏰ Reminders view in the conversation area → state.remView (openReminders)
+  // Times: the server sends remind_in_seconds (the viewer's own due time, on
+  // the server's clock). remStamp() turns it into a local timestamp (_due, ms)
+  // once, when the item arrives, so re-renders never drift.
+  var REM_MAX_PEOPLE = 20;
+  var REM_TEXT_MAX = 500;
+  var REM_SNOOZES = [{ min: 15, label: "15 mins" }, { min: 60, label: "1 Hour" }, { min: 1440, label: "1 Day" }];
+
+  function remStamp(x) {
+    if (x) x._due = Date.now() + (Number(x.remind_in_seconds) || 0) * 1000;
+    return x;
+  }
+  function remOwn(x) {
+    return ((x && x.assignees) || []).find(function (a) { return mediaIsMe(a.email); }) || null;
+  }
+  // The reminder's own time (not my snooze): my snooze minus the gap between
+  // the snooze and remind_at. Both come from the same server clock.
+  function remBaseDate(x) {
+    var own = remOwn(x);
+    if (own && own.snoozed_until) {
+      var a = parseDate(x.remind_at), s = parseDate(own.snoozed_until);
+      if (a && s) return new Date(x._due - (s.getTime() - a.getTime()));
+    }
+    return new Date(x._due);
+  }
+  function remOverdue(x, due) {
+    var own = remOwn(x);
+    if (own && own.completed_at) return false;
+    return (due || new Date(x._due)).getTime() < Date.now();
+  }
+  function remFirstName() {
+    var n = String(state.me.name || "").trim();
+    return n ? n.split(/\s+/)[0] : String(state.me.email || "").split("@")[0];
+  }
+  function remContact(email) {
+    var e = String(email || "").toLowerCase();
+    return (state.contacts || []).find(function (c) { return String(c.email || "").toLowerCase() === e; }) || null;
+  }
+  // "Today, 10:30 AM" / "Tomorrow, 10:30 AM" / "11 Dec 2026, 10:30 AM" (viewer's timezone).
+  function remWhen(d) {
+    var t = new Date();
+    if (mediaDayStr(d) === mediaDayStr(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1))) return "Tomorrow, " + fmtTimeOf(d);
+    return mediaWhen(d);
+  }
+  // "Friday, 04 Dec 2026", like Cliq's reminders list.
+  function remDayLabel(d) {
+    return d.toLocaleDateString("en-US", { weekday: "long" }) + ", " + mediaPad(d.getDate()) + " " +
+      d.toLocaleDateString("en-US", { month: "short" }) + " " + d.getFullYear();
+  }
+  // Local Date from "YYYY-MM-DD" + "HH:MM" (null when either is missing / bad).
+  function remLocalDate(day, time) {
+    var d = mediaParseDay(day), m = /^(\d{1,2}):(\d{2})/.exec(time || "");
+    if (!d || !m) return null;
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), +m[1], +m[2], 0, 0);
+  }
+  function remTimeStr(d) { return mediaPad(d.getHours()) + ":" + mediaPad(d.getMinutes()); }
+  function remTouch() { return !!(window.matchMedia && window.matchMedia("(hover: none)").matches); }
+
+  // ── due count → badge on the ⏰ Reminders row (at most once a minute unless forced)
+  function refreshReminderCount(force) {
+    if (!state.me.email || !state.root || !state.root.isConnected) return;
+    var now = Date.now();
+    if (!force && now - (state.remCountAt || 0) < 60000) return;
+    state.remCountAt = now;
+    var seq = ++state.remCountSeq;
+    apiGet("/api/chat/reminders?scope=mine&status=due")
+      .then(function (list) {
+        if (seq !== state.remCountSeq) return;   // a newer count took over
+        remSetDue(Array.isArray(list) ? list.length : 0);
+      })
+      .catch(function () {});
+  }
+  function remSetDue(n) {
+    if (n === state.remDue) return;
+    state.remDue = n;
+    renderList();
+  }
+
+  function reminderEntryHTML() {
+    var q = state.search.toLowerCase().trim();
+    var due = state.remDue || 0;
+    if (q && "reminders".indexOf(q) === -1) return "";
+    if (state.unreadOnly && !due) return "";
+    return '<div class="hcx-row' + (state.remView ? " on" : "") + '" data-act="rem-open" role="button" tabindex="0" aria-label="Reminders' +
+      (due ? ", " + due + " due" : "") + '">' +
+      '<span class="hcx-av hcx-remav">' + ICON.alarm + "</span>" +
+      '<div class="hcx-mid"><div class="hcx-rn">⏰ Reminders</div><div class="hcx-rl">' +
+      (due ? due + (due === 1 ? " reminder" : " reminders") + " due now" : "Your reminders") + "</div></div>" +
+      '<div class="hcx-right">' + (due ? '<span class="hcx-badge" style="background:#ef4444">' + (due > 99 ? "99+" : due) + "</span>" : "") + "</div></div>";
+  }
+
+  // ── ?reminders=1 (the bell notification link). Safe to call often: the
+  // regex runs first, and the parameter is removed BEFORE the view opens, so
+  // the DOM change that opening causes can never open it a second time.
+  function checkReminderLink() {
+    if (!/[?&]reminders=1(&|$)/.test(location.search)) return false;
+    if (!state.booted || !state.root || !state.root.isConnected || state.loadingRooms) return false;
+    try {
+      var qs = new URLSearchParams(location.search);
+      qs.delete("reminders");
+      var rest = qs.toString();
+      history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+    } catch (_) { return false; }   // can't clean the URL → don't risk opening it again and again
+    openReminders();
+    return true;
+  }
+
+  // ── Create / Edit Reminder overlay
+  function remFormEl() { return state.root && state.root.querySelector('[data-role="rem-bg"]'); }
+  function remQ(role) { return state.root && state.root.querySelector('[data-role="' + role + '"]'); }
+
+  // opts.mode: "create" (from ⋯ → Set Reminder, or the view's + button) or "edit" (opts.item).
+  function openReminderForm(opts) {
+    if (!state.root) return;
+    opts = opts || {};
+    closeReminderForm();
+    var edit = opts.mode === "edit" && opts.item;
+    var f = {
+      mode: edit ? "edit" : "create", id: edit ? opts.item.id : null, text: "",
+      day: "", time: "", origDay: "", origTime: "", people: [], roomId: null,
+      pop: null, q: "", idx: 0, err: "", perr: "", pnote: "", busy: false
+    };
+    if (edit) {
+      var x = opts.item, d = remBaseDate(x);
+      f.text = x.text || "";
+      f.day = f.origDay = mediaDayStr(d);
+      f.time = f.origTime = remTimeStr(d);
+      f.people = (x.assignees || []).map(function (a) {
+        return { email: a.email, name: mediaIsMe(a.email) ? "You" : (a.name || a.email) };
+      });
+    } else if (!opts.noRoom) {
+      var room = state.activeRoom;
+      if (room) {
+        f.roomId = room.id;
+        // In a person chat the other person is picked from the start (removable).
+        if (!room.is_group && room.other_email && !mediaIsMe(room.other_email)) {
+          f.people = [{ email: room.other_email, name: room.display_name || room.name || room.other_email }];
+        }
+      }
+    }
+    state.remForm = f;
+    var title = edit ? "Edit Reminder" : "Create Reminder";
+    var bg = document.createElement("div");
+    bg.className = "hcx-rem-bg";
+    bg.setAttribute("data-role", "rem-bg");
+    bg.innerHTML =
+      '<div class="hcx-rem-wrap" role="dialog" aria-modal="true" aria-label="' + title + '">' +
+      '<div class="hcx-rem-title">' + title +
+      '<button type="button" class="hcx-rem-x" data-act="rem-close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="hcx-rem-bar">' +
+      '<input class="hcx-rem-text" data-role="rem-text" maxlength="' + REM_TEXT_MAX + '" autocomplete="off" aria-label="What to be reminded about" ' +
+      'placeholder="@Emma review blog content by today (assign to others)" value="' + esc(f.text) + '">' +
+      '<span class="hcx-rem-sep"></span>' +
+      '<button type="button" class="hcx-rem-when" data-act="rem-time-open" data-role="rem-when" style="display:none"></button>' +
+      '<button type="button" class="hcx-rem-ib" data-act="rem-time-open" data-role="rem-time-btn" aria-label="Choose date and time" title="Date and time">' + ICON.alarm + "</button>" +
+      '<button type="button" class="hcx-rem-ib" data-act="rem-people-open" data-role="rem-people-btn" aria-label="Choose people" title="Assign to people">' + ICON.at +
+      '<span class="cnt" data-role="rem-cnt" style="display:none"></span></button>' +
+      '<button type="button" class="hcx-rem-set" data-act="rem-set" data-role="rem-set">' + (edit ? "SAVE" : "SET") + "</button>" +
+      '<div data-role="rem-pop"></div>' +
+      "</div>" +
+      '<div class="hcx-rem-chips" data-role="rem-chips"></div>' +
+      '<div class="hcx-rem-err" data-role="rem-err" role="alert"></div>' +
+      "</div>";
+    state.root.appendChild(bg);
+    renderRemBar();
+    var input = remQ("rem-text");
+    if (input) { input.focus(); try { input.setSelectionRange(input.value.length, input.value.length); } catch (_) {} }
+  }
+
+  function closeReminderForm() {
+    var el = remFormEl();
+    if (el) el.remove();
+    state.remForm = null;
+  }
+
+  // Redraws everything in the bar except the text box (so typing keeps focus).
+  function renderRemBar() {
+    var f = state.remForm;
+    if (!f || !remFormEl()) return;
+    var when = remQ("rem-when"), d = remLocalDate(f.day, f.time);
+    if (when) {
+      when.style.display = d ? "" : "none";
+      when.textContent = d ? remWhen(d) : "";
+      when.title = d ? "Change date and time" : "";
+    }
+    var tb = remQ("rem-time-btn");
+    if (tb) tb.classList.toggle("open", f.pop === "time");
+    var pb = remQ("rem-people-btn");
+    if (pb) {
+      pb.classList.toggle("has", f.people.length > 0);
+      pb.classList.toggle("open", f.pop === "people");
+      pb.setAttribute("aria-label", "Choose people (" + f.people.length + " chosen)");
+    }
+    var cnt = remQ("rem-cnt");
+    if (cnt) { cnt.style.display = f.people.length ? "" : "none"; cnt.textContent = String(f.people.length); }
+    var set = remQ("rem-set");
+    if (set) {
+      set.disabled = f.busy || !f.text.trim();
+      set.textContent = f.busy ? "…" : (f.mode === "edit" ? "SAVE" : "SET");
+    }
+    var chips = remQ("rem-chips");
+    if (chips) {
+      chips.innerHTML = f.people.length
+        ? f.people.map(function (p) {
+            return '<span class="hcx-rem-chip">' + esc(p.name) +
+              '<button type="button" data-act="rem-chip-x" data-email="' + esc(p.email) + '" aria-label="Remove ' + esc(p.name) + '">' + ICON.close + "</button></span>";
+          }).join("")
+        : '<span class="hcx-rem-for">Just for you</span>';
+    }
+    var err = remQ("rem-err");
+    if (err) err.textContent = f.err || "";
+  }
+
+  function openRemPop(kind) {
+    var f = state.remForm;
+    if (!f) return;
+    f.pop = kind; f.perr = ""; f.pnote = "";
+    if (kind === "people") { f.q = ""; f.idx = 0; }
+    renderRemPop();
+    renderRemBar();
+    var focus = remQ(kind === "time" ? (f.day ? "rem-tm" : "rem-day") : "rem-q");
+    if (focus && !(kind === "people" && remTouch())) focus.focus();
+  }
+
+  function closeRemPop(refocus) {
+    var f = state.remForm;
+    if (!f || !f.pop) return;
+    f.pop = null;
+    renderRemPop();
+    renderRemBar();
+    if (refocus) { var t = remQ("rem-text"); if (t) t.focus(); }
+  }
+
+  function renderRemPop() {
+    var f = state.remForm, box = remQ("rem-pop");
+    if (!f || !box) return;
+    if (f.pop === "time") {
+      var today = mediaDayStr(new Date());
+      box.innerHTML =
+        '<div class="hcx-rem-pop" role="dialog" aria-label="Date and time">' +
+        '<label><span>Date</span><input type="date" class="hcx-input" data-role="rem-day" min="' + today + '" value="' + esc(f.day || today) + '"></label>' +
+        '<label><span>Time</span><input type="time" class="hcx-input" data-role="rem-tm" value="' + esc(f.time) + '"></label>' +
+        '<div class="hcx-rem-perr" data-role="rem-perr" role="alert">' + esc(f.perr) + "</div>" +
+        '<div class="hcx-rem-pf"><button type="button" class="clear" data-act="rem-time-clear">Clear</button>' +
+        '<button type="button" class="save" data-act="rem-time-save">Save</button></div></div>';
+    } else if (f.pop === "people") {
+      box.innerHTML =
+        '<div class="hcx-rem-pop">' +
+        '<input class="hcx-input" data-role="rem-q" type="search" autocomplete="off" placeholder="Search by name or email address" aria-label="Search people">' +
+        '<div class="hcx-rem-ph">Org Users</div>' +
+        '<div class="hcx-rem-plist" data-role="rem-plist" role="listbox" aria-multiselectable="true" aria-label="Org Users"></div>' +
+        '<div class="hcx-rem-pnote" data-role="rem-pnote" role="status"></div></div>';
+      renderRemPeople();
+    } else {
+      box.innerHTML = "";
+    }
+  }
+
+  // Chat contacts (not me) matching the search, at most 200 rows.
+  function remCandidates() {
+    var f = state.remForm, q = (f && f.q || "").toLowerCase().trim();
+    return (state.contacts || []).filter(function (c) {
+      if (!c || !c.email || mediaIsMe(c.email)) return false;
+      return !q || ((c.name || "") + " " + c.email).toLowerCase().indexOf(q) !== -1;
+    }).slice(0, 200);
+  }
+
+  function renderRemPeople() {
+    var f = state.remForm, list = remQ("rem-plist");
+    if (!f || !list) return;
+    var rows = remCandidates();
+    if (f.idx >= rows.length) f.idx = Math.max(0, rows.length - 1);
+    var picked = {};
+    f.people.forEach(function (p) { picked[String(p.email).toLowerCase()] = true; });
+    list.innerHTML = rows.length
+      ? rows.map(function (c, i) {
+          var sel = !!picked[String(c.email).toLowerCase()];
+          return '<div class="hcx-rem-prow' + (sel ? " sel" : "") + (i === f.idx ? " on" : "") + '" role="option" aria-selected="' + sel + '" ' +
+            'data-act="rem-person" data-email="' + esc(c.email) + '" data-i="' + i + '">' +
+            avatarHTML(c.name || c.email, c.email, c.profilePic, "sm", c.email) +
+            '<div class="hcx-mid"><div class="nm">' + esc(c.name || c.email) + '</div><div class="em">' + esc(c.email) + "</div></div>" +
+            '<span class="ck">' + (sel ? ICON.check1 : "") + "</span></div>";
+        }).join("")
+      : '<div class="hcx-empty">' + (state.contacts.length ? "No one matches." : "No people to show yet.") + "</div>";
+    var note = remQ("rem-pnote");
+    if (note) note.textContent = f.pnote || "";
+    var on = list.querySelector(".hcx-rem-prow.on");
+    if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+  }
+
+  function remTogglePerson(email) {
+    var f = state.remForm;
+    if (!f || !email) return;
+    var e = String(email).toLowerCase();
+    var at = f.people.findIndex(function (p) { return String(p.email).toLowerCase() === e; });
+    f.pnote = "";
+    if (at !== -1) {
+      f.people.splice(at, 1);
+    } else if (f.people.length >= REM_MAX_PEOPLE) {
+      f.pnote = "You can choose up to " + REM_MAX_PEOPLE + " people.";
+    } else {
+      var c = remContact(email);
+      f.people.push({ email: c ? c.email : email, name: (c && c.name) || email });
+    }
+    f.err = "";
+    renderRemPeople();
+    renderRemBar();
+  }
+
+  function remRemovePerson(email) {
+    var f = state.remForm;
+    if (!f) return;
+    var e = String(email || "").toLowerCase();
+    f.people = f.people.filter(function (p) { return String(p.email).toLowerCase() !== e; });
+    f.pnote = "";
+    renderRemBar();
+    if (f.pop === "people") renderRemPeople();
+  }
+
+  function remTimeSave() {
+    var f = state.remForm;
+    if (!f) return;
+    var dayEl = remQ("rem-day"), tmEl = remQ("rem-tm");
+    var day = dayEl ? dayEl.value : "", time = tmEl ? tmEl.value : "";
+    var d = remLocalDate(day, time), perr = "";
+    if (!day) perr = "Choose a date.";
+    else if (!time) perr = "Choose a time.";
+    else if (!d) perr = "That date or time isn't valid.";
+    else if (d.getTime() <= Date.now()) perr = "Choose a time in the future.";
+    if (perr) {
+      f.perr = perr;
+      var pe = remQ("rem-perr");
+      if (pe) pe.textContent = perr;
+      return;
+    }
+    f.day = day; f.time = time; f.err = "";
+    closeRemPop(true);
+  }
+
+  function remTimeClear() {
+    var f = state.remForm;
+    if (!f) return;
+    f.day = ""; f.time = "";
+    closeRemPop(true);
+  }
+
+  function remSubmit() {
+    var f = state.remForm;
+    if (!f || f.busy) return;
+    var input = remQ("rem-text");
+    if (input) f.text = input.value;
+    var text = f.text.trim();
+    if (!text) return;
+    var d = remLocalDate(f.day, f.time);
+    if (!d) {   // no time yet: choose one first
+      openRemPop("time");
+      f.perr = "Choose when to be reminded.";
+      var pe = remQ("rem-perr");
+      if (pe) pe.textContent = f.perr;
+      return;
+    }
+    var timeChanged = f.mode === "create" || f.day !== f.origDay || f.time !== f.origTime;
+    if (timeChanged && d.getTime() <= Date.now()) {
+      f.err = "Choose a time in the future.";
+      renderRemBar();
+      return;
+    }
+    var body = { text: text, assignees: f.people.map(function (p) { return p.email; }) };
+    if (timeChanged) body.remind_at = mediaIso(d);   // viewer's offset for that date (DST-safe)
+    var req;
+    if (f.mode === "edit") {
+      req = apiFetch("PATCH", "/api/chat/reminders/" + encodeURIComponent(f.id), body);
+    } else {
+      if (f.roomId != null) body.room_id = f.roomId;
+      req = apiPost("/api/chat/reminders", body);
+    }
+    f.busy = true; f.err = "";
+    renderRemBar();
+    req.then(function () {
+      if (state.remForm !== f) return;
+      closeReminderForm();
+      toast(f.mode === "edit" ? "Reminder updated" : "Reminder set");
+      refreshReminderCount(true);
+      if (state.remView) loadReminders();
+    }).catch(function (e) {
+      if (state.remForm !== f) return;
+      f.busy = false;
+      f.err = (e && e.message) || "Couldn't save the reminder. Please try again.";
+      renderRemBar();
+    });
+  }
+
+  // Keys inside the overlay. Returns true when handled.
+  function remFormKey(e, role) {
+    var f = state.remForm;
+    if (!f || !remFormEl()) return false;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (f.pop) closeRemPop(true); else closeReminderForm();
+      return true;
+    }
+    if (role === "rem-q") {
+      var n = remCandidates().length;
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && n) {
+        e.preventDefault();
+        f.idx = (f.idx + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+        renderRemPeople();
+        return true;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        var row = remCandidates()[f.idx];
+        if (row) remTogglePerson(row.email);
+        return true;
+      }
+      return false;
+    }
+    if (e.key === "Enter" && role === "rem-text") { e.preventDefault(); remSubmit(); return true; }
+    if (e.key === "Enter" && (role === "rem-day" || role === "rem-tm")) { e.preventDefault(); remTimeSave(); return true; }
+    return false;
+  }
+
+  // ── ⏰ Reminders view (For me / Assigned to others), in the conversation area.
+  function remViewEl() { return state.root && state.root.querySelector('[data-role="rem-body"]'); }
+  function remAlive(rv) { return !!rv && state.remView === rv && !!remViewEl(); }
+
+  function openReminders() {
+    if (!state.root) return;
+    var rv = state.remView;
+    if (remAlive(rv)) {
+      // Already open: back to "For me" and reload, don't build it again.
+      rv.tab = "mine"; rv.showDone = false;
+      state.root.classList.add("show-convo");
+      loadReminders();
+      return;
+    }
+    if (state.activeRoomId != null) closeActiveRoom();
+    var main = state.root.querySelector('[data-role="main"]');
+    if (!main) return;
+    state.remView = rv = { tab: "mine", showDone: false, due: [], items: [], loading: true, error: false, seq: 0 };
+    main.innerHTML =
+      '<div class="hcx-head">' +
+      '  <button class="hcx-iconbtn back" data-act="back" title="Back">' + ICON.back + "</button>" +
+      '  <span class="hcx-av lg hcx-remav">' + ICON.alarm + "</span>" +
+      '  <div class="hcx-hinfo"><div class="hcx-hn">Reminders</div><div class="hcx-hm">Your reminders, and the ones you set for others</div></div>' +
+      '  <button class="hcx-hbtn primary" data-act="rem-new" title="Set a reminder">' + ICON.plus + " Set a reminder</button>" +
+      "</div>" +
+      '<div class="hcx-remtabs" role="tablist" data-role="rem-tabs"></div>' +
+      '<div class="hcx-rembody" data-role="rem-body"></div>' +
+      '<div class="hcx-remfoot"><button type="button" class="hcx-remdone" data-act="rem-done-toggle" data-role="rem-done"></button></div>';
+    state.root.classList.add("show-convo");
+    renderList();   // highlight the ⏰ Reminders row
+    loadReminders();
+  }
+
+  function remGet(scope, status) {
+    return apiGet("/api/chat/reminders?scope=" + scope + "&status=" + status)
+      .then(function (list) { return (Array.isArray(list) ? list : []).map(remStamp); });
+  }
+  // "Assigned to others" keeps reminders with at least one person who isn't me.
+  function remForOthers(x) { return (x.assignees || []).some(function (a) { return !mediaIsMe(a.email); }); }
+
+  function loadReminders() {
+    var rv = state.remView;
+    if (!rv) return;
+    var seq = ++rv.seq;
+    rv.loading = true; rv.error = false;
+    renderReminders();
+    var reqs = rv.tab === "mine"
+      ? (rv.showDone ? [remGet("mine", "completed")] : [remGet("mine", "due"), remGet("mine", "upcoming")])
+      : [remGet("created", rv.showDone ? "completed" : "upcoming")];
+    Promise.all(reqs).then(function (res) {
+      if (state.remView !== rv || seq !== rv.seq) return;   // closed, or a newer load took over
+      if (rv.tab === "mine" && !rv.showDone) {
+        rv.due = res[0];
+        var dueIds = {};
+        rv.due.forEach(function (x) { dueIds[x.id] = true; });
+        // "upcoming" also lists due ones: keep only those not delivered yet.
+        rv.items = res[1].filter(function (x) { var own = remOwn(x); return !dueIds[x.id] && !(own && own.notified); });
+        remSetDue(rv.due.length);
+      } else {
+        rv.due = [];
+        rv.items = rv.tab === "mine" ? res[0] : res[0].filter(remForOthers);
+      }
+      rv.loading = false;
+      renderReminders();
+    }).catch(function () {
+      if (state.remView !== rv || seq !== rv.seq) return;
+      rv.loading = false; rv.error = true;
+      renderReminders();
+    });
+  }
+
+  function remFind(rid) {
+    var rv = state.remView;
+    if (!rv) return null;
+    var lists = [rv.due, rv.items];
+    for (var i = 0; i < lists.length; i++) {
+      var at = lists[i].findIndex(function (x) { return String(x.id) === String(rid); });
+      if (at !== -1) return { list: lists[i], at: at, item: lists[i][at], isDue: lists[i] === rv.due };
+    }
+    return null;
+  }
+
+  function renderReminders() {
+    var rv = state.remView, body = remViewEl();
+    if (!rv || !body) return;
+    var tabs = remQ("rem-tabs");
+    if (tabs) {
+      tabs.innerHTML = [["mine", "For me"], ["others", "Assigned to others"]].map(function (t) {
+        var on = rv.tab === t[0];
+        return '<button type="button" role="tab" class="hcx-remtab' + (on ? " on" : "") + '" aria-selected="' + on + '" data-act="rem-tab" data-tab="' + t[0] + '">' + t[1] + "</button>";
+      }).join("");
+    }
+    var done = remQ("rem-done");
+    if (done) {
+      done.classList.toggle("on", rv.showDone);
+      done.setAttribute("aria-pressed", String(rv.showDone));
+      done.innerHTML = ICON.check1 + (rv.showDone ? " Hide completed" : " Show completed");
+    }
+    if (rv.loading && !rv.items.length && !rv.due.length) { body.innerHTML = '<div class="hcx-empty">Loading…</div>'; return; }
+    if (rv.error) {
+      body.innerHTML = '<div class="hcx-empty">Couldn\'t load reminders.<small><button type="button" class="hcx-remlink" data-act="rem-retry">Try again</button></small></div>';
+      return;
+    }
+    var html = "";
+    if (rv.tab === "mine" && !rv.showDone) {
+      if (rv.due.length) html += '<div class="hcx-remsec">Due now</div>' + rv.due.map(remCardHTML).join("");
+      if (rv.items.length) html += (rv.due.length ? '<div class="hcx-remsec" style="margin-top:18px">Upcoming</div>' : "") + remGroupsHTML(rv.items, remMineRowHTML, false);
+      if (!rv.due.length && !rv.items.length) {
+        html = '<div class="hcx-empty">You\'re all caught up.<small>No reminders due and nothing coming up. Use ⋯ → Set Reminder in any chat, or “Set a reminder” above.</small></div>';
+      } else if (!rv.items.length) {
+        html += '<div class="hcx-remnote">Nothing else coming up.</div>';
+      }
+    } else if (rv.tab === "mine") {
+      html = rv.items.length ? remGroupsHTML(rv.items, remMineRowHTML, false)
+        : '<div class="hcx-empty">No completed reminders.<small>Reminders you mark as complete show up here.</small></div>';
+    } else {
+      html = rv.items.length ? remGroupsHTML(rv.items, remOthersRowHTML, true)
+        : rv.showDone
+        ? '<div class="hcx-empty">No completed reminders you set for others.</div>'
+        : '<div class="hcx-empty">You haven\'t set reminders for others.<small>Use the @ button when you set a reminder to assign it to someone.</small></div>';
+    }
+    body.innerHTML = html;
+  }
+
+  // Group rows by their local day (viewer's timezone), in the API's order.
+  function remGroupsHTML(items, rowFn, base) {
+    var groups = [], byKey = {};
+    items.forEach(function (x) {
+      var d = base ? remBaseDate(x) : new Date(x._due);
+      var key = mediaDayStr(d);
+      if (!byKey[key]) { byKey[key] = { label: remDayLabel(d), rows: [] }; groups.push(byKey[key]); }
+      byKey[key].rows.push(rowFn(x, d));
+    });
+    return groups.map(function (g) { return '<div class="hcx-remday">' + esc(g.label) + "</div>" + g.rows.join(""); }).join("");
+  }
+
+  function remRoomHTML(x) {
+    if (!x.room_id || !x.room_label) return "";
+    return "<span>In " + esc(x.room_label) + ' · <button type="button" class="hcx-remlink" data-act="rem-goto" data-room-id="' + esc(x.room_id) + '">Go to chat</button></span>';
+  }
+  function remSetByHTML(x) {
+    return mediaIsMe(x.created_by) ? "" : "<span>Set by " + esc(x.created_by_name || x.created_by) + "</span>";
+  }
+
+  // Due card, like Cliq's Taz message.
+  function remCardHTML(x) {
+    var rid = esc(x.id);
+    var sub = [remSetByHTML(x), remRoomHTML(x)].filter(Boolean).join("");
+    return '<div class="hcx-remcard" data-rid="' + rid + '">' +
+      "<div>Hi " + esc(remFirstName()) + ", here's your reminder!</div>" +
+      '<div class="txt">' + esc(x.text) + "</div>" +
+      (sub ? '<div class="sub">' + sub + "</div>" : "") +
+      "<div>What would you like to do?</div>" +
+      '<div class="acts"><button type="button" class="hcx-rembtn" data-act="rem-complete" data-rid="' + rid + '">Mark as Complete</button>' +
+      "<span>or</span><span>Snooze -</span>" +
+      REM_SNOOZES.map(function (s) {
+        return '<button type="button" class="hcx-rembtn" data-act="rem-snooze" data-rid="' + rid + '" data-min="' + s.min + '">' + s.label + "</button>";
+      }).join("") + "</div></div>";
+  }
+
+  // "For me" row: upcoming (○ to complete) or completed (Undo).
+  function remMineRowHTML(x, d) {
+    var rid = esc(x.id), own = remOwn(x), done = !!(own && own.completed_at);
+    var over = !done && remOverdue(x, d);
+    var others = (x.assignees || []).filter(function (a) { return !mediaIsMe(a.email); });
+    var when = own && own.snoozed_until && !done ? "Snoozed until " + remWhen(d) : fmtTimeOf(d);
+    var meta = '<span class="when">' + ICON.alarm + esc(when) + "</span>" +
+      (others.length ? "<span>With " + esc(others.map(function (a) { return a.name || a.email; }).join(", ")) + "</span>" : "") +
+      remSetByHTML(x) + remRoomHTML(x);
+    return '<div class="hcx-remrow' + (over ? " over" : "") + (done ? " done" : "") + '" data-rid="' + rid + '">' +
+      (done
+        ? '<span class="hcx-remck on" aria-hidden="true">' + ICON.check1 + "</span>"
+        : '<button type="button" class="hcx-remck" data-act="rem-complete" data-rid="' + rid + '" aria-label="Mark as complete" title="Mark as complete"></button>') +
+      '<div class="body"><div class="txt">' + esc(x.text) + '</div><div class="meta">' + meta + "</div></div>" +
+      (done ? '<div class="acts"><button type="button" class="hcx-mini" data-act="rem-undo" data-rid="' + rid + '">Undo</button></div>' : "") +
+      "</div>";
+  }
+
+  // "Assigned to others" row: each person's status, Edit / Delete.
+  function remOthersRowHTML(x, d) {
+    var rid = esc(x.id);
+    var allDone = (x.assignees || []).every(function (a) { return !!a.completed_at; });
+    var over = !allDone && d.getTime() < Date.now();
+    var ppl = (x.assignees || []).map(function (a) {
+      var nm = mediaIsMe(a.email) ? "You" : (a.name || a.email);
+      return a.completed_at
+        ? '<span class="hcx-remp ok">✓ ' + esc(nm) + " · done</span>"
+        : '<span class="hcx-remp">' + esc(nm) + " · waiting</span>";
+    }).join("");
+    return '<div class="hcx-remrow' + (over ? " over" : "") + '" data-rid="' + rid + '">' +
+      '<span class="hcx-remicon">' + ICON.alarm + "</span>" +
+      '<div class="body"><div class="txt">' + esc(x.text) + "</div>" +
+      '<div class="meta"><span class="when">' + esc(remWhen(d)) + "</span>" + remRoomHTML(x) + "</div>" +
+      '<div class="hcx-remppl">' + ppl + "</div></div>" +
+      '<div class="acts">' + (allDone ? "" : '<button type="button" class="hcx-mini" data-act="rem-edit" data-rid="' + rid + '">Edit</button>') +
+      '<button type="button" class="hcx-mini danger" data-act="rem-delete" data-rid="' + rid + '">Delete</button></div></div>';
+  }
+
+  // Take a row out now; put it back (same place) if the request fails.
+  function remOptimistic(rid, request, onOk, failMsg) {
+    var rv = state.remView, hit = remFind(rid);
+    if (!rv || !hit) return;
+    hit.list.splice(hit.at, 1);
+    if (hit.isDue) remSetDue(rv.due.length);
+    renderReminders();
+    request().then(function (res) {
+      refreshReminderCount(true);
+      if (onOk) onOk(res, hit.item);
+    }).catch(function (e) {
+      if (state.remView === rv) {
+        hit.list.splice(Math.min(hit.at, hit.list.length), 0, hit.item);
+        if (hit.isDue) remSetDue(rv.due.length);
+        renderReminders();
+      }
+      toast((e && e.message) || failMsg);
+    });
+  }
+
+  function remPostUrl(rid, what) { return "/api/chat/reminders/" + encodeURIComponent(rid) + "/" + what; }
+
+  function remComplete(rid) {
+    remOptimistic(rid, function () { return apiPost(remPostUrl(rid, "complete"), {}); }, function () {
+      toast("Marked as complete", "Undo", function () { remUncomplete(rid); });
+    }, "Couldn't mark it as complete.");
+  }
+
+  function remUncomplete(rid) {
+    apiPost(remPostUrl(rid, "uncomplete"), {}).then(function () {
+      refreshReminderCount(true);
+      if (state.remView) loadReminders();
+    }).catch(function (e) { toast((e && e.message) || "Couldn't undo."); });
+  }
+
+  function remSnooze(rid, minutes) {
+    var s = REM_SNOOZES.find(function (o) { return o.min === minutes; });
+    if (!s) return;
+    remOptimistic(rid, function () { return apiPost(remPostUrl(rid, "snooze"), { minutes: minutes }); }, function () {
+      toast("Snoozed for " + s.label.toLowerCase());
+      if (state.remView) loadReminders();   // it shows again under Upcoming
+    }, "Couldn't snooze the reminder.");
+  }
+
+  function remUndo(rid) {
+    remOptimistic(rid, function () { return apiPost(remPostUrl(rid, "uncomplete"), {}); }, function () {
+      toast("Moved back to your reminders");
+    }, "Couldn't undo.");
+  }
+
+  function remDelete(rid) {
+    if (!confirm("Delete this reminder for everyone?")) return;
+    remOptimistic(rid, function () { return apiFetch("DELETE", "/api/chat/reminders/" + encodeURIComponent(rid)); }, function () {
+      toast("Reminder deleted");
+    }, "Couldn't delete the reminder.");
+  }
+
+  function remGoTo(roomId) {
+    if (!openRoomAt(roomId)) toast("That chat isn't available any more.");
+  }
+
+  // Every data-act starting with "rem-".
+  function handleRemAct(act, el, e) {
+    var rid = el.getAttribute("data-rid");
+    var rv = state.remView, f = state.remForm;
+    switch (act) {
+      case "rem-open": return openReminders();
+      case "rem-new": return openReminderForm({ mode: "create", noRoom: true });
+      case "rem-close": return closeReminderForm();
+      case "rem-time-open":
+        if (!f) return;
+        return f.pop === "time" ? closeRemPop(true) : openRemPop("time");
+      case "rem-people-open":
+        if (!f) return;
+        return f.pop === "people" ? closeRemPop(true) : openRemPop("people");
+      case "rem-time-save": return remTimeSave();
+      case "rem-time-clear": return remTimeClear();
+      case "rem-person":
+        if (!f) return;
+        f.idx = Number(el.getAttribute("data-i")) || 0;
+        remTogglePerson(el.getAttribute("data-email"));
+        if (!remTouch()) { var q = remQ("rem-q"); if (q) q.focus(); }
+        return;
+      case "rem-chip-x": e.stopPropagation(); return remRemovePerson(el.getAttribute("data-email"));
+      case "rem-set": return remSubmit();
+      case "rem-tab":
+        if (!rv) return;
+        rv.tab = el.getAttribute("data-tab") === "others" ? "others" : "mine";
+        rv.showDone = false; rv.items = []; rv.due = [];
+        return loadReminders();
+      case "rem-done-toggle":
+        if (!rv) return;
+        rv.showDone = !rv.showDone; rv.items = []; rv.due = [];
+        return loadReminders();
+      case "rem-retry": return loadReminders();
+      case "rem-complete": return remComplete(rid);
+      case "rem-snooze": return remSnooze(rid, Number(el.getAttribute("data-min")));
+      case "rem-undo": return remUndo(rid);
+      case "rem-delete": return remDelete(rid);
+      case "rem-edit":
+        var hit = remFind(rid);
+        if (hit) openReminderForm({ mode: "edit", item: hit.item });
+        return;
+      case "rem-goto": return remGoTo(el.getAttribute("data-room-id"));
+    }
+  }
+
   // ── deep link: /employees/chat?room=<id>&msg=<id> (mention notifications)
   // Also /employees/chat?tab=pins|direct|channels|threads|people — used by the
   // chat shortcut bar at the bottom of the HRMS sidebar (hrms-chat-dock.js).
+  // And /employees/chat?reminders=1 (reminder bell notifications).
   function applyDeepLink() {
+    checkReminderLink();
     var qs;
     try { qs = new URLSearchParams(location.search); } catch (_) { return; }
     var tab = qs.get("tab");
@@ -4187,6 +5049,14 @@
       if (act !== "mention-pick") closeMentionPop();
       // Media window dropdowns close on any click outside them and their buttons.
       if (state.mediaView && state.mediaView.pop && !(t.closest && (t.closest(".hcx-mpop") || t.closest("[data-mpop-anchor]")))) closeMediaPop();
+      // Reminder overlay: a click on the dark backdrop closes it; a click
+      // outside an open ⏰ / @ popover closes that popover.
+      if (state.remForm) {
+        if (t.classList && t.classList.contains("hcx-rem-bg")) return closeReminderForm();
+        if (state.remForm.pop && !(t.closest && t.closest(".hcx-rem-pop")) &&
+            act !== "rem-time-open" && act !== "rem-people-open") closeRemPop(false);
+      }
+      if (act && act.indexOf("rem-") === 0) return handleRemAct(act, actEl, e);
       if (act && act.indexOf("menu-") === 0 && act !== "menu-schedule") return handleMenuAct(act, actEl);
       if (act === "react-open") {
         e.stopPropagation();
@@ -4381,11 +5251,29 @@
       if (e.target.getAttribute("data-role") === "media-search") {
         onMediaSearch(e.target.value);
       }
+      if (e.target.getAttribute("data-role") === "rem-text" && state.remForm) {
+        state.remForm.text = e.target.value;
+        state.remForm.err = "";
+        renderRemBar();
+      }
+      if (e.target.getAttribute("data-role") === "rem-q" && state.remForm) {
+        state.remForm.q = e.target.value;
+        state.remForm.idx = 0;
+        renderRemPeople();
+      }
     });
 
     // Keyboard: Enter to send; in the edit box Enter saves, Esc cancels.
     root.addEventListener("keydown", function (e) {
       var role = e.target.getAttribute && e.target.getAttribute("data-role");
+      // Reminder overlay first: Esc closes a popover, then the overlay.
+      if (state.remForm && remFormKey(e, role)) return;
+      // Enter / Space on the focused "⏰ Reminders" row opens it.
+      if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute && e.target.getAttribute("data-act") === "rem-open") {
+        e.preventDefault();
+        openReminders();
+        return;
+      }
       // View Media Files: Esc closes the viewer, then an open dropdown, then the window.
       if (e.key === "Escape" && (state.root.querySelector(".hcx-mviewer") || mediaBoxEl())) {
         e.preventDefault();
@@ -4891,7 +5779,10 @@
       });
     } else {
       // Sections: add items to these lists. A heading shows only if its list has items.
-      var plan = [menuItem("menu-schedule", ICON.calendar, "Schedule Meeting")];
+      var plan = [
+        menuItem("menu-schedule", ICON.calendar, "Schedule Meeting"),
+        menuItem("menu-reminder", ICON.alarm, "Set Reminder")
+      ];
       var info = [];
       info.push(menuItem("menu-media", ICON.image, "View Media Files"));
       info.push(menuItem("menu-starred", ICON.star, "Starred Messages"));
@@ -4952,6 +5843,7 @@
     if (act === "menu-common") return openChatsInCommon();
     if (act === "menu-media") return openMedia();
     if (act === "menu-starred") return openStarred();
+    if (act === "menu-reminder") return openReminderForm({ mode: "create" });
     if (act === "menu-mute-set") return muteRoom(room.id, parseInt(el.getAttribute("data-mins"), 10));
     if (act === "menu-mute-off") return unmuteRoom(room.id);
   }
@@ -5028,8 +5920,17 @@
     var page = getPage();
     if (page && !page.querySelector("#" + ROOT_ID)) {
       boot();
+    } else if (page) {
+      // Already mounted: a bell click may have changed the URL to ?reminders=1
+      // without a reload. checkReminderLink() tests the URL with one regex
+      // first, so this stays cheap although it runs on every DOM change.
+      checkReminderLink();
     }
   }
+  // Back / Forward to a ?reminders=1 entry while the chat is open.
+  window.addEventListener("popstate", function () {
+    if (getPage()) checkReminderLink();
+  });
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () {
       watch();
