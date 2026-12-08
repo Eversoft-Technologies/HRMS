@@ -1724,10 +1724,10 @@
       '  <div class="hcx-toolswrap">' +
       '    <button class="hcx-attachbtn" data-act="tools" data-role="tools-btn" aria-label="Chat tools" aria-haspopup="menu" aria-expanded="false" title="More tools">' + ICON.caretUp + "</button>" +
       '    <div class="hcx-toolsmenu" data-role="tools-menu" role="menu" style="display:none">' +
-      '      <button data-act="tool-file" role="menuitem" aria-label="Attach a file">' + ICON.paperclip + "<span>File</span></button>" +
-      '      <button data-act="tool-camera" role="menuitem" aria-label="Take a photo">' + ICON.camera + "<span>Camera</span></button>" +
-      '      <button data-act="tool-translate" role="menuitem" aria-label="Translate message">' + ICON.globe + "<span>Translate</span></button>" +
-      '      <button data-act="tool-emoji" role="menuitem" aria-label="Insert emoji">' + ICON.smile + "<span>Emoji</span></button>" +
+      '      <button class="hcx-tbtn" data-act="tool-file" role="menuitem" aria-label="Attach a file">' + ICON.paperclip + "<span>File</span></button>" +
+      '      <button class="hcx-tbtn" data-act="tool-camera" role="menuitem" aria-label="Take a photo">' + ICON.camera + "<span>Camera</span></button>" +
+      '      <button class="hcx-tbtn" data-act="tool-translate" role="menuitem" aria-label="Translate message">' + ICON.globe + "<span>Translate</span></button>" +
+      '      <button class="hcx-tbtn" data-act="tool-emoji" role="menuitem" aria-label="Insert emoji">' + ICON.smile + "<span>Emoji</span></button>" +
       "    </div>" +
       "  </div>" +
       '  <button class="hcx-attachbtn" data-act="mic" data-role="mic" aria-label="Speech to text" title="Dictate (speech to text)">' + ICON.mic + "</button>" +
@@ -4233,10 +4233,10 @@
     closePopovers();
     menu.style.display = "flex";
     menu.innerHTML =
-      '<button data-act="tool-file" role="menuitem" aria-label="Attach a file">' + ICON.paperclip + "<span>File</span></button>" +
-      '<button data-act="tool-camera" role="menuitem" aria-label="Take a photo">' + ICON.camera + "<span>Camera</span></button>" +
-      '<button data-act="tool-translate" role="menuitem" aria-label="Translate message">' + ICON.globe + "<span>Translate</span></button>" +
-      '<button data-act="tool-emoji" role="menuitem" aria-label="Insert emoji">' + ICON.smile + "<span>Emoji</span></button>";
+      '<button class="hcx-tbtn" data-act="tool-file" role="menuitem" aria-label="Attach a file">' + ICON.paperclip + "<span>File</span></button>" +
+      '<button class="hcx-tbtn" data-act="tool-camera" role="menuitem" aria-label="Take a photo">' + ICON.camera + "<span>Camera</span></button>" +
+      '<button class="hcx-tbtn" data-act="tool-translate" role="menuitem" aria-label="Translate message">' + ICON.globe + "<span>Translate</span></button>" +
+      '<button class="hcx-tbtn" data-act="tool-emoji" role="menuitem" aria-label="Insert emoji">' + ICON.smile + "<span>Emoji</span></button>";
     btn.innerHTML = ICON.caretDown;
     btn.classList.add("on");
     btn.setAttribute("aria-expanded", "true");
@@ -4317,7 +4317,7 @@
     var body = hasText
       ? '<div class="lh">Translate to</div>' +
         TRANSLATE_LANGS.map(function (l) {
-          return '<button type="button" data-act="lang-pick" data-lang="' + l.code + '">' + esc(l.label) + "</button>";
+          return '<button type="button" class="hcx-lbtn" data-act="lang-pick" data-lang="' + l.code + '">' + esc(l.label) + "</button>";
         }).join("")
       : '<div class="lh">Translate</div><div style="padding:6px 10px;font-size:12.5px;color:var(--hcx-muted)">Type a message first, then pick a language.</div>';
     mountPopover(body, "hcx-langpop");
@@ -5755,9 +5755,10 @@
   // ───────────────────────────────────────────── room ⋯ menu (Cliq-style sections + delete / leave)
   // One menu button: icon tile + label. opts.danger = red, opts.attrs = extra
   // attributes, opts.chev = "›" arrow on the right (needs ICON.chevR).
+  // Always has a class: responsive.css centres class-less buttons on ≤600px screens.
   function menuItem(act, icon, label, opts) {
     opts = opts || {};
-    return '<button data-act="' + act + '"' + (opts.attrs || "") + (opts.danger ? ' class="danger"' : "") + ">" +
+    return '<button class="hcx-mbtn' + (opts.danger ? " danger" : "") + '" data-act="' + act + '"' + (opts.attrs || "") + ">" +
       '<span class="hcx-mi">' + icon + "</span><span>" + label + "</span>" +
       (opts.chev && ICON.chevR ? '<span class="hcx-chev">' + ICON.chevR + "</span>" : "") + "</button>";
   }
@@ -5813,7 +5814,7 @@
       items = items + (items && rest ? '<div class="hcx-mdiv"></div>' : "") + rest;
     }
 
-    if (!items) items = '<button disabled style="opacity:.6">No actions</button>';
+    if (!items) items = '<button class="hcx-mbtn" disabled style="opacity:.6">No actions</button>';
     menu.classList.add("cliq");
     menu.innerHTML = items;
   }
