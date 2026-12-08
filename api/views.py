@@ -2590,6 +2590,13 @@ def user_detail(request, email):
         if body.get('name'):
             obj.full_name = str(body['name']).strip()
             obj.initials = make_initials(obj.full_name)
+            UserProfile.objects.update_or_create(
+                email=email,
+                defaults={
+                    'first_name': obj.full_name.split()[0],
+                    'last_name': ' '.join(obj.full_name.split()[1:]),
+                },
+            )
         if body.get('password'):
             obj.password = make_password(body['password'])
         if body.get('role'):

@@ -482,6 +482,7 @@
       'position:sticky;top:0;z-index:2;background:var(--bg2,#141b26)}',
       '.bss-table td{padding:11px 14px;border-bottom:1px solid var(--border2,#1d2634);white-space:nowrap;text-align:center}',
       '#bs-table-wrap .bss-table th,#bs-table-wrap .bss-table td{text-align:left}',
+      '#bss-table-wrap .bss-sub-table th,#bss-table-wrap .bss-sub-table td{box-sizing:border-box;text-align:left!important;vertical-align:middle}',
       /* Tech Stack tends to run long (many comma-separated skills) — give it
          roughly double the width of a normal column, but still clip with an
          ellipsis rather than wrapping/stretching the table; the full value
@@ -1772,7 +1773,7 @@
         cols.map(function (c) { return '<td>' + subCell(r, c.key, ri) + '</td>'; }).join('') +
       '</tr>';
     }).join('');
-    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+    return '<div class="bss-wrap"><table class="bss-table bss-sub-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
   function renderSubmissions() {
