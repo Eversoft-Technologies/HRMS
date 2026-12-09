@@ -212,6 +212,11 @@ def normalize_questions(raw):
             if not item['options']:
                 item['type'] = 'text'
                 item.pop('options')
+        if q.get('knockout'):
+            from .ats import clean_knockout
+            ko = clean_knockout(q.get('knockout'), item['type'], item.get('options'))
+            if ko:
+                item['knockout'] = ko
         out.append(item)
     return out
 
@@ -368,6 +373,11 @@ def public_fields(job, s):
     return out
 
 
+def public_questions(questions):
+    """Questions as the public form sees them: without the knockout rules."""
+    return [{k: v for k, v in q.items() if k != 'knockout'} for q in questions]
+
+
 def job_questions(job, s):
     cf = job.custom_fields if isinstance(job.custom_fields, dict) else {}
     if isinstance(cf.get('applicationQuestions'), list):
@@ -399,7 +409,7 @@ def job_public(job, s, full=False):
     if full:
         d['description'] = job.description or ''
         d['fields'] = public_fields(job, s)
-        d['questions'] = job_questions(job, s)
+        d['questions'] = public_questions(job_questions(job, s))
     else:
         desc = re.sub(r'\s+', ' ', job.description or '').strip()
         d['summary'] = (desc[:180] + '…') if len(desc) > 180 else desc
@@ -954,7 +964,8 @@ def public_apply(request):
         return reply(_msg('You have sent several applications in a short time. Please try again later.',
                           429, 'RATE_LIMITED'))
 
-    clean, errors = validate_application(body, job_questions(job, s))
+    questions = job_questions(job, s)
+    clean, errors = validate_application(body, questions)
     if not _bool(body.get('consent')):
         errors['consent'] = 'Please agree to the privacy notice so we can process your application.'
     raw, mime, rname, rerr = check_resume(body.get('resume'))
@@ -987,6 +998,8 @@ def public_apply(request):
             resume_sha256=sha, source=source, source_detail=detail, status='new', consent=True, ip_hash=iph,
             **clean)
         JobPost.objects.filter(pk=job.pk).update(applicants=F('applicants') + 1)
+        from .ats import apply_screening
+        apply_screening(app, questions)
         transaction.on_commit(lambda: _run_side_effects(app.id))
     return reply(Response({
         'ok': True, 'id': app.id, 'reference': f'APP-{app.id:06d}',
@@ -1093,6 +1106,7 @@ def app_row(a):
         'resumeName': a.resume_name,
         'hasResume': bool(a.resume_sha256),
         'resumeScoreId': a.resume_score_id,
+        'knockedOut': bool(a.knockouts),
         'createdAt': _iso(a.created_at),
         'updatedAt': _iso(a.updated_at),
     }
@@ -1139,8 +1153,16 @@ def recruit_applications(request):
     total = qs.count()
     page = max(_to_int(request.query_params.get('page'), 1), 1)
     size = min(max(_to_int(request.query_params.get('pageSize'), 50), 1), 200)
-    items = [app_row(a) for a in qs.order_by('-created_at', '-id')[(page - 1) * size: page * size]]
-    return Response({'items': items, 'total': total, 'page': page, 'pageSize': size,
+    rows = list(qs.order_by('-created_at', '-id')[(page - 1) * size: page * size])
+    from . import ats
+    blind = request.query_params.get('blind') == '1'
+    dups = {} if blind else ats.duplicate_counts(rows)
+    items = []
+    for a in rows:
+        d = app_row(a)
+        d['duplicates'] = dups.get(a.id, 0)
+        items.append(ats.mask_row(d) if blind else d)
+    return Response({'items': items, 'total': total, 'page': page, 'pageSize': size, 'blind': blind,
                      'counts': {k: counts.get(k, 0) for k in STATUSES}})
 
 
@@ -1157,6 +1179,8 @@ def recruit_meta(request):
         'jobs': [{'id': j.id, 'code': j.code, 'title': j.title, 'status': j.status} for j in jobs],
         'statuses': STATUSES, 'sources': list(SOURCES), 'transitions': TRANSITIONS,
         'canEdit': _can(user, EDIT), 'canOnboard': _can(user, EDIT) and _can(user, 'onboarding.create'),
+        'canOffer': _can(user, 'offer.manage'),
+        'blindByDefault': __import__('hrms_plus.ats', fromlist=['get_settings']).get_settings()['blindByDefault'],
         'publicBase': public_base(request),
     })
 
@@ -1216,7 +1240,11 @@ def recruit_application_detail(request, pk):
         app = _get_app(pk, request)
         if not app:
             return _msg('Application not found.', 404, 'NOT_FOUND')
-        return Response(app_detail(app, user))
+        d = app_detail(app, user)
+        if request.query_params.get('blind') == '1':
+            from .ats import mask_row
+            d = mask_row(d)
+        return Response(d)
 
     email, user, err = _require(request, EDIT)
     if err:

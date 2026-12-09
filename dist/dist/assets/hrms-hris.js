@@ -1480,6 +1480,40 @@
     var name = nameEl ? (nameEl.textContent || '').trim() : email;
     showDeleteConfirmation(tr, email, name);
   }
+  function listNameOf(u) {
+    return ((u.firstName || '') + ' ' + (u.lastName || '')).trim() || u.email || '';
+  }
+  // listCache: name key -> [{ name, email, dept, level }]. Two employees can share a
+  // name, so every candidate is kept; the last one no longer overwrites the rest.
+  function cacheOptions(key) {
+    return listCache && Object.prototype.hasOwnProperty.call(listCache, key) ? listCache[key] : [];
+  }
+  function addListEntry(entry) {
+    var key = listNameKey(entry.name);
+    var email = String(entry.email || '').trim().toLowerCase();
+    if (!key || !email) return;
+    if (!listCache) listCache = {};
+    var bucket = cacheOptions(key).filter(function (o) { return o.email !== email; });
+    bucket.push({ name: entry.name, email: email, dept: entry.dept || '', level: entry.level || '' });
+    listCache[key] = bucket;
+  }
+  // Email for one list row. The React row's own data-hris-email is exact and wins. The
+  // name cache is the fallback, and only when it resolves to a single employee once
+  // department and level are compared. An ambiguous name stays unbound rather than
+  // opening the wrong profile.
+  function listRowEmail(tr, key) {
+    var bound = tr.getAttribute('data-hris-email');
+    if (bound) return bound;
+    var options = cacheOptions(key);
+    if (options.length === 1) return options[0].email;
+    if (!options.length) return '';
+    var dept = tr.children[1] ? (tr.children[1].textContent || '').trim() : '';
+    var level = tr.children[3] ? (tr.children[3].textContent || '').trim() : '';
+    var matches = options.filter(function (o) {
+      return (!dept || !o.dept || o.dept === dept) && (!level || !o.level || o.level === level);
+    });
+    return matches.length === 1 ? matches[0].email : '';
+  }
   function decorateList() {
     var table = document.querySelector('.content table');
     if (!table) return;
@@ -1492,41 +1526,65 @@
     loadListPermissions();
     var unmatched = false;
     rows.forEach(function (tr) {
-      if (tr.hasAttribute('data-hris-email') || tr.hasAttribute('data-hris-skip')) return;
+      if (tr.hasAttribute('data-hris-skip')) return;
       var nameEl = tr.querySelector('td .av-row span') || tr.querySelector('td');
-      var name = nameEl ? (nameEl.textContent || '').trim().toLowerCase() : '';
+      var name = listNameKey(nameEl ? nameEl.textContent : '');
       if (!name || tr.children.length < 3) { tr.setAttribute('data-hris-skip', '1'); return; }   // the "no employees" placeholder row
-      var email = listCache && listCache[name];
+      var email = listRowEmail(tr, name);
       if (!email) { unmatched = true; return; }
-      tr.setAttribute('data-hris-email', email);
-      tr.style.cursor = 'pointer';
-      tr.title = 'Open employee profile';
-      tr.addEventListener('click', function (ev) {
-        if (ev.target.closest('a, button, input, select')) return;
-        navTo(profileUrl(email));
-      });
+      if (tr.getAttribute('data-hris-email') !== email) tr.setAttribute('data-hris-email', email);
+      if (!tr.hasAttribute('data-hris-bound')) {
+        tr.setAttribute('data-hris-bound', '1');
+        tr.style.cursor = 'pointer';
+        tr.title = 'Open employee profile';
+        tr.addEventListener('click', function (ev) {
+          if (ev.target.closest && ev.target.closest('a, button, input, select')) return;
+          var target = tr.getAttribute('data-hris-email');   // read at click time: React may reuse this row
+          if (target) navTo(profileUrl(target));
+        });
+      }
+      if (listCanDelete) addDeleteAction(table, tr);
     });
     if ((!listCache || unmatched) && !listLoading && Date.now() - listFetchedAt > 5000) {
       listLoading = true;
       api('/api/employees').then(function (list) {
         listCache = {};
         listOf(list).forEach(function (u) {
-          var nm = ((u.firstName || '') + ' ' + (u.lastName || '')).trim() || u.email || '';
-          if (nm && u.email) listCache[listNameKey(nm)] = u.email;
+          addListEntry({ name: listNameOf(u), email: u.email, dept: u.department, level: u.level });
         });
       }).catch(function () { listCache = listCache || {}; })
         .then(function () { listLoading = false; listFetchedAt = Date.now(); schedule(); });
     }
   }
+  function showSavedToast(name, email) {
+    var old = document.getElementById('hris-saved-toast');
+    if (old) old.remove();
+    var el = document.createElement('div');
+    el.id = 'hris-saved-toast';
+    el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:10000;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:var(--bg2,#fff);color:var(--text,#0f172a);border:1px solid var(--border2,#e5e7eb);box-shadow:0 8px 24px rgba(15,23,42,.18);font-size:13px;';
+    var text = document.createElement('span');
+    text.textContent = name + ' was added to Employee Records.';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Open Profile';
+    btn.style.cssText = 'height:30px;padding:0 12px;border-radius:8px;border:0;background:var(--accent,#2563eb);color:#fff;font:inherit;font-weight:600;cursor:pointer;';
+    btn.addEventListener('click', function () { el.remove(); navTo(profileUrl(email)); });
+    el.appendChild(text);
+    el.appendChild(btn);
+    document.body.appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.remove(); }, 8000);
+  }
   document.addEventListener('click', deleteListRecord);
   window.addEventListener('hrmsEmployeeSaved', function (e) {
-    var saved = e && e.detail || {};
-    var name = listNameKey(saved.name);
+    var saved = (e && e.detail) || {};
     var email = String(saved.email || '').trim().toLowerCase();
-    if (!name || !email) return;
-    if (!listCache) listCache = {};
-    listCache[name] = email;
+    if (!email) return;
+    // Upsert the new row now, and let the next redraw refetch without the 5-second wait.
+    addListEntry({ name: saved.name, email: email, dept: saved.dept, level: saved.level });
+    listFetchedAt = 0;
     schedule();
+    showSavedToast(saved.name || email, email);
   });
 
   /* ── mount / unmount ────────────────────────────────────────────────────── */

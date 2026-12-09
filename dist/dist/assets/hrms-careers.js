@@ -27,8 +27,13 @@
   var SOURCE_LABEL = { careers: 'Careers page', widget: 'Website widget', referral: 'Referral', manual: 'Manual' };
   var state = {
     root: null, meta: null, token: 0, searchTimer: null, list: [], detailId: null,
-    filters: { status: 'open', job: '', source: '', from: '', to: '', q: '' }
+    filters: { status: 'open', job: '', source: '', from: '', to: '', q: '' },
+    view: pref('view', 'list'), blind: pref('blind', '') === '1'
   };
+  /* Per-viewer conveniences: list or board, blind review on/off. */
+  function pref(k, d) { try { var v = localStorage.getItem('hrms-careers:' + k); return v == null ? d : v; } catch (_) { return d; } }
+  function setPref(k, v) { try { localStorage.setItem('hrms-careers:' + k, v); } catch (_) {} }
+  function blindQ(first) { return state.blind ? (first ? '?' : '&') + 'blind=1' : ''; }
 
   function esc(s) { return SC.esc(s); }
   function api(url, opts) { return SC.api(url, opts); }
@@ -108,6 +113,20 @@
       '.cr-q{display:grid;grid-template-columns:2fr 1fr auto auto;gap:8px;align-items:center;margin-bottom:8px}',
       '.cr-q .cr-qopts{grid-column:1/-1}',
       '.cr-busy{opacity:.6;pointer-events:none}',
+      '.cr-seg{display:inline-flex;border:1px solid var(--border2);border-radius:8px;overflow:hidden}',
+      '.cr-seg button{background:var(--bg2);border:none;padding:7px 12px;font:inherit;font-size:13px;color:var(--text2);cursor:pointer}',
+      '.cr-seg button[aria-pressed="true"]{background:var(--accent);color:#fff}',
+      '.cr-board{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:10px;overflow-x:auto;padding:12px}',
+      '.cr-col{background:var(--bg3);border-radius:10px;padding:8px;min-height:180px;display:flex;flex-direction:column;gap:8px;border:2px dashed transparent}',
+      '.cr-col.over{border-color:var(--accent)}',
+      '.cr-col.nodrop{opacity:.55}',
+      '.cr-col h4{margin:2px 4px 2px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text3);display:flex;justify-content:space-between}',
+      '.cr-cardk{background:var(--bg2);border:1px solid var(--border2);border-radius:9px;padding:9px 10px;cursor:grab;font-size:12.5px;display:grid;gap:4px}',
+      '.cr-cardk:hover,.cr-cardk:focus{border-color:var(--accent);outline:none}',
+      '.cr-cardk.drag{opacity:.4}',
+      '.cr-flags{display:flex;gap:4px;flex-wrap:wrap}',
+      '.cr-closed{padding:0 12px 12px;font-size:12px;color:var(--text3)}',
+      '.cr-ko{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px;align-items:center;grid-column:1/-1;font-size:12px;color:var(--text3)}',
       '.cr-pager{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 4px;font-size:12px;color:var(--text2)}',
       '.cr-pager-nav{display:flex;gap:5px;flex-wrap:wrap}',
       '.cr-pager-nav button{background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:4px 10px;border-radius:5px;cursor:pointer;font:inherit;font-size:12px}',
@@ -129,6 +148,8 @@
         '<div class="cr-head"><div><h1 class="cr-h1">Job Applications</h1>' +
         '<div class="cr-sub">Applications from your careers page and website widget.</div></div>' +
         '<div class="cr-btns"><a class="cr-link" href="/careers" target="_blank" rel="noopener">View careers page ↗</a>' +
+        '<a class="cr-link" href="/my-interviews" data-cr="myiv">My interviews</a>' +
+        '<button type="button" class="cr-link" data-cr="setup">Hiring setup</button>' +
         '<button type="button" class="cr-link" data-cr="settings">Careers settings &amp; embed code</button></div></div>' +
         '<div class="cr-tabs" role="tablist" data-cr="tabs"></div>' +
         '<div class="cr-filters">' +
@@ -139,6 +160,8 @@
           '</select>' +
           '<input class="input-field" type="date" data-cr="from" aria-label="Applied from" value="' + esc(f.from) + '">' +
           '<input class="input-field" type="date" data-cr="to" aria-label="Applied to" value="' + esc(f.to) + '">' +
+          '<div class="cr-seg" role="group" aria-label="Layout"><button type="button" data-view="list" aria-pressed="' + (state.view !== 'board') + '">List</button><button type="button" data-view="board" aria-pressed="' + (state.view === 'board') + '">Board</button></div>' +
+          '<label class="cr-check" style="margin:0" title="Hide names, contact details and the resume file while screening"><input type="checkbox" data-cr="blind"' + (state.blind ? ' checked' : '') + '> Blind review</label>' +
         '</div>' +
         '<div data-cr="msg"></div>' +
         '<div class="card cr-table-wrap" data-cr="list"><div class="cr-empty">Loading…</div></div>' +
@@ -152,6 +175,19 @@
       root.querySelector('[data-cr="' + k + '"]').addEventListener('change', function (e) { f[k] = e.target.value; load(); });
     });
     root.querySelector('[data-cr="settings"]').addEventListener('click', openSettings);
+    root.querySelector('[data-cr="setup"]').addEventListener('click', function () { if (window.HRMSAts) window.HRMSAts.setup(state.meta); });
+    root.querySelector('[data-cr="myiv"]').addEventListener('click', function (e) { e.preventDefault(); SC.go('/my-interviews'); });
+    root.querySelectorAll('[data-view]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.view = b.getAttribute('data-view'); setPref('view', state.view);
+        root.querySelectorAll('[data-view]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        load();
+      });
+    });
+    root.querySelector('[data-cr="blind"]').addEventListener('change', function (e) {
+      state.blind = e.target.checked; setPref('blind', state.blind ? '1' : '0'); load();
+      if (state.detailId) openDrawer(state.detailId);
+    });
   }
 
   function renderTabs(counts) {
@@ -200,7 +236,7 @@
       box.innerHTML = '<table class="cr-table"><thead><tr><th>Applicant</th><th>Job</th><th>Source</th><th>Status</th><th>Score</th><th>Applied</th></tr></thead><tbody>' +
         pageOf().items.map(function (a) {
           return '<tr tabindex="0" data-id="' + a.id + '">' +
-            '<td data-label="Applicant"><div class="cr-name">' + esc(a.fullName) + '</div><div class="cr-muted">' + esc(a.email) + '</div></td>' +
+            '<td data-label="Applicant"><div class="cr-name">' + esc(a.fullName) + '</div><div class="cr-muted">' + esc(a.email) + '</div>' + flags(a) + '</td>' +
             '<td data-label="Job">' + esc(a.jobTitle) + '<div class="cr-muted">' + esc(a.jobCode || '') + '</div></td>' +
             '<td class="cr-nowrap" data-label="Source">' + esc(SOURCE_LABEL[a.source] || a.source) + (a.sourceDetail ? '<div class="cr-muted">' + esc(a.sourceDetail) + '</div>' : '') + '</td>' +
             '<td data-label="Status">' + statusBadge(a.status) + '</td>' +
@@ -223,8 +259,10 @@
 
   function load() {
     var tk = ++state.token, f = state.filters;
-    var qs = ['status', 'job', 'source', 'from', 'to', 'q'].filter(function (k) { return f[k]; })
-      .map(function (k) { return k + '=' + encodeURIComponent(f[k]); }).join('&');
+    var keys = state.view === 'board' ? ['job', 'source', 'from', 'to', 'q'] : ['status', 'job', 'source', 'from', 'to', 'q'];
+    var qs = keys.filter(function (k) { return f[k]; })
+      .map(function (k) { return k + '=' + encodeURIComponent(f[k]); }).join('&') + blindQ(false);
+    if (qs.charAt(0) === '&') qs = qs.slice(1);
     var box = state.root.querySelector('[data-cr="list"]');
     box.classList.add('cr-busy');
     api('/api/recruit/applications?pageSize=200' + (qs ? '&' + qs : '')).then(function (d) {
@@ -232,6 +270,9 @@
       box.classList.remove('cr-busy');
       state.list = d.items || [];
       renderTabs(d.counts);
+      var tabs = state.root.querySelector('[data-cr="tabs"]');
+      if (tabs) tabs.style.display = state.view === 'board' ? 'none' : '';
+      if (state.view === 'board') { renderBoard(box, d); return; }
       if (!state.list.length) {
         box.innerHTML = '<div class="cr-empty">No applications here yet. Share your <a href="/careers" target="_blank" rel="noopener">careers page</a> or add the job widget to your website.</div>';
         return;
@@ -242,6 +283,60 @@
       if (tk !== state.token || !state.root) return;
       box.classList.remove('cr-busy');
       box.innerHTML = '<div class="cr-err">' + esc(e.status === 403 ? 'You do not have access to job applications (recruitment.view).' : e.message) + '</div>';
+    });
+  }
+
+  function flags(a) {
+    var out = [];
+    if (a.knockedOut) out.push(badge('Knocked out', 'cr-c-danger'));
+    if (a.duplicates) out.push(badge(a.duplicates === 1 ? 'Possible duplicate' : a.duplicates + ' possible duplicates', 'cr-c-warn'));
+    return out.length ? '<div class="cr-flags" style="margin-top:4px">' + out.join('') + '</div>' : '';
+  }
+
+  /* Board: one column per open stage; drag a card to move it. Moves follow the
+     same transitions as the drawer buttons; rejecting needs a note, so it is
+     done from the drawer. */
+  function renderBoard(box, d) {
+    var cols = ['new', 'screening', 'interview', 'offer', 'hired'];
+    var by = {}; cols.forEach(function (c) { by[c] = []; });
+    var closed = { rejected: 0, withdrawn: 0 };
+    state.list.forEach(function (a) { if (by[a.status]) by[a.status].push(a); else if (a.status in closed) closed[a.status]++; });
+    var canEdit = state.meta && state.meta.canEdit;
+    box.innerHTML = '<div class="cr-board">' + cols.map(function (c) {
+      return '<section class="cr-col" data-col="' + c + '" aria-label="' + esc(STATUS_LABEL[c]) + '"><h4><span>' + esc(STATUS_LABEL[c]) + '</span><span>' + by[c].length + '</span></h4>' +
+        by[c].map(function (a) {
+          return '<div class="cr-cardk" tabindex="0" role="button" draggable="' + (canEdit ? 'true' : 'false') + '" data-id="' + a.id + '" data-st="' + a.status + '">' +
+            '<b>' + esc(a.fullName) + '</b><span class="cr-muted">' + esc(a.jobTitle) + '</span>' +
+            '<span class="cr-muted">' + esc(fmtDate(a.createdAt)) + (a.resumeScoreId ? ' · scored' : '') + '</span>' + flags(a) + '</div>';
+        }).join('') + '</section>';
+    }).join('') + '</div>' +
+      '<div class="cr-closed">Closed: ' + closed.rejected + ' rejected, ' + closed.withdrawn + ' withdrawn (see the list view).' +
+      (d.total > state.list.length ? ' Showing the latest ' + state.list.length + ' of ' + d.total + '.' : '') + (canEdit ? ' Drag a card to the next stage, or open it for more actions.' : '') + '</div>';
+    var dragging = null;
+    box.querySelectorAll('.cr-cardk').forEach(function (el) {
+      var open = function () { SC.go(BASE + '/' + el.getAttribute('data-id')); };
+      el.addEventListener('click', open);
+      el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      el.addEventListener('dragstart', function (e) {
+        dragging = el; el.classList.add('drag');
+        try { e.dataTransfer.setData('text/plain', el.getAttribute('data-id')); e.dataTransfer.effectAllowed = 'move'; } catch (_) {}
+        var allowed = ((state.meta && state.meta.transitions) || {})[el.getAttribute('data-st')] || [];
+        box.querySelectorAll('.cr-col').forEach(function (c) { if (allowed.indexOf(c.getAttribute('data-col')) < 0 && c.getAttribute('data-col') !== el.getAttribute('data-st')) c.classList.add('nodrop'); });
+      });
+      el.addEventListener('dragend', function () { el.classList.remove('drag'); dragging = null; box.querySelectorAll('.cr-col').forEach(function (c) { c.classList.remove('over', 'nodrop'); }); });
+    });
+    box.querySelectorAll('.cr-col').forEach(function (col) {
+      col.addEventListener('dragover', function (e) { if (dragging && !col.classList.contains('nodrop')) { e.preventDefault(); col.classList.add('over'); } });
+      col.addEventListener('dragleave', function () { col.classList.remove('over'); });
+      col.addEventListener('drop', function (e) {
+        e.preventDefault(); col.classList.remove('over');
+        if (!dragging) return;
+        var id = dragging.getAttribute('data-id'), to = col.getAttribute('data-col');
+        if (to === dragging.getAttribute('data-st') || col.classList.contains('nodrop')) return;
+        col.appendChild(dragging);
+        api('/api/recruit/applications/' + id, { method: 'PATCH', body: { status: to, note: '' } }).then(function () { load(); })
+          .catch(function (er) { load(); var m = state.root.querySelector('[data-cr="msg"]'); if (m) m.innerHTML = '<div class="cr-err">' + esc(er.message) + '</div>'; });
+      });
     });
   }
 
@@ -266,7 +361,7 @@
       state.root.appendChild(bg);
       document.addEventListener('keydown', drawerKey, true);
     }
-    api('/api/recruit/applications/' + id).then(function (a) {
+    api('/api/recruit/applications/' + id + blindQ(true)).then(function (a) {
       if (state.detailId !== id) return;
       renderDrawer(a);
     }).catch(function (e) {
@@ -337,8 +432,10 @@
       '<div data-cr="reject"></div>' +
       (a.stageNote ? '<div class="cr-sec"><h3>Latest note</h3><div class="cr-pre">' + esc(a.stageNote) + '</div></div>' : '') +
       (onboarding ? '<div class="cr-sec"><h3>Onboarding</h3>' + onboarding + '</div>' : '') +
+      (a.blind ? '<div class="cr-sec"><div class="cr-ok" style="margin:0">Blind review is on: name, contact details and the resume file are hidden. Turn it off in the toolbar to see them.</div></div>' : '') +
+      '<div data-cr="ats"></div>' +
       '<div class="cr-sec"><h3>Contact</h3>' +
-        kv('Email', '<a href="mailto:' + esc(a.email) + '">' + esc(a.email) + '</a>', true) +
+        (a.email ? kv('Email', '<a href="mailto:' + esc(a.email) + '">' + esc(a.email) + '</a>', true) : '') +
         kv('Phone', a.phone) + kv('Location', a.location) +
         (a.linkedinUrl && /^https?:\/\//i.test(a.linkedinUrl) ? kv('LinkedIn', '<a href="' + esc(a.linkedinUrl) + '" target="_blank" rel="noopener noreferrer">Profile ↗</a>', true) : '') +
         kv('Source', (SOURCE_LABEL[a.source] || a.source) + (a.sourceDetail ? ' · ' + a.sourceDetail : '')) +
@@ -346,8 +443,9 @@
         confirmationHtml(a, canEdit) +
       '</div>' +
       '<div class="cr-sec"><h3>Resume</h3>' +
+        (a.resumeHidden ? '<div class="cr-muted">The resume file is hidden during blind review.' + (canEdit ? ' You can still score it.' : '') + '</div>' + (canEdit ? '<div class="cr-btns" style="margin-top:8px"><button type="button" class="btn-primary btn-sm" data-score="1">' + (a.score ? 'Re-score resume' : 'Score resume') + '</button></div>' : '') : '') +
         (a.hasResume ? '<div class="cr-btns"><button type="button" class="cr-link" data-dl="1">Download ' + esc(a.resumeName || 'resume') + ' (' + Math.max(1, Math.round((a.resumeSize || 0) / 1024)) + ' KB)</button>' +
-          (canEdit ? '<button type="button" class="btn-primary btn-sm" data-score="1">' + (a.score ? 'Re-score resume' : 'Score resume') + '</button>' : '') + '</div>' : '<div class="cr-muted">No resume attached.</div>') +
+          (canEdit ? '<button type="button" class="btn-primary btn-sm" data-score="1">' + (a.score ? 'Re-score resume' : 'Score resume') + '</button>' : '') + '</div>' : (a.resumeHidden ? '' : '<div class="cr-muted">No resume attached.</div>')) +
         '<div style="margin-top:12px">' + score + '</div>' +
       '</div>' +
       (answers ? '<div class="cr-sec"><h3>Answers</h3>' + answers + '</div>' : '') +
@@ -355,12 +453,14 @@
       '<div class="cr-sec"><h3>History</h3>' + (hist || '<div class="cr-muted">No activity yet.</div>') + '</div>';
 
     var msg = function (text, ok) { var m = d.querySelector('[data-cr="dmsg"]'); if (m) m.innerHTML = text ? '<div class="' + (ok ? 'cr-ok' : 'cr-err') + '">' + esc(text) + '</div>' : ''; };
+    var atsBox = d.querySelector('[data-cr="ats"]');
+    if (atsBox && window.HRMSAts) window.HRMSAts.drawer(atsBox, a, { blind: !!a.blind, onChange: function () { load(); api('/api/recruit/applications/' + a.id + blindQ(true)).then(function (na) { if (state.detailId === a.id) renderDrawer(na); }).catch(function () {}); } });
     d.querySelector('.cr-x').addEventListener('click', function () { closeDrawer(); });
     d.querySelector('.cr-x').focus();
     var move = function (status, note, btn) {
       if (btn) btn.disabled = true;
-      api('/api/recruit/applications/' + a.id, { method: 'PATCH', body: { status: status, note: note || '' } }).then(function (na) {
-        renderDrawer(na); load();
+      api('/api/recruit/applications/' + a.id, { method: 'PATCH', body: { status: status, note: note || '' } }).then(function () {
+        openDrawer(a.id); load();
       }).catch(function (e) { if (btn) btn.disabled = false; msg(e.message); });
     };
     d.querySelectorAll('[data-move]').forEach(function (b) { b.addEventListener('click', function () { move(b.getAttribute('data-move'), '', b); }); });
@@ -395,7 +495,7 @@
     if (sc) sc.addEventListener('click', function () {
       sc.disabled = true; sc.textContent = 'Scoring… (can take ~20 s)';
       api('/api/recruit/applications/' + a.id + '/score', { method: 'POST', body: {} }).then(function (na) {
-        renderDrawer(na); load();
+        renderDrawer(state.blind ? Object.assign(na, { blind: true, fullName: a.fullName, email: '', phone: '', location: '', linkedinUrl: '', coverLetter: '', hasResume: false, resumeHidden: true }) : na); load();
       }).catch(function (e) { sc.disabled = false; sc.textContent = 'Score resume'; msg(e.message); });
     });
     var rs = d.querySelector('[data-resend]');
@@ -485,6 +585,7 @@
           '<label class="cr-check" style="margin:0"><input type="checkbox" data-qf="required"' + (q.required ? ' checked' : '') + dis + '> Required</label>' +
           (can ? '<button type="button" class="cr-x" aria-label="Remove question" data-qdel="' + i + '">×</button>' : '<span></span>') +
           (q.type === 'select' ? '<input class="input-field cr-qopts" aria-label="Options" data-qf="options" placeholder="Options, separated by commas" value="' + esc((q.options || []).join(', ')) + '"' + dis + '>' : '') +
+          koHtml(q, i) +
           '</div>';
       }).join('');
       box.querySelectorAll('[data-qi]').forEach(function (row) {
@@ -498,6 +599,31 @@
         });
       });
       box.querySelectorAll('[data-qdel]').forEach(function (b) { b.addEventListener('click', function () { questions.splice(+b.getAttribute('data-qdel'), 1); renderQs(); }); });
+      box.querySelectorAll('[data-ko]').forEach(function (inp) {
+        inp.addEventListener('change', function () {
+          var i = +inp.getAttribute('data-ko'), q = questions[i];
+          var op = box.querySelector('[data-koop="' + i + '"]').value, val = box.querySelector('[data-koval="' + i + '"]');
+          if (!op) { delete q.knockout; renderQs(); return; }
+          var v = val ? val.value : (q.type === 'boolean' ? 'Yes' : '');
+          q.knockout = { op: op, value: (op === 'oneOf' || op === 'notOneOf') ? v.split(',').map(function (x) { return x.trim(); }).filter(Boolean) : v };
+          if (inp.getAttribute('data-koop') != null) renderQs();
+        });
+      });
+    }
+    /* Knockout: an answer that fails the rule rejects the application
+       automatically (the reason is kept; recruiters can re-open it). */
+    function koHtml(q, i) {
+      var k = q.knockout || {}, op = k.op || '';
+      var ops = q.type === 'number' ? [['', 'No knockout'], ['min', 'Reject if below'], ['max', 'Reject if above']]
+        : q.type === 'boolean' ? [['', 'No knockout'], ['equals', 'Reject unless the answer is']]
+        : q.type === 'select' ? [['', 'No knockout'], ['oneOf', 'Accept only'], ['notOneOf', 'Reject']]
+        : [['', 'No knockout'], ['equals', 'Reject unless the answer is'], ['oneOf', 'Accept only'], ['notOneOf', 'Reject']];
+      var val = Array.isArray(k.value) ? k.value.join(', ') : (k.value == null ? '' : String(k.value));
+      var input = !op ? '<span></span>' : q.type === 'boolean'
+        ? '<select class="input-field" data-ko="' + i + '" data-koval="' + i + '" aria-label="Required answer"' + dis + '><option' + (val !== 'No' ? ' selected' : '') + '>Yes</option><option' + (val === 'No' ? ' selected' : '') + '>No</option></select>'
+        : '<input class="input-field" data-ko="' + i + '" data-koval="' + i + '" aria-label="Knockout value" value="' + esc(val) + '" placeholder="' + (op === 'min' || op === 'max' ? 'A number' : 'Answers, separated by commas') + '"' + dis + '>';
+      return '<div class="cr-ko"><span>Knockout</span><select class="input-field" data-ko="' + i + '" data-koop="' + i + '" aria-label="Knockout rule"' + dis + '>' +
+        ops.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === op ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' + input + '</div>';
     }
     renderQs();
     var add = m.querySelector('[data-cr="qadd"]');
