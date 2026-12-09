@@ -3385,6 +3385,14 @@ body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#
     height: 100%;
 }
 
+/* Resume Scoring: the rule above pins a card's only child to the top. Keep
+   the "Upload a PDF or paste a resume…" empty state (and the "AI scoring…"
+   spinner that replaces it) in the middle of the Match Score box. */
+.grid-2 > .card[style*="min-height: 340px"] {
+    justify-content: center !important;
+    align-items: center !important;
+}
+
 /* Push the chart to the bottom */
 .chart-bars {
     margin-top: auto !important;
