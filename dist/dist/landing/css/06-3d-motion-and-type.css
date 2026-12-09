@@ -1,0 +1,762 @@
+/* ============================================================================
+   v4 — 3D motion. Layout and styling above are the first design's; this block
+   only adds depth and movement. All of it is switched off by the
+   prefers-reduced-motion rule near the top of the sheet.
+   ============================================================================ */
+.brand img {
+  padding: 2px;
+}
+.app .bi img {
+  object-fit: contain;
+  padding: 1.5px;
+}
+
+/* ---- type: Sora for names, titles, numbers and buttons; Manrope for reading text.
+   Titles are set in normal sentence case (not all capitals) with tight spacing;
+   only the small labels above them stay in spaced capitals. ---- */
+h1,
+h2,
+h3,
+h4,
+h5,
+.h2,
+.brand,
+.btn,
+.kick,
+.eyebrow,
+.stats b,
+.mod .t b,
+.sv b,
+.st b,
+.st .n,
+.vmc b,
+.kp b,
+.yrs b,
+.att b,
+.bi,
+.marq,
+.tag,
+.app .bar span,
+.fl {
+  font-family: var(--head);
+}
+.hero h1 {
+  text-transform: none;
+  font-weight: 700;
+  letter-spacing: -2px;
+  line-height: 1.08;
+}
+@media (min-width: 1021px) {
+  .hero h1 {
+    font-size: 60px;
+  }
+}
+.h2,
+.para h2 {
+  text-transform: none;
+  font-weight: 700;
+  letter-spacing: -1.2px;
+  line-height: 1.15;
+}
+.mside blockquote {
+  font-family: var(--head);
+  text-transform: none;
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1.15;
+}
+.mside li b {
+  font-family: var(--head);
+}
+@media (max-width: 620px) {
+  .ctas {
+    gap: 10px;
+  }
+  .ctas .btn {
+    font-size: 13.5px;
+    padding-inline: 16px;
+  }
+}
+.brand {
+  letter-spacing: -0.3px;
+  font-weight: 700;
+}
+.btn {
+  letter-spacing: 0;
+  font-weight: 600;
+}
+.eyebrow,
+.kick {
+  font-weight: 600;
+}
+.stats b {
+  letter-spacing: -1.5px;
+}
+.mod .t b,
+.sv b,
+.st b,
+.vmc b {
+  letter-spacing: -0.3px;
+  font-weight: 600;
+}
+body {
+  font-weight: 500;
+}
+.sub,
+.lead,
+.para p {
+  font-weight: 500;
+}
+
+/* ---- v4: names take the logo's colours ----
+   The brand name is the logo's blue and green. Section titles run blue ->
+   green like the logo's ring. Card names are the logo blue; the small label
+   above each title is the green of the logo's E. Names that sit on a photo or
+   on a coloured band stay white so they remain readable. */
+.brand {
+  color: #1a8be8;
+}
+.brand b {
+  color: #16a85f;
+}
+.mside .brand,
+.mside .brand b {
+  color: #fff;
+}
+.mside .brand b {
+  color: #c4f7d8;
+}
+.h2 {
+  width: fit-content;
+  max-width: 100%;
+  background: linear-gradient(90deg, #1a8be8 0%, #0f9ec8 50%, #17a85a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.ctr .h2 {
+  margin-inline: auto;
+}
+.eyebrow {
+  color: #0f946c;
+}
+.sv b,
+.st b,
+.vmc b,
+.kp b,
+footer h4,
+.login h2,
+.plus span,
+.inds span {
+  color: #1672c2;
+}
+.sv:nth-child(even) b,
+.st:nth-child(3) b,
+.vmc:nth-child(2) b {
+  color: #0f8f5a;
+}
+nav a:hover {
+  color: #1672c2;
+}
+
+/* 1. headline words arrive from deep in the page, coming into focus */
+.hero h1 {
+  perspective: 800px;
+}
+.hero h1 .w {
+  animation: zoomIn 1s var(--ease) both;
+}
+.hero h1 .hl {
+  animation:
+    zoomIn 1s var(--ease) both,
+    shine 5s linear 1.5s infinite;
+}
+@keyframes zoomIn {
+  from {
+    opacity: 0;
+    transform: translateZ(-380px) rotateY(38deg);
+    filter: blur(6px);
+  }
+}
+
+/* 2. a floor of grid lines running toward the viewer, and glass panes
+      (small screens) swaying in the air */
+.scene3d {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.floor {
+  position: absolute;
+  left: -25%;
+  right: -25%;
+  bottom: 0;
+  height: 125%;
+  transform: perspective(1100px) rotateX(60deg);
+  transform-origin: 50% 100%;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.3) 1.5px, transparent 1.5px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.3) 1.5px, transparent 1.5px);
+  background-size: 90px 90px;
+  animation: floor 24s linear infinite;
+  -webkit-mask-image: linear-gradient(to top, #000 5%, transparent 88%);
+  mask-image: linear-gradient(to top, #000 5%, transparent 88%);
+}
+@keyframes floor {
+  to {
+    background-position:
+      0 90px,
+      0 0;
+  }
+}
+.pane {
+  position: absolute;
+  width: var(--w);
+  height: calc(var(--w) * 0.64);
+  border-radius: calc(var(--w) * 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.08));
+  box-shadow: 0 18px 30px -18px rgba(6, 40, 70, 0.6);
+  animation: pane var(--d) ease-in-out infinite alternate;
+  transition: translate 0.3s ease-out;
+}
+.pane::before,
+.pane::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  height: 9%;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.75);
+}
+.pane::before {
+  top: 24%;
+  width: 46%;
+}
+.pane::after {
+  top: 46%;
+  width: 68%;
+  opacity: 0.5;
+}
+@keyframes pane {
+  from {
+    transform: perspective(600px) rotateY(-42deg) rotateX(14deg) translateY(0);
+  }
+  to {
+    transform: perspective(600px) rotateY(42deg) rotateX(-14deg) translateY(-26px);
+  }
+}
+.pane.p1 {
+  --w: 78px;
+  --d: 6s;
+  left: 2%;
+  top: 13%;
+}
+.pane.p2 {
+  --w: 46px;
+  --d: 4.6s;
+  left: 45%;
+  top: 5%;
+  animation-delay: -2s;
+}
+.pane.p3 {
+  --w: 96px;
+  --d: 7.5s;
+  right: 1.5%;
+  bottom: 25%;
+  animation-delay: -3s;
+}
+.pane.p4 {
+  --w: 40px;
+  --d: 5.2s;
+  left: 41%;
+  bottom: 14%;
+  animation-delay: -1s;
+}
+.pane.p5 {
+  --w: 56px;
+  --d: 6.6s;
+  left: 5%;
+  bottom: 18%;
+  animation-delay: -4s;
+}
+
+/* 3. the dashboard swings in like a door, then keeps drifting from side to
+      side; it lies back as the page scrolls. Its tiles pop forward off the
+      panel one after another. */
+@property --sw {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --lift {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.preview {
+  transform: perspective(1400px) translateY(var(--lift)) rotateX(var(--sx, 4deg))
+    rotateY(calc(var(--sy, -9deg) + var(--sw)));
+  animation:
+    doorIn 1.3s 0.45s var(--ease) backwards,
+    sway 8s 1.8s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes doorIn {
+  from {
+    opacity: 0;
+    transform: perspective(1400px) translateX(150px) rotateY(-70deg) scale(0.9);
+  }
+}
+@keyframes sway {
+  from {
+    --sw: -5deg;
+    --lift: 0px;
+  }
+  to {
+    --sw: 6deg;
+    --lift: -14px;
+  }
+}
+.app {
+  overflow: visible;
+  transform-style: preserve-3d;
+}
+.app .bar {
+  border-radius: 18px 18px 0 0;
+}
+.app .bd {
+  border-radius: 0 0 18px 18px;
+  transform-style: preserve-3d;
+}
+.app .sd {
+  border-radius: 0 0 0 18px;
+}
+.app .mn,
+.kp,
+.row2 {
+  transform-style: preserve-3d;
+}
+.kp div {
+  background: #fff;
+  transform: translateZ(34px);
+  box-shadow: 0 16px 26px -18px rgba(20, 60, 84, 0.55);
+  animation: tpop 0.8s var(--ease) backwards;
+}
+.kp div:nth-child(1) {
+  animation-delay: 1.25s;
+}
+.kp div:nth-child(2) {
+  animation-delay: 1.37s;
+}
+.kp div:nth-child(3) {
+  animation-delay: 1.49s;
+}
+.kp div:nth-child(4) {
+  animation-delay: 1.61s;
+}
+.chart,
+.att {
+  background: #fff;
+  transform: translateZ(22px);
+  box-shadow: 0 16px 26px -20px rgba(20, 60, 84, 0.5);
+  animation: tpop 0.8s 1.75s var(--ease) backwards;
+}
+.att {
+  animation-delay: 1.87s;
+}
+.tasks {
+  background: #fff;
+  transform: translateZ(12px);
+  box-shadow: 0 14px 24px -20px rgba(20, 60, 84, 0.45);
+  animation: tpop 0.8s 2s var(--ease) backwards;
+}
+@keyframes tpop {
+  from {
+    opacity: 0;
+    transform: translateZ(-90px) scale(0.8);
+  }
+}
+.tag {
+  transform: translateZ(50px);
+}
+.fl {
+  position: absolute;
+  z-index: 4;
+  background: #fff;
+  border-radius: 14px;
+  padding: 10px 14px;
+  box-shadow: 0 26px 46px -22px rgba(8, 40, 60, 0.7);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  transform: translateZ(90px);
+  animation:
+    turn 7s ease-in-out infinite,
+    up 0.8s 2.1s var(--ease) backwards;
+  transition: translate 0.25s ease-out;
+}
+.fl b {
+  font-size: 20px;
+  display: block;
+  line-height: 1.1;
+  color: var(--teal-d);
+}
+.fl.f1 {
+  right: -30px;
+  top: -22px;
+}
+.fl.f2 {
+  right: -74px;
+  bottom: 58px;
+  animation-delay: -3.5s, 2.3s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fl.f2 i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  font-style: normal;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+}
+@keyframes turn {
+  0%,
+  100% {
+    transform: translateZ(90px) rotateY(-16deg);
+  }
+  50% {
+    transform: translateZ(120px) translateY(-8px) rotateY(16deg);
+  }
+}
+
+/* 4. stats open one after another like pages of a book */
+.stats .s {
+  transform-origin: 0 50%;
+  transition:
+    transform 1s var(--ease),
+    opacity 0.7s;
+}
+.stats .box.pre .s {
+  transform: perspective(800px) rotateY(88deg);
+  opacity: 0;
+}
+.stats .s:nth-child(2) {
+  transition-delay: 0.14s;
+}
+.stats .s:nth-child(3) {
+  transition-delay: 0.28s;
+}
+.stats .s:nth-child(4) {
+  transition-delay: 0.42s;
+}
+
+/* 5. module cards glide in from both sides and meet in the middle, one after
+      another; they still tilt with the pointer, and the icon turns on hover */
+.mods {
+  perspective: none;
+}
+.mod {
+  overflow: visible;
+}
+.mod.rv {
+  transition-property: opacity, transform, box-shadow;
+  transition-duration: 0.9s, 1.1s, 0.3s;
+  transition-timing-function: var(--ease);
+}
+.mod.rv.pre {
+  opacity: 0;
+  transform: perspective(1000px) translateX(var(--from, -120px)) rotateY(var(--ry, 35deg)) scale(0.9);
+}
+.mod:nth-child(1) {
+  --from: -200px;
+  --ry: 42deg;
+}
+.mod:nth-child(2) {
+  --from: -100px;
+  --ry: 26deg;
+}
+.mod:nth-child(3) {
+  --from: 100px;
+  --ry: -26deg;
+}
+.mod:nth-child(4) {
+  --from: 200px;
+  --ry: -42deg;
+}
+.mod.live {
+  transition:
+    transform 0.12s ease-out,
+    box-shadow 0.3s;
+}
+.mod .im {
+  border-radius: 20px;
+}
+.mod:hover .im {
+  transform: none;
+}
+.mod::after {
+  border-radius: 20px;
+}
+.mod::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 20px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s;
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 0%),
+    rgba(255, 255, 255, 0.36),
+    rgba(255, 255, 255, 0) 46%
+  );
+}
+.mod:hover::before {
+  opacity: 1;
+}
+.mod .ic {
+  transform: translateZ(58px);
+  transition: transform 0.8s var(--ease);
+}
+.mod:hover .ic {
+  transform: translateZ(58px) rotateY(360deg);
+}
+.mod .t {
+  transform: translateZ(40px);
+}
+.mod:hover {
+  box-shadow: 0 40px 64px -30px rgba(20, 60, 84, 0.75);
+}
+
+/* 6. the two photos and the badge drift at different speeds as the page
+      scrolls (the script sets --drift1..3), so the stack has depth */
+.pic .p1 {
+  translate: 0 var(--drift1, 0px);
+}
+.pic .p2 {
+  translate: 0 var(--drift2, 0px);
+}
+.pic .yrs {
+  translate: 0 var(--drift3, 0px);
+}
+
+/* 7. role cards rise and come into focus one after another; on hover the
+      card lifts and its icon tips */
+.sv.rv {
+  transition-property: opacity, transform, filter, box-shadow;
+  transition-duration: 0.8s, 0.9s, 0.8s, 0.35s;
+  transition-timing-function: var(--ease);
+}
+.sv.rv.pre {
+  opacity: 0;
+  transform: translateY(48px) scale(0.92);
+  filter: blur(8px);
+}
+.sv:hover {
+  transform: translateY(-10px);
+  transition-delay: 0s;
+}
+.icw {
+  transition: transform 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.sv:hover .icw {
+  transform: rotate(-10deg) scale(1.12);
+}
+
+/* 8. step numbers pop in one after another; then a highlight keeps moving
+      1 → 2 → 3 to show the order */
+.st .n {
+  transition:
+    transform 0.7s cubic-bezier(0.2, 1.6, 0.4, 1),
+    opacity 0.4s,
+    background 0.35s,
+    color 0.35s,
+    border-color 0.35s,
+    box-shadow 0.35s;
+}
+.steps.pre .st .n {
+  transform: scale(0);
+  opacity: 0;
+}
+.steps:not(.walked) .st:nth-child(3) .n {
+  transition-delay: 0.25s;
+}
+.steps:not(.walked) .st:nth-child(4) .n {
+  transition-delay: 0.5s;
+}
+.st.now .n {
+  background: var(--grad);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 0 0 8px rgba(31, 147, 242, 0.14);
+  transform: scale(1.08);
+  transition-delay: 0s;
+}
+.st:hover .n {
+  transform: scale(1.14);
+  transition-delay: 0s;
+}
+
+/* 9. closing band: each line rises and comes into focus as it scrolls into view */
+.para.w3d h2,
+.para.w3d p,
+.para.w3d .btn {
+  transition:
+    transform 1s var(--ease),
+    opacity 0.7s,
+    filter 0.8s;
+}
+.para.w3d p {
+  transition-delay: 0.15s;
+}
+.para.w3d .btn {
+  transition-delay: 0.3s;
+}
+.para.w3d:not(.in) h2,
+.para.w3d:not(.in) p,
+.para.w3d:not(.in) .btn {
+  transform: translateY(44px) scale(1.05);
+  opacity: 0;
+  filter: blur(8px);
+}
+
+/* 10. pop-up opens like a door; buttons press in */
+@keyframes mpop {
+  from {
+    opacity: 0;
+    transform: perspective(1400px) rotateY(-58deg) translateX(-70px) scale(0.92);
+  }
+}
+.btn:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+@media (max-width: 1020px) {
+  .preview {
+    transform: none;
+    animation: rise 1.2s 0.5s var(--ease) both;
+  }
+  .preview .fl.f1,
+  .preview .fl.f2 {
+    display: none;
+  }
+  .pane.p1,
+  .pane.p2,
+  .pane.p4 {
+    display: none;
+  }
+  .kp div,
+  .chart,
+  .att,
+  .tasks,
+  .tag {
+    transform: none;
+    animation: none;
+  }
+  .pic .p1,
+  .pic .p2,
+  .pic .yrs {
+    translate: none;
+  }
+  .mod.rv.pre {
+    transform: translateY(40px) scale(0.94);
+  }
+}
+/* phones: the panes would sit on top of the text, so only the floor stays */
+@media (max-width: 620px) {
+  .pane {
+    display: none;
+  }
+}
+
+/* ---- sign-in pop-up type: larger, calmer and consistent with the page ---- */
+.login h2 {
+  font-family: var(--head);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+  line-height: 1.15;
+}
+.login .lsub {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 6px 0 24px;
+}
+.f label {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink);
+  margin-bottom: 7px;
+}
+.f input,
+.f select {
+  font-family: var(--body);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.f input::placeholder {
+  color: #8a9aa6;
+  font-weight: 400;
+}
+.f input[type='password'] {
+  letter-spacing: 3px;
+}
+.lrow a {
+  font-size: 13px;
+  font-weight: 600;
+}
+.login .btn.g {
+  font-family: var(--head);
+  text-transform: none;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.or {
+  font-size: 13px;
+  font-weight: 500;
+}
+.gbtn {
+  font-family: var(--body);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.secure {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.mside blockquote {
+  font-size: 30px;
+}
+.mside li {
+  font-size: 14.5px;
+  font-weight: 500;
+}
+.mside li b {
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+/* the pop-up never runs wider than the screen */
+@media (max-width: 1020px) {
+  .mbox {
+    width: min(440px, calc(100vw - 40px));
+  }
+}
+@media (max-width: 480px) {
+  .login {
+    padding: 40px 26px 34px;
+  }
+}

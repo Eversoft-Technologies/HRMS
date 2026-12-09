@@ -42,6 +42,7 @@ urlpatterns = [
     path('auth/linkedin/preview', linkedin_oauth.linkedin_preview),
     path('auth/linkedin/disconnect', linkedin_oauth.linkedin_disconnect),
 
+    path('recruit/summary', views.recruit_summary),
     path('jobs', views.jobs),
     path('jobs/next-code', views.job_next_code),
     path('jobs/<int:pk>', views.job_detail),
@@ -310,6 +311,10 @@ urlpatterns = [
     path('recruit/bench-submissions/<int:pk>', views.bench_submission_detail),
 
     # Recruit module — Bench Sales — consultant profile roster
+    path('recruit/resume-bank', views.resume_bank),
+    path('recruit/resume-bank/<int:pk>', views.resume_bank_detail),
+    path('recruit/resume-bank/<int:pk>/upload', views.resume_bank_upload),
+    path('recruit/resume-bank/<int:pk>/file', views.resume_bank_file),
     path('recruit/bench-sales', views.bench_sales_profiles),
     path('recruit/bench-sales/<int:pk>', views.bench_sales_profile_detail),
     path('recruit/bench-sales/<int:pk>/file/<str:field>', views.bench_sales_profile_file),
@@ -449,6 +454,7 @@ urlpatterns = [
     path('onboarding/candidates/<int:pk>/work-authorization', onboarding_views.candidate_work_authorization),
     path('onboarding/candidates/<int:pk>/documents', onboarding_views.candidate_documents),
     path('onboarding/candidates/<int:pk>/documents/<int:doc_id>', onboarding_views.candidate_document_detail),
+    path('onboarding/candidates/<int:pk>/documents/<int:doc_id>/preview', onboarding_views.candidate_document_preview),
     path('onboarding/candidates/<int:pk>/document-versions/<str:doc_type>', onboarding_views.candidate_document_versions),
     path('onboarding/candidates/<int:pk>/verify', onboarding_views.candidate_verification),
     path('onboarding/candidates/<int:pk>/approve', onboarding_views.candidate_approval),
@@ -495,7 +501,15 @@ urlpatterns += [
     path("chat/pins", chat_extras.chat_my_pins),
     path("chat/channels/browse", chat_extras.chat_browse_channels),
     path("chat/rooms/<int:room_id>/join", chat_extras.chat_join_channel),
+    path("chat/rooms/<int:room_id>/media", chat_extras.chat_room_media),
     path("chat/message/<int:msg_id>/react", chat_extras.chat_message_react),
+    path("chat/message/<int:msg_id>/star", chat_extras.chat_message_star),
+    path("chat/stars", chat_extras.chat_my_stars),
+    path("chat/reminders", chat_extras.chat_reminders),
+    path("chat/reminders/<int:reminder_id>", chat_extras.chat_reminder_detail),
+    path("chat/reminders/<int:reminder_id>/complete", chat_extras.chat_reminder_complete),
+    path("chat/reminders/<int:reminder_id>/uncomplete", chat_extras.chat_reminder_uncomplete),
+    path("chat/reminders/<int:reminder_id>/snooze", chat_extras.chat_reminder_snooze),
     path("chat/meetings", views.chat_meetings),
     path("chat/meetings/<int:meeting_id>", views.chat_meeting_detail),
     # Payroll extensions (tax, statutory, payouts, US, ESS, F&F) — api/payroll_ext

@@ -23,7 +23,8 @@ class JobPost(models.Model):
     code = models.CharField(max_length=40, unique=True, blank=True, default='')
     title = models.CharField(max_length=255)
     dept = models.CharField(max_length=255)
-    location = models.CharField(max_length=255, default='', blank=True)
+    # Comma-separated list (a posting can span several states / cities).
+    location = models.CharField(max_length=1000, default='', blank=True)
     type = models.CharField(max_length=100, default='Full-time')
     salary = models.CharField(max_length=255, default='', blank=True)
     applicants = models.IntegerField(default=0)
@@ -37,6 +38,9 @@ class JobPost(models.Model):
     # Values for any admin-defined custom fields from the Job Form Builder,
     # keyed by field `key`. Lets new fields be added with no schema change.
     custom_fields = models.JSONField(default=dict, blank=True)
+    # 'usa' | 'india' | '' (admin-only). See api/region.py.
+    region = models.CharField(max_length=10, default='', blank=True, db_index=True)
+    created_by = models.CharField(max_length=255, default='', blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -161,6 +165,8 @@ class InterviewLink(models.Model):
     # night, and an interview scheduled in that gap was stamped "tomorrow"
     # while the Today filter still asked for "today" — so it simply did not
     # appear in its own report. See timeutil.local_now.
+    # 'usa' | 'india' | '' (admin-only). See api/region.py.
+    region = models.CharField(max_length=10, default='', blank=True, db_index=True)
     created_at = models.DateTimeField(default=local_now)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -202,6 +208,9 @@ class ResumeScore(models.Model):
     ai_strengths = models.JSONField(null=True, blank=True)
     ai_gaps = models.JSONField(null=True, blank=True)
     ai_evaluated = models.BooleanField(default=False)
+    # 'usa' | 'india' | '' (admin-only). See api/region.py.
+    region = models.CharField(max_length=10, default='', blank=True, db_index=True)
+    created_by = models.CharField(max_length=255, default='', blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -232,6 +241,8 @@ class InterviewRecording(models.Model):
     ai_evaluation = models.JSONField(null=True, blank=True)
     executive_summary = models.TextField(null=True, blank=True)
     round2_questions = models.JSONField(null=True, blank=True)
+    # Region of the interview this recording belongs to ('usa' | 'india' | '').
+    region = models.CharField(max_length=10, default='', blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     # Cheap flags for the list view. True when a playable video (disk file,
     # LONGBLOB, or legacy base64) / a legacy base64 recording exists. save()
@@ -973,6 +984,24 @@ class BenchSubmission(models.Model):
     vendor_email = models.CharField(max_length=255, default='', blank=True)
     vendor_contact = models.CharField(max_length=60, default='', blank=True)
     implementation_partner = models.CharField(max_length=255, default='', blank=True)
+    # Recruiter (India) records the candidate's own contact instead of vendor details.
+    candidate_contact = models.CharField(max_length=60, default='', blank=True)
+    candidate_email = models.CharField(max_length=255, default='', blank=True)
+    # Type of work (Full-time / Contract / ...): the same choices as a job's Job Type.
+    work_type = models.CharField(max_length=60, default='', blank=True)
+    # Visa / work-authorization status (Recruiter (USA) only; same choices as a bench profile's Work Authorization).
+    visa = models.CharField(max_length=60, default='', blank=True)
+    # The candidate's technologies (Recruiter (USA) work-submission sheet): one or more, comma-separated.
+    technology = models.CharField(max_length=1000, default='', blank=True)
+    # The day the candidate was submitted. Rows saved before this existed show their created date.
+    submission_date = models.DateField(null=True, blank=True)
+    # Comma-separated list of locations (US states / India cities).
+    location = models.CharField(max_length=1000, default='', blank=True)
+    # Editable. Defaults to the creating recruiter's name; created_by stays the
+    # immutable login email used for ownership / region scoping.
+    recruiter_name = models.CharField(max_length=255, default='', blank=True)
+    # 'usa' | 'india' | '' (admin-only). See api/region.py.
+    region = models.CharField(max_length=10, default='', blank=True, db_index=True)
     rate = models.CharField(max_length=60, default='', blank=True)
     role_responsibilities = models.TextField(default='', blank=True)
     status = models.CharField(max_length=40, default='Submitted')
@@ -984,6 +1013,45 @@ class BenchSubmission(models.Model):
 
     class Meta:
         db_table = 'bench_submissions'
+        ordering = ['-id']
+
+
+class ResumeBankEntry(models.Model):
+    """Recruit > Resume Bank: a candidate's resume kept for future openings.
+    The resume file is stored base64-in-row (house style, see BenchSalesProfile)."""
+    name = models.CharField(max_length=255)
+    email = models.CharField(max_length=255, default='', blank=True)
+    phone = models.CharField(max_length=60, default='', blank=True)
+    location = models.CharField(max_length=500, default='', blank=True)
+    technology = models.CharField(max_length=1000, default='', blank=True)
+    experience = models.CharField(max_length=60, default='', blank=True)
+    current_company = models.CharField(max_length=255, default='', blank=True)
+    qualification = models.CharField(max_length=255, default='', blank=True)
+    work_authorization = models.CharField(max_length=60, default='', blank=True)
+    expected_rate = models.CharField(max_length=60, default='', blank=True)
+    notice_period = models.CharField(max_length=60, default='', blank=True)
+    source = models.CharField(max_length=120, default='', blank=True)
+    status = models.CharField(max_length=30, default='Available', blank=True)
+    notes = models.TextField(default='', blank=True)
+    # Vendor details (Recruiter (USA)).
+    vendor_prime_vendor = models.CharField(max_length=255, default='', blank=True)
+    vendor_person_name = models.CharField(max_length=255, default='', blank=True)
+    vendor_email = models.CharField(max_length=255, default='', blank=True)
+    vendor_contact = models.CharField(max_length=60, default='', blank=True)
+
+    resume_file_name = models.CharField(max_length=255, default='', blank=True)
+    resume_file_mime = models.CharField(max_length=100, default='', blank=True)
+    resume_file_data = models.TextField(default='', blank=True)  # base64
+    resume_has_file = models.BooleanField(default=False)
+
+    # 'usa' | 'india' | '' (admin-only). See api/region.py.
+    region = models.CharField(max_length=10, default='', blank=True, db_index=True)
+    created_by = models.CharField(max_length=255, default='', blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'resume_bank'
         ordering = ['-id']
 
 
@@ -1023,6 +1091,13 @@ class BenchSalesProfile(models.Model):
     i94_file_mime = models.CharField(max_length=100, default='', blank=True)
     i94_file_data = models.TextField(default='', blank=True)  # base64
     i94_has_file = models.BooleanField(default=False)
+
+    # Comma-separated list of locations (US states / India cities).
+    location = models.CharField(max_length=1000, default='', blank=True)
+    # High | Medium | Low (shown red / yellow / gray).
+    priority = models.CharField(max_length=10, default='Medium', blank=True)
+    # 'usa' | 'india' | '' (admin-only). See api/region.py.
+    region = models.CharField(max_length=10, default='', blank=True, db_index=True)
 
     created_by = models.CharField(max_length=255, default='', blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1086,6 +1161,9 @@ class AttendanceEvent(models.Model):
     class Meta:
         db_table = 'attendance_events'
         ordering = ['at', 'id']
+        # Today's Activity Log asks for one person's events on one day, from every
+        # open Check In/Out page: that pair needs its own index.
+        indexes = [models.Index(fields=['email', 'date'], name='att_event_email_date_idx')]
 
 
 # ===========================================================================
@@ -1665,6 +1743,8 @@ class OnboardingCandidate(models.Model):
     is_deleted = models.BooleanField(default=False, db_index=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
     deleted_by = models.CharField(max_length=255, default='', blank=True)
+    # 'usa' | 'india' | '' (admin-only). See api/region.py.
+    region = models.CharField(max_length=10, default='', blank=True, db_index=True)
     created_by = models.CharField(max_length=255, default='', blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -2538,6 +2618,57 @@ class ChatReaction(models.Model):
         db_table = 'chat_reactions'
         unique_together = (('message_id', 'email', 'emoji'),)
         ordering = ['created_at', 'id']
+
+
+class ChatStar(models.Model):
+    """One person's private star on one chat message, with one category
+    (important / todo / note / manager / followup — see
+    api/chat_extras.STAR_CATEGORIES). ``message_id`` / ``room_id`` are plain
+    ids: the chat tables are unmanaged."""
+    message_id = models.IntegerField(db_index=True)
+    room_id = models.IntegerField(db_index=True)
+    email = models.CharField(max_length=255)
+    category = models.CharField(max_length=16)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        db_table = 'chat_stars'
+        unique_together = (('message_id', 'email'),)
+        indexes = [models.Index(fields=['email', '-created_at'])]
+        ordering = ['-created_at', '-id']
+
+
+class ChatReminder(models.Model):
+    """A Cliq-style reminder ("⋯ → Set Reminder"): a text and a time for one or
+    more people (see api/chat_extras.py). ``room_id`` is the chat it was set
+    from, as a plain id (the chat tables are unmanaged). Times are naive, in the
+    business timezone, like every other chat time."""
+    created_by = models.CharField(max_length=255)
+    text = models.CharField(max_length=500)
+    room_id = models.IntegerField(null=True, blank=True)
+    remind_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField()
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'chat_reminders'
+        ordering = ['remind_at', 'id']
+
+
+class ChatReminderAssignee(models.Model):
+    """One person a reminder is for, with their own state. Their due time is
+    ``snoozed_until`` when set, else the reminder's ``remind_at``."""
+    reminder = models.ForeignKey(ChatReminder, on_delete=models.CASCADE, related_name='assignees')
+    email = models.CharField(max_length=255)
+    notified_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    snoozed_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'chat_reminder_assignees'
+        unique_together = (('reminder', 'email'),)
+        indexes = [models.Index(fields=['email', 'notified_at'])]
+        ordering = ['id']
 
 
 # ---------------------------------------------------------------------------

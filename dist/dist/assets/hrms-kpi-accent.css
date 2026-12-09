@@ -1,0 +1,62 @@
+/* hrms-kpi-accent.css
+ * Dashboard-style KPI cards for Attendance Policies (Penalties) and
+ * My Pay & Loans (Loans & advances).
+ * Colored top bar per card (blue, green, purple, orange — same order as the
+ * dashboard). Hover is copied from the Overtime & Comp-off KPI cards (.ot-kpi),
+ * so both look the same. Overtime cards keep their own original styles; only
+ * their colored top bar is added here.
+ * Selectors are scoped to each module's own KPI row, so nothing else changes. */
+
+.ap-bar ~ .ap-kpis > .ap-kpi,
+.ot-kpis > .ot-kpi,
+.pess-kpis > .pess-kpi {
+  position: relative;
+  overflow: hidden;
+}
+
+.ap-bar ~ .ap-kpis > .ap-kpi::before,
+.ot-kpis > .ot-kpi::before,
+.pess-kpis > .pess-kpi::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--accent);
+}
+
+.ap-bar ~ .ap-kpis > .ap-kpi:nth-child(2)::before,
+.ot-kpis > .ot-kpi:nth-child(2)::before,
+.pess-kpis > .pess-kpi:nth-child(2)::before { background: var(--accent3); }
+
+.ap-bar ~ .ap-kpis > .ap-kpi:nth-child(3)::before,
+.ot-kpis > .ot-kpi:nth-child(3)::before,
+.pess-kpis > .pess-kpi:nth-child(3)::before { background: var(--accent2); }
+
+.ap-bar ~ .ap-kpis > .ap-kpi:nth-child(4)::before,
+.ot-kpis > .ot-kpi:nth-child(4)::before,
+.pess-kpis > .pess-kpi:nth-child(4)::before { background: var(--accent4); }
+
+/* Hover: exact copy of the Overtime & Comp-off KPI hover (hrms-overtime.js). */
+.ap-bar ~ .ap-kpis > .ap-kpi,
+.pess-kpis > .pess-kpi {
+  transition: transform .2s cubic-bezier(.22,1,.36,1), box-shadow .2s ease, border-color .2s ease, background-color .2s ease;
+}
+
+@media (hover: hover) {
+  .ap-bar ~ .ap-kpis > .ap-kpi:hover,
+  .pess-kpis > .pess-kpi:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border2));
+    background-color: color-mix(in srgb, var(--bg2) 92%, #000 8%);
+    box-shadow: 0 10px 24px rgba(15,23,42,.16), 0 2px 6px rgba(15,23,42,.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-bar ~ .ap-kpis > .ap-kpi,
+  .pess-kpis > .pess-kpi { transition: none; }
+  .ap-bar ~ .ap-kpis > .ap-kpi:hover,
+  .pess-kpis > .pess-kpi:hover { transform: none; }
+}

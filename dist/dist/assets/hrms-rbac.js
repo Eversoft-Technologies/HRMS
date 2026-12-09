@@ -163,6 +163,41 @@
      it on its own schedule, so any snapshot we take goes stale — new nodes
      would appear alongside the panel, and restoring a stale list left the real
      page blank. A class covers whatever .content holds, whenever it holds it. */
+  /* The console is an overlay on /settings, so React shows "Settings" in the top
+     bar, and the Onboarding module (which also answers to a /settings page of its
+     own) sometimes writes "Onboarding Settings" there. While the console is open
+     the title must read "Access Control": set it, and put it back if anything
+     else rewrites it. Only the text node's value is changed, so React's own
+     updates keep working (see the same note in hrms-hris.js). */
+  var TITLE = 'Access Control';
+  var titleObs = null, titleEl = null;
+  function writeTitle(tt, text) {
+    var n = tt.firstChild;
+    if (n && n.nodeType === 3 && tt.childNodes.length === 1) n.nodeValue = text;
+    else tt.textContent = text;
+  }
+  function applyTitle() {
+    if (!document.getElementById(PAGE_ID)) return;
+    var tt = document.querySelector('.topbar-title');
+    if (tt && tt.textContent !== TITLE) writeTitle(tt, TITLE);
+  }
+  function holdTitle() {
+    var tt = document.querySelector('.topbar-title');
+    if (!tt) return;
+    applyTitle();
+    if (titleObs && titleEl === tt) return;
+    if (titleObs) titleObs.disconnect();
+    titleEl = tt;
+    titleObs = new MutationObserver(applyTitle);
+    titleObs.observe(tt, { childList: true, characterData: true, subtree: true });
+  }
+  function releaseTitle() {
+    if (titleObs) { titleObs.disconnect(); titleObs = null; titleEl = null; }
+    var tt = document.querySelector('.topbar-title');
+    // Back on Settings (or about to be replaced by React on a route change).
+    if (tt && tt.textContent === TITLE && isSettingsRoute()) writeTitle(tt, 'Settings');
+  }
+
   function open() {
     if (document.getElementById(PAGE_ID)) return;
     injectStyle();
@@ -177,10 +212,12 @@
     document.addEventListener('keydown', onKey);
     buildSkeleton();
     render();
+    holdTitle();
   }
   function close() {
     var page = document.getElementById(PAGE_ID);
     if (page && page.parentNode) page.parentNode.removeChild(page);
+    releaseTitle();
     // Clear the flag wherever it landed — .content may have been swapped out.
     Array.prototype.forEach.call(
       document.querySelectorAll('.' + ACTIVE_CLS),
@@ -279,6 +316,7 @@
     var body = page.querySelector('.hrms-rbac-body');
     if (!body) { buildSkeleton(); body = page.querySelector('.hrms-rbac-body'); }
     if (body) body.innerHTML = bodyHtml;
+    holdTitle();
     var tabs = page.querySelectorAll('.hrms-rbac-tab');
     for (var i = 0; i < tabs.length; i++) {
       var active = tabs[i].getAttribute('data-tab') === state.tab && !state.sub;
@@ -343,7 +381,7 @@
             '<div style="font-size:11px;color:var(--text3)">' + esc(u.email) + '</div></div></div></td>' +
           '<td><select class="hrms-rbac-inline-sel" data-act="change-role" data-id="' + u.id + '" data-name="' + esc(u.name) + '">' +
             '<option value="">— none —</option>' + roleOpts + '</select></td>' +
-          '<td><span class="badge ' + (u.status === 'active' ? 'green' : 'gray') + '">' + esc(u.status) + '</span></td>' +
+          '<td><span class="badge ' + (u.status === 'active' ? 'green' : 'gray') + '">' + esc((u.status || '').replace(/^./, function (c) { return c.toUpperCase(); })) + '</span></td>' +
           '<td><div class="hrms-rbac-actions">' +
             '<button class="btn-sm" data-act="toggle-status" data-id="' + u.id + '" data-status="' + u.status + '" data-name="' + esc(u.name) + '">' + (u.status === 'active' ? 'Disable' : 'Enable') + '</button>' +
             '<button class="btn-sm hrms-rbac-del" data-act="del-user" data-id="' + u.id + '" data-name="' + esc(u.name) + '">Delete</button>' +
@@ -358,7 +396,7 @@
           '</div></div>' +
         (showForm ? userForm(roles) : '') +
         '<div id="rbac-confirm-panel"></div>' +
-        '<div class="table-wrap"><table><thead><tr><th>User</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>' +
+        '<div class="table-wrap"><table class="hrms-rbac-users-table"><thead><tr><th>User</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>' +
         '<tbody>' + (rows || '<tr><td colspan="4" class="hrms-rbac-empty">No users yet.</td></tr>') + '</tbody></table></div>');
       // Wire search
       var si = document.getElementById('rbac-search-users');
@@ -420,7 +458,7 @@
           '</div></div>' +
         (showForm ? roleForm(showForm) : '') +
         '<div id="rbac-confirm-panel"></div>' +
-        '<div class="table-wrap"><table><thead><tr>' +
+        '<div class="table-wrap"><table class="hrms-rbac-roles-table"><thead><tr>' +
           '<th>Role</th><th>Permissions</th><th>Users</th><th>Status</th><th>Actions</th>' +
           '</tr></thead><tbody>' + (rows || '<tr><td colspan="5" class="hrms-rbac-empty">No roles yet.</td></tr>') + '</tbody></table></div>');
       // Wire search
@@ -535,7 +573,7 @@
         '<div class="hrms-rbac-bar"><div class="hrms-rbac-h2">Permission Groups</div>' +
           '<button class="btn-primary" data-act="new-group">+ Create Group</button></div>' +
         (form ? groupForm(mods, form) : '') +
-        '<div class="table-wrap"><table><thead><tr><th>Group</th><th>Module</th><th>Permissions</th><th>Status</th><th>Actions</th></tr></thead>' +
+        '<div class="table-wrap"><table class="hrms-rbac-groups-table"><thead><tr><th>Group</th><th>Module</th><th>Permissions</th><th>Status</th><th>Actions</th></tr></thead>' +
         '<tbody>' + (rows || '<tr><td colspan="5" class="hrms-rbac-empty">No groups yet.</td></tr>') + '</tbody></table></div>');
     });
   }
@@ -668,7 +706,7 @@
         return '<tr><td style="font-size:12.5px;font-weight:500">' + esc(p.name) +
             (p.description ? '<div style="font-size:11px;color:var(--text3)">' + esc(p.description) + '</div>' : '') + '</td>' +
           '<td><code class="hrms-rbac-code">' + esc(p.code) + '</code></td>' +
-          '<td>' + (p.group ? '<span class="badge purple">' + esc(p.group) + '</span>' : '<span style="color:var(--text3)">— ungrouped —</span>') + '</td>' +
+          '<td>' + (p.group ? '<span class="badge purple"><span class="hrms-rbac-badge-label">' + esc(p.group) + '</span></span>' : '<span style="color:var(--text3)">— ungrouped —</span>') + '</td>' +
           '<td style="font-size:11px;color:var(--text3)">' + esc(p.module || '—') + '</td>' +
           '<td>' + statusBadge(p.isActive) + '</td>' +
           '<td><div class="hrms-rbac-actions">' +
@@ -697,7 +735,7 @@
         '</div>' +
 
         (form ? permForm(groups, form) : '') +
-        '<div class="table-wrap"><table><thead><tr><th>Permission</th><th>Code</th><th>Group</th><th>Module</th><th>Status</th><th>Actions</th></tr></thead>' +
+        '<div class="table-wrap"><table class="hrms-rbac-permissions-table"><thead><tr><th>Permission</th><th>Code</th><th>Group</th><th>Module</th><th>Status</th><th>Actions</th></tr></thead>' +
         '<tbody>' + (rows || '<tr><td colspan="6" class="hrms-rbac-empty">No permissions match.</td></tr>') + '</tbody></table></div>');
 
       var qEl = document.getElementById('rbac-perm-q');
@@ -1083,11 +1121,34 @@
       '.hrms-rbac-h2{font-family:var(--font-d);font-size:15px;font-weight:700;}' +
       '.hrms-rbac-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:4px;}' +
       '.hrms-rbac-stat{background:var(--bg3);border:1px solid var(--border2);border-left:3px solid var(--accent);border-radius:12px;padding:18px 20px;transition:transform .15s;}' +
-      '.hrms-rbac-stat:hover{transform:translateY(-2px);}' +
+      '.hrms-rbac-stat:hover{border-color: color-mix(in srgb, var(--accent) 26%, var(--border2));transform:translateY(-2px);}' +
       '.hrms-rbac-stat.b-green{border-left-color:var(--success);}.hrms-rbac-stat.b-orange{border-left-color:var(--warn);}.hrms-rbac-stat.b-purple{border-left-color:var(--accent2,#7c5cfc);}.hrms-rbac-stat.b-blue{border-left-color:var(--accent);}' +
       '.hrms-rbac-statv{font-family:var(--font-d);font-size:32px;font-weight:800;}' +
       '.hrms-rbac-statl{font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-top:4px;}' +
       '.hrms-rbac-actions{display:flex;gap:6px;flex-wrap:wrap;}' +
+      '.hrms-rbac-users-table th:nth-child(2),.hrms-rbac-users-table th:nth-child(3),.hrms-rbac-users-table td:nth-child(2),.hrms-rbac-users-table td:nth-child(3){text-align:center;}' +
+      '.hrms-rbac-users-table td:nth-child(2) .hrms-rbac-inline-sel{display:block;margin:0 auto;}' +
+      '.hrms-rbac-users-table td:nth-child(3) .badge{display:inline-flex;align-items:center;justify-content:center;width:96px;}' +
+      '.hrms-rbac-roles-table th:nth-child(2),.hrms-rbac-roles-table th:nth-child(3),.hrms-rbac-roles-table th:nth-child(4),.hrms-rbac-roles-table td:nth-child(2),.hrms-rbac-roles-table td:nth-child(3),.hrms-rbac-roles-table td:nth-child(4){text-align:center;}' +
+      '.hrms-rbac-roles-table td:nth-child(2) .badge,.hrms-rbac-roles-table td:nth-child(4) .badge{display:inline-flex;align-items:center;justify-content:center;width:96px;}' +
+      '.hrms-rbac-roles-table .hrms-rbac-actions{gap:10px;flex-wrap:nowrap;}' +
+      '.hrms-rbac-groups-table th:nth-child(2),.hrms-rbac-groups-table th:nth-child(3),.hrms-rbac-groups-table th:nth-child(4),.hrms-rbac-groups-table td:nth-child(2),.hrms-rbac-groups-table td:nth-child(3),.hrms-rbac-groups-table td:nth-child(4){text-align:center;}' +
+      '.hrms-rbac-groups-table td:nth-child(2) .badge,.hrms-rbac-groups-table td:nth-child(3) .badge,.hrms-rbac-groups-table td:nth-child(4) .badge{display:inline-flex;align-items:center;justify-content:center;width:96px;}' +
+      '.hrms-rbac-groups-table .hrms-rbac-actions{gap:10px;flex-wrap:nowrap;}' +
+      '.hrms-rbac-permissions-table{table-layout:fixed;min-width:1200px;}' +
+      '.hrms-rbac-permissions-table th:nth-child(1),.hrms-rbac-permissions-table td:nth-child(1){width:21%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(2),.hrms-rbac-permissions-table td:nth-child(2){width:22%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(3),.hrms-rbac-permissions-table td:nth-child(3){width:18%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(4),.hrms-rbac-permissions-table td:nth-child(4){width:10%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(5),.hrms-rbac-permissions-table td:nth-child(5){width:12%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(6),.hrms-rbac-permissions-table td:nth-child(6){width:17%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(2),.hrms-rbac-permissions-table th:nth-child(3),.hrms-rbac-permissions-table th:nth-child(4),.hrms-rbac-permissions-table th:nth-child(5),.hrms-rbac-permissions-table td:nth-child(2),.hrms-rbac-permissions-table td:nth-child(3),.hrms-rbac-permissions-table td:nth-child(4),.hrms-rbac-permissions-table td:nth-child(5){text-align:center;}' +
+      '.hrms-rbac-permissions-table td:nth-child(2) .hrms-rbac-code{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:220px;height:26px;padding:1px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;}' +
+      '.hrms-rbac-permissions-table td:nth-child(5) .badge{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:96px;height:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;}' +
+      '.hrms-rbac-permissions-table td:nth-child(3) .badge{display:inline-flex;align-items:center;justify-content:flex-start;box-sizing:border-box;width:180px;height:26px;gap:5px;padding:0 8px;overflow:hidden;white-space:nowrap;vertical-align:middle;}' +
+      '.hrms-rbac-permissions-table .hrms-rbac-badge-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+      '.hrms-rbac-permissions-table .hrms-rbac-actions{gap:6px;flex-wrap:nowrap;}' +
+      '.hrms-rbac-permissions-table .hrms-rbac-actions .btn-sm{padding-left:8px;padding-right:8px;}' +
       '.hrms-rbac-del{color:var(--danger)!important;}' +
       '.hrms-rbac-av{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent2,#7c5cfc),var(--accent));color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;}' +
       '.hrms-rbac-form{margin-bottom:14px;}' +

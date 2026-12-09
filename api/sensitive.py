@@ -187,7 +187,12 @@ def reveal(request, entity, pk):
     field = _ALIASES.get(field, field)
     if field not in allowed:
         return Response({'message': f'Field must be one of: {", ".join(allowed)}.', 'code': 'BAD_FIELD'}, status=400)
-    row = model.objects.only('pk', field).filter(pk=pk).first()
+    base_qs = model.objects.only('pk', field).filter(pk=pk)
+    if model.__name__ == 'BenchSalesProfile':
+        # A Recruiter (USA) must not reveal an India profile's passport (or vice versa).
+        from . import region as regions
+        base_qs = regions.scope(base_qs, request)
+    row = base_qs.first()
     if row is None:
         return Response({'message': 'Record not found.', 'code': 'NOT_FOUND'}, status=404)
     try:

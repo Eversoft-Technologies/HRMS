@@ -24,6 +24,26 @@
 
   function esc(s) { return SC.esc(s); }
   function api(url, opts) { return SC.api(url, opts); }
+
+  /* Money fields are numbers only. They are text boxes (so no spinner arrows and no
+     scroll-wheel changes), which means the browser lets letters in; filter them here.
+     Digits and ONE decimal point, at most 2 decimals. Runs on every input event, so it
+     also cleans pasted text ("1,000.50" -> 1000.50) and autofill. Applies to every
+     decimal field on the My Pay and Separations & F&F pages (claim amount, loan
+     amount, part-prepayment, recovery amount). */
+  var NUMERIC_ROOTS = '.hrms-sc-root[data-sc="/my-pay"], .hrms-sc-root[data-sc="/payroll/separations"]';
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || el.tagName !== 'INPUT' || el.getAttribute('inputmode') !== 'decimal') return;
+    if (!el.closest || !el.closest(NUMERIC_ROOTS)) return;
+    var v = el.value, clean = v.replace(/[^\d.]/g, '');
+    var dot = clean.indexOf('.');
+    if (dot !== -1) clean = clean.slice(0, dot + 1) + clean.slice(dot + 1).replace(/\./g, '').slice(0, 2);
+    if (clean === v) return;
+    var caret = el.selectionStart, removed = v.length - clean.length;
+    el.value = clean;
+    try { var at = Math.max(0, (caret || clean.length) - removed); el.setSelectionRange(at, at); } catch (_) {}
+  }, true);
   function fmtDate(v) {
     if (!v) return '—';
     try { if (window.HRMSCompany && window.HRMSCompany.date) return window.HRMSCompany.date(v); } catch (_) {}
@@ -81,15 +101,19 @@
       '.pess-h1{font-size:20px;font-weight:700;margin:0}',
       '.pess-sub{font-size:13px;color:var(--text3);margin-top:4px}',
       '.pess-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border2);margin-bottom:16px;overflow-x:auto}',
-      '.pess-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font-size:13px;font-weight:600;color:var(--text3);cursor:pointer;font-family:inherit;margin-bottom:-1px;white-space:nowrap}',
+      '.pess-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font-size:13px;font-weight:600;color:var(--text3);cursor:pointer;font-family:inherit;margin-bottom:-1px;white-space:nowrap;transition:color .15s ease,background .15s ease,box-shadow .15s ease,transform .15s ease}',
+      '.pess-tab:hover{color:var(--text);background:color-mix(in srgb,var(--accent) 10%,transparent);box-shadow:0 10px 26px rgba(0,0,0,.28);transform:translateY(-1px)}',
       '.pess-tab.on{color:var(--accent);border-bottom-color:var(--accent)}',
-      '.pess-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:16px 18px;margin-bottom:14px;min-width:0}',
+      '.pess-tab.on:hover{color:var(--accent)}',
+      '.pess-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:16px 18px;margin-bottom:14px;min-width:0;box-shadow:0 2px 8px rgba(0,0,0,.15);transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease}',
+      '.pess-card:hover{transform:none;box-shadow:0 10px 26px rgba(0,0,0,.28);border-color:var(--accent,#4f8ef7)}',
       '.pess-card h3{margin:0 0 12px;font-size:15px;font-weight:700}',
       '.pess-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}',
       '.pess-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}',
       '@media (max-width:860px){.pess-grid2,.pess-grid3{grid-template-columns:1fr}}',
       '.pess-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}',
-      '.pess-kpi{background:var(--bg3);border:1px solid var(--border2);border-radius:10px;padding:12px 14px}',
+      '.pess-kpi{background:var(--bg3);border:1px solid var(--border2);border-radius:10px;padding:12px 14px;box-shadow:0 2px 8px rgba(0,0,0,.15);transition:box-shadow .2s ease,border-color .2s ease}',
+      '.pess-kpi:hover{box-shadow:0 10px 26px rgba(0,0,0,.28);border-color:var(--accent,#4f8ef7)}',
       '.pess-kpi span{display:block;font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.7px}',
       '.pess-kpi b{display:block;font-size:19px;font-weight:700;margin-top:4px;word-break:break-word}',
       '.pess-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}',
@@ -133,7 +157,8 @@
       '.pess-total{font-size:28px;font-weight:800;margin:4px 0 12px}',
       '.pess-progress{height:8px;border-radius:5px;background:var(--bg3);overflow:hidden;border:1px solid var(--border2)}',
       '.pess-progress i{display:block;height:100%;background:var(--success)}',
-      '.pess-loan{border:1px solid var(--border2);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:var(--bg3)}',
+      '.pess-loan{border:1px solid var(--border2);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:var(--bg3);transition:box-shadow .2s ease,border-color .2s ease}',
+      '.pess-loan:hover{box-shadow:0 10px 26px rgba(0,0,0,.28);border-color:var(--accent,#4f8ef7)}',
       '.pess-loan-h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px}',
       '.pess-kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--border)}',
       '.pess-kv:last-child{border-bottom:none}.pess-kv span:first-child{color:var(--text3)}.pess-kv span:last-child{text-align:right;word-break:break-word}',
@@ -146,6 +171,7 @@
       '.pess-doc{width:100%;height:65vh;border:1px solid var(--border2);border-radius:8px;background:#fff}',
       '.pess-net{font-size:20px;font-weight:800}.pess-net.pos{color:var(--success)}.pess-net.neg{color:var(--danger)}',
       'html[data-theme="light"] .pess-overlay{background:rgba(15,23,42,.35)}',
+      '@media (hover:none){.pess-card:hover,.pess-loan:hover{transform:none;box-shadow:0 2px 8px rgba(0,0,0,.15);border-color:var(--border2)}.pess-kpi:hover{box-shadow:0 2px 8px rgba(0,0,0,.15);border-color:var(--border2)}.pess-tab:hover{color:var(--text3);background:none;box-shadow:none;transform:none}.pess-tab.on:hover{color:var(--accent)}}',
       '@media (max-width:600px){.pess-card{padding:13px 12px}.pess-total{font-size:23px}.pess-table{font-size:12px}.pess-table td,.pess-table th{padding:7px 6px}}'
     ].join('\n');
     var st = document.createElement('style');
@@ -217,13 +243,25 @@
     for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
     return new Blob([arr], { type: mime || 'application/octet-stream' });
   }
+  var WORD_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  var RECEIPT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'application/msword', WORD_DOCX];
+  var EXT_TYPE = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+                   doc: 'application/msword', docx: WORD_DOCX };
+  // Browsers often report no type at all (or application/octet-stream) for Word files,
+  // so the file's extension decides then.
+  function receiptType(file) {
+    var type = (file.type || '').toLowerCase();
+    if (RECEIPT_TYPES.indexOf(type) !== -1) return type;
+    var m = /\.([a-z0-9]+)$/i.exec(file.name || '');
+    return (m && EXT_TYPE[m[1].toLowerCase()]) || '';
+  }
   function readFile(file) {
     return new Promise(function (resolve, reject) {
       if (!file) { resolve(null); return; }
       if (file.size > 5 * 1024 * 1024) { reject(new Error('Receipts must be 5 MB or smaller.')); return; }
-      var type = (file.type || '').toLowerCase();
-      if (['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'].indexOf(type) === -1) {
-        reject(new Error('Attach a PDF, PNG or JPG receipt.')); return;
+      var type = receiptType(file);
+      if (!type) {
+        reject(new Error('Attach a PDF, Word, PNG or JPG receipt.')); return;
       }
       var r = new FileReader();
       r.onload = function () { resolve({ data: String(r.result || '').split(',')[1] || '', mime: type, name: file.name }); };
@@ -233,7 +271,8 @@
   }
   function viewReceipt(id) {
     return api('/api/me/pay/expenses/' + id + '/receipt').then(function (d) {
-      var ext = d.mime === 'application/pdf' ? '.pdf' : (d.mime === 'image/png' ? '.png' : '.jpg');
+      var ext = d.mime === 'application/pdf' ? '.pdf' : (d.mime === 'image/png' ? '.png' :
+                (d.mime === WORD_DOCX ? '.docx' : (d.mime === 'application/msword' ? '.doc' : '.jpg')));
       saveBlob(b64ToBlob(d.data, d.mime), (d.name || 'receipt').replace(/\.[a-z0-9]+$/i, '') + ext);
     });
   }
@@ -243,21 +282,49 @@
    * ════════════════════════════════════════════════════════════════════════ */
   var my = { root: null, tab: 'payslips', token: 0, showApprovals: false, canApproveLoans: false, fy: null };
 
+  /* A refresh brings back the same panel: the open tab (and the Total rewards year) live in the
+     address, e.g. /my-pay?tab=loans or /my-pay?tab=rewards&fy=2025-26. Payslips, the default tab,
+     keeps the plain /my-pay. replaceState: no extra Back-button steps. */
+  var MY_TAB_KEYS = ['payslips', 'expenses', 'loans', 'rewards', 'approvals'];
+  var myBooted = false;
+  function myBootFromUrl() {
+    if (myBooted) return;                       // only the first mount after a page load reads the address
+    myBooted = true;
+    try {
+      var sp = new URLSearchParams(location.search), t = sp.get('tab'), fy = sp.get('fy');
+      if (t && MY_TAB_KEYS.indexOf(t) !== -1) my.tab = t;
+      if (fy && fyList().some(function (o) { return o.value === fy; })) my.fy = fy;
+    } catch (_) {}
+  }
+  function mySyncUrl() {
+    try {
+      if (location.pathname.replace(/\/+$/, '') !== '/my-pay') return;
+      var sp = new URLSearchParams(location.search);
+      if (my.tab && my.tab !== 'payslips') sp.set('tab', my.tab); else sp.delete('tab');
+      if (my.tab === 'rewards' && my.fy) sp.set('fy', my.fy); else sp.delete('fy');
+      var qs = sp.toString();
+      var url = location.pathname + (qs ? '?' + qs : '') + location.hash;
+      if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
+    } catch (_) {}
+  }
+
   function mountMyPay(root) {
     injectStyle();
+    myBootFromUrl();
     var bound = root.__pessBound;
     my.root = root;
     root.innerHTML = '<div class="pess-page">' +
-      '<div class="pess-head"><div><h1 class="pess-h1">My Pay</h1>' +
+      '<div class="pess-head"><div><h1 class="pess-h1">My Pay &amp; Loans</h1>' +
       '<div class="pess-sub">Payslips, expense claims, salary advances & loans and your total rewards.</div></div></div>' +
       '<div class="pess-tabs" data-pess="tabs"></div><div data-pess="body"></div></div>';
     if (!root.__pessBound) root.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('[data-tab]') : null;
-      if (t && root.contains(t)) { my.tab = t.getAttribute('data-tab'); renderTabs(); renderMyTab(); }
+      if (t && root.contains(t)) { my.tab = t.getAttribute('data-tab'); mySyncUrl(); renderTabs(); renderMyTab(); }
     });
     root.__pessBound = true;
     renderTabs();
     renderMyTab();
+    mySyncUrl();
     // Approvals tab only for managers / approvers.
     Promise.all([
       api('/api/payroll/ess/expenses/approvals').catch(function () { return null; }),
@@ -266,6 +333,8 @@
       var a = res[0], l = res[1];
       my.canApproveLoans = !!(l && l.canApprove);
       my.showApprovals = !!((a && (a.canApproveAll || a.hasReports || (a.claims || []).length)) || my.canApproveLoans);
+      // an address that points at Approvals, opened by someone who is not an approver
+      if (my.tab === 'approvals' && !my.showApprovals) { my.tab = 'payslips'; renderMyTab(); mySyncUrl(); }
       renderTabs();
     });
   }
@@ -350,8 +419,8 @@
         '<div class="pess-grid2"><div class="pess-field"><label>Amount</label><input class="input-field" data-f="amount" inputmode="decimal" placeholder="0.00"></div>' +
         '<div class="pess-field"><label>Expense date</label><input type="date" class="input-field" data-f="date" max="' + todayIso() + '" value="' + todayIso() + '"></div></div>' +
         '<div class="pess-field"><label>Description</label><textarea class="input-field" data-f="desc" maxlength="1000" placeholder="What was this for?"></textarea></div>' +
-        '<div class="pess-field"><label>Receipt</label><input type="file" class="input-field" data-f="file" accept="application/pdf,image/png,image/jpeg">' +
-        '<div class="pess-hint">PDF, PNG or JPG, up to 5 MB. Required.</div></div>' +
+        '<div class="pess-field"><label>Receipt</label><input type="file" class="input-field" data-f="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg">' +
+        '<div class="pess-hint">PDF, Word, PNG or JPG, up to 5 MB. Required.</div></div>' +
         '<div data-pess="msg"></div><button class="btn-primary" data-pess="submit">Submit claim</button></div>' +
         '<div class="pess-card"><h3>How it works</h3><div class="pess-small" style="line-height:1.6">' +
         'Claims go to your reporting manager (or Finance) for approval. Approved claims are paid with the next payroll run as ' +
@@ -418,7 +487,8 @@
     var paidPct = total > 0 ? Math.max(0, Math.min(100, (total - Number(l.outstanding || 0)) / total * 100)) : 0;
     if (l.status === 'requested' || l.status === 'approved' || l.status === 'rejected' || l.status === 'withdrawn') paidPct = 0;
     if (l.status === 'closed') paidPct = 100;
-    return '<div class="pess-loan"><div class="pess-loan-h"><div><b>' + esc(l.kind === 'advance' ? 'Salary advance' : 'Loan') + ' · ' + esc(money(l.principal)) + '</b>' +
+    var LOAN_ACC = { requested: 'warn', approved: 'blue', active: 'green', closed: 'violet', rejected: 'danger', withdrawn: 'muted', cancelled: 'muted' };
+    return '<div class="pess-loan pess-acc pess-c-' + (LOAN_ACC[l.status] || 'muted') + '"><div class="pess-loan-h"><div><b>' + esc(l.kind === 'advance' ? 'Salary advance' : 'Loan') + ' · ' + esc(money(l.principal)) + '</b>' +
       (l.employeeName ? ' <span class="pess-muted pess-small">' + esc(l.employeeName) + ' (' + esc(l.email) + ')</span>' : '') +
       '<div class="pess-muted pess-small">' + esc(l.tenureMonths) + ' month(s) · ' + esc(l.interestRate) + '% p.a. · EMI ' + esc(money(l.emi)) +
       ' · requested ' + esc(fmtDate(l.createdAt)) + '</div></div><div>' + statusBadge(l.status) + '</div></div>' +
@@ -437,10 +507,10 @@
       var adv = lim.advance || {}, ln = lim.loan || {};
       body.innerHTML =
         '<div class="pess-kpis">' +
-        '<div class="pess-kpi"><span>Max salary advance</span><b>' + esc(money(adv.maxAmount)) + '</b></div>' +
-        '<div class="pess-kpi"><span>Max loan</span><b>' + esc(money(ln.maxAmount)) + '</b></div>' +
-        '<div class="pess-kpi"><span>Max tenure (loan)</span><b>' + esc(ln.maxTenure) + ' months</b></div>' +
-        '<div class="pess-kpi"><span>Loan interest</span><b>' + esc(ln.interestRate) + '% p.a.</b></div></div>' +
+        '<div class="pess-kpi pess-acc pess-c-green"><span>Max salary advance</span><b>' + esc(money(adv.maxAmount)) + '</b></div>' +
+        '<div class="pess-kpi pess-acc pess-c-blue"><span>Max loan</span><b>' + esc(money(ln.maxAmount)) + '</b></div>' +
+        '<div class="pess-kpi pess-acc pess-c-purple"><span>Max tenure (loan)</span><b>' + esc(ln.maxTenure) + ' months</b></div>' +
+        '<div class="pess-kpi pess-acc pess-c-orange"><span>Loan interest</span><b>' + esc(ln.interestRate) + '% p.a.</b></div></div>' +
         '<div class="pess-grid2"><div class="pess-card"><h3>Request an advance or loan</h3>' +
         '<div class="pess-grid2"><div class="pess-field"><label>Type</label><select class="input-field" data-f="kind">' +
         options([{ value: 'advance', label: 'Salary advance' }, { value: 'loan', label: 'Loan' }], 'advance') + '</select></div>' +
@@ -511,7 +581,7 @@
       body.innerHTML =
         '<div class="pess-row" style="margin-bottom:12px"><select class="input-field" data-f="fy">' + options(fyList(), my.fy) + '</select>' +
         '<span class="pess-muted pess-small">' + esc(fmtDate(d.from)) + ' – ' + esc(fmtDate(d.to)) + ' · ' + esc(d.payslipCount) + ' payslip(s)</span></div>' +
-        '<div class="pess-card"><h3>Total rewards ' + esc(d.fy) + '</h3><div class="pess-muted pess-small">Everything the company invests in you this year</div>' +
+        '<div class="pess-card pess-hov"><h3>Total rewards ' + esc(d.fy) + '</h3><div class="pess-muted pess-small">Everything the company invests in you this year</div>' +
         '<div class="pess-total">' + esc(money(total, d.currency)) + '</div>' +
         (comps.length ? '<div class="pess-bar" role="img" aria-label="Breakdown of total rewards">' + bar + '</div><div class="pess-legend">' + legend + '</div>' : '<div class="pess-empty">No pay data for this year yet.</div>') + '</div>' +
         '<div class="pess-grid2"><div class="pess-card"><h3>Breakdown</h3><div class="pess-table-wrap"><table class="pess-table"><tbody>' + detailRows +
@@ -524,7 +594,7 @@
         '<div class="pess-kv"><span>Vested</span><span>' + (g.vested ? badge('Yes', 'success') : badge('After 5 years', 'muted')) + '</span></div>' +
         '<div class="pess-formula" style="margin-top:8px">' + esc(g.formula || '') + '</div>' +
         '<div class="pess-hint">Gratuity becomes payable on leaving after 5 years of continuous service (Payment of Gratuity Act).</div></div></div>';
-      q(body, '[data-f="fy"]').addEventListener('change', function () { my.fy = this.value; renderMyTab(); });
+      q(body, '[data-f="fy"]').addEventListener('change', function () { my.fy = this.value; mySyncUrl(); renderMyTab(); });
     }, function (e) { if (live()) body.innerHTML = '<div class="pess-err">' + esc(errMsg(e)) + '</div>'; });
   }
 
@@ -924,7 +994,7 @@
   function register() {
     SC = window.HRMSSidecar;
     SC.register({
-      base: '/my-pay', title: 'My Pay',
+      base: '/my-pay', title: 'My Pay & Loans',
       mount: function (root) { mountMyPay(root); },
       update: function (root) { mountMyPay(root); },
       unmount: function () { my.token++; my.root = null; }

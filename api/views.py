@@ -20,6 +20,8 @@ import logging
 import os
 import re
 import secrets
+import threading
+import time as _time_mod
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -42,6 +44,7 @@ from rest_framework.response import Response
 
 from . import ai, mailer, social_poster
 from .permissions import require_perm, require_admin, check_perm, _get_caller
+from . import region as regions   # USA / India data isolation
 from .timeutil import local_now, local_today, reset_company_tz_cache, valid_timezone
 from .models import (
     AppUser,
@@ -69,6 +72,7 @@ from .models import (
     UserProfile,
     WorkSubmission,
     BenchSubmission,
+    ResumeBankEntry,
     BenchSalesProfile,
     BenchSalesCertificate,
     Shift,
@@ -189,11 +193,8 @@ def to_int(value, default=0):
 
 
 def _resolve_recipient_email(request, fallback=None):
-    email = norm_email(
-        request.META.get('HTTP_X_USER_EMAIL')
-        or request.META.get('HTTP_X_ACTOR_EMAIL')
-        or ''
-    )
+    from .permissions import header_email
+    email = norm_email(header_email(request))
     if not email:
         try:
             email = norm_email(request.GET.get('email') or request.data.get('email') or '')
@@ -217,11 +218,8 @@ def _actor_identity(request):
     are different people often enough that recording only one of them leaves a
     candidate's outcome email attributed to whoever booked the slot.
     """
-    email = norm_email(
-        request.META.get('HTTP_X_USER_EMAIL')
-        or request.META.get('HTTP_X_ACTOR_EMAIL')
-        or ''
-    )
+    from .permissions import header_email
+    email = norm_email(header_email(request))
     if not email:
         # Body fallback matches _get_caller() in permissions.py, for callers
         # that cannot set headers.
@@ -341,11 +339,38 @@ def resolve_color(type_value):
 # ---------------------------------------------------------------------------
 # Jobs
 # ---------------------------------------------------------------------------
+@api_view(['GET'])
+@require_perm('recruitment.view')
+def recruit_summary(request):
+    """Everything the Recruit page needs, in ONE small request.
+
+    The page used to download three full lists (jobs, interviews, resume scores) and draw
+    nothing until the slowest had finished. Those lists carry whole resumes, job descriptions
+    and interview question sets, megabytes once there is real data, yet the page only reads a
+    handful of short fields from each. ``.values()`` over just those columns never loads the
+    big ones. Same permission as the three list endpoints; same order as each of them.
+    """
+    jobs_qs = regions.scope(JobPost.objects.all(), request).values('id', 'code', 'title', 'dept', 'status', 'openings')
+    interviews_qs = regions.scope(InterviewLink.objects.all(), request).order_by('-id').values(
+        'id', 'name', 'initials', 'role', 'email', 'score', 'status',
+        'interview_date', 'interview_time', 'outcome')
+    scores_qs = regions.scope(ResumeScore.objects.all(), request).values('id', 'name', 'initials', 'role', 'score')
+    return Response({
+        'jobs': list(jobs_qs),
+        'interviews': [{
+            'id': r['id'], 'name': r['name'], 'initials': r['initials'], 'role': r['role'],
+            'email': r['email'], 'score': r['score'], 'status': r['status'],
+            'interviewDate': r['interview_date'], 'time': r['interview_time'], 'outcome': r['outcome'],
+        } for r in interviews_qs],
+        'resumeScores': list(scores_qs),
+    })
+
+
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
 def jobs(request):
     if request.method == 'GET':
-        qs = JobPost.objects.all()
+        qs = regions.scope(JobPost.objects.all(), request)
         # Optional query-param filters
         status = request.query_params.get('status')
         priority = request.query_params.get('priority')
@@ -365,7 +390,8 @@ def jobs(request):
             qs = qs.filter(is_remote=True)
         if search:
             qs = qs.filter(Q(title__icontains=search) | Q(dept__icontains=search) | Q(code__icontains=search))
-        return Response(JobPostSerializer(qs, many=True).data)
+        qs = regions.filter_by_param(qs, request)
+        return Response(regions.add_region(JobPostSerializer(qs, many=True).data, qs, request))
 
     body = request.data
     if not body.get('title') or not body.get('dept'):
@@ -373,7 +399,8 @@ def jobs(request):
     serializer = JobPostSerializer(data=body)
     if not serializer.is_valid():
         return serializer_err(serializer)
-    serializer.save()
+    _, _creator, _ = check_perm(request, 'recruitment.create')
+    serializer.save(region=regions.stamp_region(request, body), created_by=_creator or '')
     payload = serializer.data
     # Auto-post to the creator's linked social accounts (LinkedIn / X).
     # Non-fatal: a job is still created even if posting fails or isn't set up.
@@ -393,7 +420,7 @@ def jobs(request):
 def job_detail(request, pk):
     """Read / update / delete a single job. Used by the Job Board's inline
     status editor (PATCH {status, statusComment})."""
-    job = JobPost.objects.filter(pk=pk).first()
+    job = regions.scope(JobPost.objects.filter(pk=pk), request).first()
     if not job:
         return err('Job not found', 404)
     if request.method == 'GET':
@@ -640,7 +667,7 @@ def interviews(request):
         # Array.find(), so the most recent row for a candidate must come first —
         # otherwise a stale older interview (with an old createdAt) is picked and
         # the link is wrongly shown as expired.
-        qs = InterviewLink.objects.all().order_by('-id')
+        qs = regions.scope(InterviewLink.objects.all(), request).order_by('-id')
         need_tokens = [obj for obj in qs if not obj.candidate_token]
         if need_tokens:
             for obj in need_tokens:
@@ -668,6 +695,7 @@ def interviews(request):
     serializer.save(
         candidate_token=c_token, recruiter_token=r_token, link_expires_at=expiry,
         created_by_email=creator_email, created_by_name=creator_name,
+        region=regions.stamp_region(request, body),
     )
     obj = serializer.instance
 
@@ -700,7 +728,7 @@ def interviews(request):
 @api_view(['PUT', 'PATCH'])
 @require_perm('recruitment.edit')
 def interview_detail(request, pk):
-    obj = InterviewLink.objects.filter(pk=pk).first()
+    obj = regions.scope(InterviewLink.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Interview not found', 404)
     serializer = InterviewLinkSerializer(obj, data=request.data, partial=True)
@@ -715,14 +743,15 @@ def interview_note(request, pk):
     """Set/update a candidate's note. Intentionally ungated so ANY signed-in
     user can collaborate on the note; records who last edited it (name + email +
     timestamp) so the editor can show "last modified by"."""
-    obj = InterviewLink.objects.filter(pk=pk).first()
+    obj = regions.scope(InterviewLink.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Interview not found', 404)
     body = request.data
     notes = body.get('notes')
     if notes is None:
         return err('notes is required')
-    email = norm_email(body.get('email') or request.META.get('HTTP_X_USER_EMAIL') or '')
+    from .permissions import header_email
+    email = norm_email(body.get('email') or header_email(request))
     name = str(body.get('name') or body.get('employee') or '').strip()
     obj.notes = notes
     obj.notes_updated_by = name or (email.split('@')[0] if email else '')
@@ -741,7 +770,7 @@ def interviews_bulk_send_emails(request):
     if not isinstance(interview_ids, list) or len(interview_ids) == 0:
         return err('interviewIds array is required')
 
-    qs = InterviewLink.objects.filter(id__in=interview_ids)
+    qs = regions.scope(InterviewLink.objects.filter(id__in=interview_ids), request)
     if not qs.exists():
         return err('No interviews found with the provided IDs', 404)
 
@@ -768,7 +797,7 @@ def interviews_bulk_send_emails(request):
         'count': len(sent),
         'failed': failed,
         'interviews': InterviewLinkSerializer(
-            InterviewLink.objects.filter(id__in=interview_ids), many=True).data,
+            regions.scope(InterviewLink.objects.filter(id__in=interview_ids), request), many=True).data,
     }, status=200)
 
 
@@ -878,7 +907,7 @@ def interview_send_followup(request):
     obj = None
     interview_id = body.get('interviewId')
     if interview_id:
-        obj = InterviewLink.objects.filter(pk=interview_id).first()
+        obj = regions.scope(InterviewLink.objects.filter(pk=interview_id), request).first()
         if not obj:
             return err('Interview not found', 404)
 
@@ -1057,7 +1086,7 @@ def interview_regenerate_link(request, pk):
     POST /api/interviews/<id>/regenerate-link
     Body: {extendHours: 48}  (optional, default=24)
     """
-    obj = InterviewLink.objects.filter(pk=pk).first()
+    obj = regions.scope(InterviewLink.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Interview not found', 404)
 
@@ -1103,7 +1132,7 @@ def interview_resend_invitation(request, pk):
     POST /api/interviews/<id>/resend-invitation
     Body: {senderEmail, origin}  (optional)
     """
-    obj = InterviewLink.objects.filter(pk=pk).first()
+    obj = regions.scope(InterviewLink.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Interview not found', 404)
 
@@ -1200,23 +1229,30 @@ def _below_threshold_response(score_val):
     )
 
 
-def _save_resume(serializer):
+def _caller_email(request):
+    from .permissions import header_email
+    return header_email(request)
+
+
+def _save_resume(serializer, region='', created_by=''):
     """Persist one validated resume, de-duplicating by content fingerprint.
 
     Returns ``(data, created)``. If a resume with the same fingerprint already
-    exists, its single row is updated in place (latest score/JD/file win) rather
-    than inserting a duplicate.
+    exists IN THE SAME REGION, its single row is updated in place (latest
+    score/JD/file win) rather than inserting a duplicate. The match is
+    region-scoped on purpose: otherwise a US recruiter re-scoring a resume the
+    India team already holds would overwrite the India team's row.
     """
     vd = serializer.validated_data
     h = resume_content_hash(vd.get('resume_text'), vd.get('file_data'))
-    existing = ResumeScore.objects.filter(content_hash=h).first() if h else None
+    existing = ResumeScore.objects.filter(content_hash=h, region=region).first() if h else None
     if existing:
         for field, val in vd.items():
             setattr(existing, field, val)
         existing.content_hash = h
         existing.save()
         return ResumeScoreSerializer(existing).data, False
-    obj = serializer.save(content_hash=h)
+    obj = serializer.save(content_hash=h, region=region, created_by=created_by)
     return ResumeScoreSerializer(obj).data, True
 
 
@@ -1230,7 +1266,7 @@ def resume_scores(request):
         # there were real resumes. The file is still served on demand by
         # resume_score_file().
         return Response(ResumeScoreSerializer(
-            ResumeScore.objects.defer('file_data'), many=True).data)
+            regions.scope(ResumeScore.objects.defer('file_data'), request), many=True).data)
 
     body = request.data
     if isinstance(body, list):
@@ -1246,7 +1282,7 @@ def resume_scores(request):
             score_val = int(serializer.validated_data.get('score') or 0)
             if score_val < RESUME_SCORE_MIN:
                 return _below_threshold_response(score_val)
-            data, _created = _save_resume(serializer)
+            data, _created = _save_resume(serializer, regions.stamp_region(request, item), _caller_email(request))
             results.append(data)
         return Response(results, status=201)
 
@@ -1266,7 +1302,7 @@ def resume_scores(request):
     if score_val < RESUME_SCORE_MIN:
         return _below_threshold_response(score_val)
 
-    data, created = _save_resume(serializer)
+    data, created = _save_resume(serializer, regions.stamp_region(request, body), _caller_email(request))
     # 200 when we updated an existing (deduped) row, 201 when newly created; both
     # return the record, so the frontend appends/replaces it by id either way.
     return Response(data, status=201 if created else 200)
@@ -1276,7 +1312,7 @@ def resume_scores(request):
 @require_perm('recruitment.view')
 def resume_score_detail(request, pk):
     """A single resume: retrieve details/file, update format/fields, or delete."""
-    rs = ResumeScore.objects.filter(pk=pk).first()
+    rs = regions.scope(ResumeScore.objects.filter(pk=pk), request).first()
     if not rs:
         return err('Resume not found', 404)
 
@@ -1322,7 +1358,7 @@ def resume_score_file(request, pk):
     import mimetypes
     from django.http import HttpResponse
 
-    rs = ResumeScore.objects.filter(pk=pk).first()
+    rs = regions.scope(ResumeScore.objects.filter(pk=pk), request).first()
     if not rs:
         return HttpResponse('Resume not found', status=404)
 
@@ -1379,11 +1415,12 @@ def resume_score_file(request, pk):
 # ---------------------------------------------------------------------------
 # Interview Recordings
 # ---------------------------------------------------------------------------
-def _recording_list_qs():
+def _recording_list_qs(request=None):
     """Recordings without their blob columns. ``hasVideo`` comes from the stored
     ``has_video`` flag (see the model) rather than a per-row test of the
     LONGBLOB / LONGTEXT columns, so this query never reads a video."""
-    return InterviewRecording.objects.defer('video_buffer', 'recording_data')
+    qs = InterviewRecording.objects.defer('video_buffer', 'recording_data')
+    return regions.scope(qs, request) if request is not None else qs
 
 
 RECORDING_FIELD_MAP = {
@@ -1437,8 +1474,8 @@ def recordings(request):
         # transcript and evaluation from the detail endpoint when it is opened.
         # ``?full=1`` keeps the old heavy shape for any caller that wants it.
         if request.query_params.get('full') == '1':
-            return Response(InterviewRecordingSerializer(_recording_list_qs(), many=True).data)
-        qs = _recording_list_qs().defer(
+            return Response(InterviewRecordingSerializer(_recording_list_qs(request), many=True).data)
+        qs = _recording_list_qs(request).defer(
             'transcript', 'responses', 'ai_evaluation',
             'executive_summary', 'round2_questions',
             'stt_transcript', 'stt_segments', 'stt_answers',
@@ -1453,7 +1490,12 @@ def recordings(request):
     serializer = InterviewRecordingSerializer(data=body)
     if not serializer.is_valid():
         return serializer_err(serializer)
-    serializer.save()
+    # The candidate uploading this is not signed in, so the region comes from the
+    # interview they were invited to (matched by email), or from the recruiter
+    # saving it by hand.
+    link = (InterviewLink.objects.filter(email__iexact=str(body.get('candidateEmail') or '').strip())
+            .order_by('-id').first()) if body.get('candidateEmail') else None
+    serializer.save(region=regions.viewer_region(request) or (link.region if link else ''))
     # Not "taken" yet: the interview counts as completed only once its video
     # is on the server (recording_video below). An interview whose camera was
     # blocked or whose upload failed stays incomplete, and the candidate's
@@ -1466,7 +1508,7 @@ def recordings(request):
 def recording_detail(request, pk):
     # Blob columns stay deferred: the player streams video from the /video
     # endpoint, so the legacy base64 copy is only sent back on ``?full=1``.
-    obj = InterviewRecording.objects.defer('video_buffer', 'recording_data').filter(pk=pk).first()
+    obj = regions.scope(InterviewRecording.objects.defer('video_buffer', 'recording_data').filter(pk=pk), request).first()
     if not obj:
         return err('Recording not found', 404)
 
@@ -1626,7 +1668,7 @@ def _start_transcription(pk):
 def recording_transcribe(request, pk):
     """HR: (re)run the Deepgram transcription of one recording."""
     from . import transcription
-    rec = InterviewRecording.objects.filter(pk=pk).values('has_video').first()
+    rec = regions.scope(InterviewRecording.objects.filter(pk=pk), request).values('has_video').first()
     if rec is None:
         return err('Recording not found', 404)
     if not rec['has_video']:
@@ -1878,7 +1920,7 @@ def ai_score_resume(request):
         }
         serializer = ResumeScoreSerializer(data=save_payload)
         if serializer.is_valid():
-            saved_data, _ = _save_resume(serializer)
+            saved_data, _ = _save_resume(serializer, regions.stamp_region(request, body), _caller_email(request))
             eval_result['dbRecord'] = saved_data
 
     return Response(eval_result)
@@ -1904,7 +1946,7 @@ def ai_evaluate_interview(request):
     # If associated with an existing recording ID, update the recording row in MySQL
     recording_id = body.get('recordingId') or body.get('recording_id')
     if recording_id:
-        rec = InterviewRecording.objects.filter(pk=recording_id).first()
+        rec = regions.scope(InterviewRecording.objects.filter(pk=recording_id), request).first()
         if rec:
             rec.total_score = int(eval_result.get('totalScore') or rec.total_score)
             rec.tech_score = int(eval_result.get('techScore') or rec.tech_score)
@@ -2491,7 +2533,14 @@ def users(request):
     if not emp_id:
         emp_id = generate_next_employee_id()
 
-    serializer = AppUserSerializer(data={**body, 'name': name, 'email': email, 'employeeId': emp_id})
+    payload = {**body, 'name': name, 'email': email, 'employeeId': emp_id}
+    # This endpoint also serves the public Sign Up form, so a caller without settings.manage
+    # cannot choose the base role: it is 'employee', and the only way up is the named access
+    # profile below (which never allows Super Admin). Before, a sign-up could post role='admin'.
+    can_set_role, _, _ = check_perm(request, 'settings.manage')
+    if not can_set_role:
+        payload['role'] = 'employee'
+    serializer = AppUserSerializer(data=payload)
     if not serializer.is_valid():
         return serializer_err(serializer)
     created = serializer.save(employee_id=emp_id)
@@ -2541,6 +2590,13 @@ def user_detail(request, email):
         if body.get('name'):
             obj.full_name = str(body['name']).strip()
             obj.initials = make_initials(obj.full_name)
+            UserProfile.objects.update_or_create(
+                email=email,
+                defaults={
+                    'first_name': obj.full_name.split()[0],
+                    'last_name': ' '.join(obj.full_name.split()[1:]),
+                },
+            )
         if body.get('password'):
             obj.password = make_password(body['password'])
         if body.get('role'):
@@ -2562,17 +2618,58 @@ def user_detail(request, email):
     return Response({'ok': True})
 
 
+def _employee_display_name(profile):
+    return f'{profile.first_name} {profile.last_name}'.strip()
+
+
+def _resolve_manager(raw):
+    """Turn the Manager entry into ``(display name, manager email)``.
+
+    HR may type a manager's email or an existing employee's name. An email, or a
+    name that matches exactly one directory employee, links the record to that
+    person through ``managerEmail``. Anything else is kept as typed, unlinked.
+    """
+    text = str(raw or '').strip()
+    if not text:
+        return '', ''
+    if '@' in text:
+        mail = norm_email(text)
+        prof = UserProfile.objects.filter(email__iexact=mail).first()
+        return (_employee_display_name(prof) if prof else '') or mail, mail
+    wanted = text.lower()
+    matches = [p for p in UserProfile.objects.filter(directory_entry__isnull=False)
+               if _employee_display_name(p).lower() == wanted]
+    if len(matches) == 1:
+        return _employee_display_name(matches[0]), matches[0].email
+    return text, ''
+
+
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'employee.view', 'POST': 'employee.create'})
 def employees(request):
     """List and create employee profiles used by the HR employee directory."""
+    from decimal import Decimal, InvalidOperation
+    from django.db.models.functions import Lower
+
     if request.method == 'GET':
         profiles = UserProfile.objects.filter(
             directory_entry__isnull=False,
         ).order_by('first_name', 'last_name', 'email')
         data = UserProfileSerializer(profiles, many=True).data
+        # One query for every listed employee's compensation rows, newest first,
+        # keeping the latest per lowercase email. The old code ran one query per
+        # employee inside this loop (N+1).
+        emails = {str(item.get('email') or '').strip().lower() for item in data} - {''}
+        latest_comp = {}
+        if emails:
+            comp_rows = (EmployeeCompensation.objects
+                         .annotate(email_key=Lower('email'))
+                         .filter(email_key__in=emails)
+                         .order_by('email_key', '-effective_from', '-id'))
+            for comp in comp_rows:
+                latest_comp.setdefault(comp.email_key, comp)
         for item in data:
-            comp = EmployeeCompensation.objects.filter(email__iexact=item.get('email', '')).order_by('-effective_from').first()
+            comp = latest_comp.get(str(item.get('email') or '').strip().lower())
             if comp:
                 # Identifiers are masked on the server; the full value only via
                 # the audited POST /api/sensitive/compensation/<id>/reveal.
@@ -2597,6 +2694,36 @@ def employees(request):
     if EmployeeDirectoryEntry.objects.filter(profile__email__iexact=email).exists():
         return err('An employee with this email already exists', 409)
 
+    # Everything that can be refused is checked before the first write, so a
+    # rejected request leaves no half-created profile behind.
+    create_account = bool(body.get('createAccount'))
+    login_serializer = None
+    if create_account:
+        password = str(body.get('password') or '')
+        if not password:
+            return err('password is required when createAccount is true')
+        if AppUser.objects.filter(email__iexact=email).exists():
+            return err('A login with this email already exists', 409)
+        login_serializer = AppUserSerializer(data={
+            'name': full_name, 'email': email, 'password': password,
+            'role': 'employee', 'status': 'active',
+        })
+        if not login_serializer.is_valid():
+            return serializer_err(login_serializer)
+
+    # A blank CTC means "not known yet": no compensation row is created (the
+    # old code silently booked the Rs 2,40,000 fallback). A value of zero or a
+    # non-number is treated the same way.
+    ctc_text = str(body.get('annualCtc', body.get('salary')) or '').replace(',', '').strip()
+    ctc_value = None
+    if ctc_text:
+        try:
+            ctc_value = Decimal(ctc_text)
+        except InvalidOperation:
+            ctc_value = None
+
+    manager_name, manager_email = _resolve_manager(body.get('manager') or body.get('managerEmail'))
+
     name_parts = full_name.split()
     data = {
         'email': email,
@@ -2605,11 +2732,12 @@ def employees(request):
         'lastName': ' '.join(name_parts[1:]),
         'department': str(body.get('department') or '').strip(),
         'designation': str(body.get('jobTitle') or '').strip(),
-        'manager': str(body.get('manager') or '').strip(),
+        'manager': manager_name,
+        'managerEmail': manager_email,
         'level': str(body.get('level') or 'L4').strip(),
         'employmentType': str(body.get('employmentType') or body.get('type') or 'Full-time').strip(),
         'location': str(body.get('location') or '').strip(),
-        'annualCtc': body.get('annualCtc', body.get('salary')) or None,
+        'annualCtc': ctc_text or None,
         'startDate': body.get('startDate') or None,
     }
     profile = UserProfile.objects.filter(email__iexact=email).first()
@@ -2617,10 +2745,7 @@ def employees(request):
                   if profile else UserProfileSerializer(data=data))
     if not serializer.is_valid():
         return serializer_err(serializer)
-    profile = serializer.save()
-    EmployeeDirectoryEntry.objects.get_or_create(profile=profile)
 
-    # Automatically generate Indian Payroll Compensation record
     from api.services.payroll_service import sync_employee_compensation
     from .sensitive import clean_incoming
     # A masked value (e.g. a form re-submitting what it was shown) keeps the
@@ -2634,21 +2759,47 @@ def employees(request):
     except Exception as e:
         detail = getattr(e, 'detail', None)
         return err(str(detail[0] if isinstance(detail, list) and detail else e))
-    sync_employee_compensation(
-        email=email,
-        annual_ctc=body.get('annualCtc', body.get('salary')),
-        employee_code=data.get('employeeId', ''),
-        start_date=data.get('startDate'),
-        pan_number=_ids['pan_number'],
-        uan_number=_ids['uan_number'],
-        pf_account_number=_ids['pf_account_number'],
-        bank_name=body.get('bankName', ''),
-        bank_account_number=_ids['bank_account_number'],
-        designation=data.get('designation', ''),
-        department=data.get('department', '')
-    )
 
-    return Response(serializer.data, status=201)
+    with transaction.atomic():
+        profile = serializer.save()
+        EmployeeDirectoryEntry.objects.get_or_create(profile=profile)
+
+        if ctc_value is not None and ctc_value > 0:
+            sync_employee_compensation(
+                email=email,
+                annual_ctc=ctc_text,
+                employee_code=data.get('employeeId', ''),
+                start_date=data.get('startDate'),
+                pan_number=_ids['pan_number'],
+                uan_number=_ids['uan_number'],
+                pf_account_number=_ids['pf_account_number'],
+                bank_name=body.get('bankName', ''),
+                bank_account_number=_ids['bank_account_number'],
+                designation=data.get('designation', ''),
+                department=data.get('department', '')
+            )
+
+        if login_serializer is not None:
+            # Optional one-step login: an ordinary 'employee' login, sharing the
+            # employee ID with the profile. A named access profile (roleName) is
+            # applied only to callers who may manage settings, so HR cannot hand
+            # out roles it does not hold. Super Admin is never assignable here.
+            emp_id = profile.employee_id or generate_next_employee_id()
+            if profile.employee_id != emp_id:
+                UserProfile.objects.filter(pk=profile.pk).update(employee_id=emp_id)
+                profile.employee_id = emp_id
+            created = login_serializer.save(employee_id=emp_id)
+            role_name = str(body.get('roleName') or '').strip().lower()
+            can_set_role, _, _ = check_perm(request, 'settings.manage')
+            if can_set_role and role_name and role_name != 'super admin':
+                rbac_role = next((r for r in Role.objects.filter(is_active=True)
+                                  if r.name.strip().lower() == role_name), None)
+                if rbac_role:
+                    created.role_ref = rbac_role
+                    created.role = _legacy_from_role(rbac_role.name)
+                    created.save(update_fields=['role_ref', 'role'])
+
+    return Response(UserProfileSerializer(profile).data, status=201)
 
 
 # ---------------------------------------------------------------------------
@@ -3346,9 +3497,66 @@ def _recompute_worked(att):
     return total + last
 
 
-def _overtime_for(worked, shift):
+def _break_minutes_in(att, start, until):
+    """Break minutes of this work day inside [start, until]: finished breaks
+    that began in the window, plus one still running at ``until``."""
+    total, started = 0, None
+    for event, at in (AttendanceEvent.objects
+                      .filter(email=att.email, date=att.date, event__in=('break-start', 'break-end'), at__lt=until)
+                      .order_by('at', 'id').values_list('event', 'at')):
+        if event == 'break-start':
+            started = at
+        elif started is not None:
+            if started >= start:
+                total += max(int((at - started).total_seconds() // 60), 0)
+            started = None
+    if started is not None:                       # a break still open at ``until``
+        total += max(int((until - max(started, start)).total_seconds() // 60), 0)
+    return total
+
+
+def _shift_end_overtime(att, shift, until, check_in=None, earlier=None, exact=False):
+    """Overtime as the time WORKED AFTER THE SHIFT'S END on this work day (all
+    of the day's sessions, each minus its own breaks), up to ``until`` (the
+    check-out, or now while the session is still open). None when it cannot be
+    told — a flexible shift (it has daily hours, no end), or a check-in /
+    check-out trail that does not pair up — and the caller falls back to the
+    worked-minutes threshold."""
+    check_in = check_in or att.check_in
+    if shift is None or shift.is_flexible or not check_in:
+        return None
+    if earlier is None:
+        earlier = _earlier_sessions(att)
+    if earlier is None:
+        return None
+    # Sessions after an automatic check-out whose re-check-in the manager has
+    # not approved (Pending) or refused (Rejected) do not count.
+    uncounted_from = (att.recheckin_at if (att.recheckin_status in ('Pending', 'Rejected') and att.recheckin_at)
+                      else None)
+    end = _shift_end_dt(shift, att.date)
+    total = 0
+    for i, o in earlier + [(check_in, until)]:
+        if uncounted_from is not None and i >= uncounted_from:
+            continue
+        start = max(i, end)
+        if o > start:
+            total += max((o - start).total_seconds() / 60 - _break_minutes_in(att, start, o), 0)
+    # Whole minutes, like every other figure — except for the live tile, which
+    # keeps the fraction so it ticks in step with the Working tile.
+    return round(total, 3) if exact else int(total)
+
+
+def _overtime_for(worked, shift, att=None, until=None):
+    """Overtime minutes of the day. Flexible shifts: worked minutes past the
+    day's hours. Fixed shifts: the time worked after the shift ends — when the
+    row and the moment it counts up to are given and the day's trail allows —
+    else worked minutes past the shift's overtime threshold."""
     if shift.is_flexible:
         return max(worked - int((shift.flex_hours_per_day or 8) * 60), 0)
+    if att is not None and until is not None:
+        ot = _shift_end_overtime(att, shift, until)
+        if ot is not None:
+            return ot
     return max(worked - (shift.overtime_after_minutes or 540), 0)
 
 
@@ -3384,9 +3592,14 @@ def _session_figures(att, check_in, check_out, shift, prior=None, breaks=None):
         return {'workedMinutes': worked, 'overtimeMinutes': max(worked - req, 0),
                 'earlyExitMinutes': max(req - worked, 0)}
     end = _shift_end_dt(shift, att.date)
+    # Overtime = time worked after the shift's end (the day's earlier sessions
+    # included when ``prior`` carries them); the threshold only when the trail
+    # cannot say.
+    ot = _shift_end_overtime(att, shift, check_out, check_in=check_in,
+                             earlier=(_earlier_sessions(att) if prior else []))
     return {
         'workedMinutes': worked,
-        'overtimeMinutes': max(worked - (shift.overtime_after_minutes or 540), 0),
+        'overtimeMinutes': ot if ot is not None else max(worked - (shift.overtime_after_minutes or 540), 0),
         'earlyExitMinutes': max(int((end - check_out).total_seconds() // 60), 0) if check_out < end else 0,
     }
 
@@ -3415,12 +3628,88 @@ def _correction_basis(corr, att):
     return {'prior': 0, 'breaks': att.break_minutes or 0}
 
 
+def _apply_live_figures(rows, data, now=None):
+    """Fill Working / Break / OT for rows whose session is still open.
+
+    worked_minutes / overtime_minutes are only written at check-out and
+    break_minutes only when a break ends, so an employee who has checked in
+    but not out would show 0h 0m in the history table all day. For those rows
+    this works out what the live Working / Break tiles show: the day's earlier
+    sessions + the running one (minus its breaks, an open break included), and
+    overtime past the shift's threshold. Stored values are never changed, and
+    closed rows are left exactly as they are."""
+    open_idx = [i for i, r in enumerate(rows) if _is_checked_in(r)]
+    if not open_idx:
+        return
+    now = now or local_now()
+    keys = {(rows[i].email, rows[i].date) for i in open_idx}
+    trail = {}
+    for email, day, event, at in (AttendanceEvent.objects
+                                  .filter(email__in={k[0] for k in keys}, date__in={k[1] for k in keys},
+                                          event__in=('break-start', 'break-end'))
+                                  .order_by('at', 'id').values_list('email', 'date', 'event', 'at')):
+        trail.setdefault((email, day), []).append((event, at))
+    shifts = {}
+
+    def shift_for(att):
+        k = att.shift_id or (att.email, att.date)
+        if k not in shifts:
+            s = Shift.objects.filter(pk=att.shift_id).first() if att.shift_id else None
+            shifts[k] = s or _get_active_shift(att.email, att.date)
+        return shifts[k]
+
+    today = now.date()
+    for i in open_idx:
+        att = rows[i]
+        # A re-check-in the manager has not approved (or refused) is not counted.
+        if (att.recheckin_status in ('Pending', 'Rejected') and att.recheckin_at
+                and att.check_in >= att.recheckin_at):
+            continue
+        # Only a session that can still be running is live: today's, or
+        # yesterday's that is still open (it keeps counting past midnight until
+        # the employee checks out). An older row with no check-out is a
+        # forgotten check-out — counting it up to now would show days of
+        # "work", so it keeps its stored figures until it is corrected.
+        if att.date != today:
+            try:
+                shift = shift_for(att)
+            except Exception:
+                shift = None
+            if not (att.date == today - timedelta(days=1) and shift
+                    and not _night_session_expired(att, shift, now)):
+                continue
+        before, started, open_since = 0, None, None
+        for event, at in trail.get((att.email, att.date), []):
+            if event == 'break-start':
+                started = at
+            elif started is not None:
+                if at <= att.check_in:
+                    before += max(int((at - started).total_seconds() // 60), 0)
+                started = None
+        open_since = started
+        open_break = max(int((now - open_since).total_seconds() // 60), 0) if open_since else 0
+        stored_breaks = att.break_minutes or 0
+        session_breaks = max(stored_breaks - before, 0) + open_break
+        running = max(int((now - att.check_in).total_seconds() // 60) - session_breaks, 0)
+        worked = (att.worked_minutes or 0) + running
+        data[i]['workedMinutes'] = worked
+        data[i]['breakMinutes'] = stored_breaks + open_break
+        try:
+            shift = shift_for(att)
+            data[i]['overtimeMinutes'] = (_overtime_for(worked, shift, att, now)
+                                          if shift else (att.overtime_minutes or 0))
+        except Exception:
+            logger.debug('live history: shift lookup failed for %s', att.email, exc_info=True)
+        data[i]['live'] = True
+
+
 @api_view(['GET'])
 @require_perm('attendance.view', or_self=True)
 def attendance(request):
     """List attendance rows, filterable by ?email=, ?date=, ?from=, ?to=.
     Rows with a pending check-out correction carry ``pendingCorrection`` — the
-    requested clock-out and the hours it would give — for the history table."""
+    requested clock-out and the hours it would give — for the history table.
+    Rows still checked in carry live Working / Break / OT (``live: true``)."""
     qs = EmployeeAttendance.objects.all()
     email = norm_email(request.GET.get('email'))
     if email:
@@ -3437,6 +3726,23 @@ def attendance(request):
     rows = list(qs)
     data = EmployeeAttendanceSerializer(rows, many=True).data
     if rows:
+        _apply_live_figures(rows, data)
+        # A row that never got a check-in or a check-out is a day nobody worked —
+        # what an abandoned / refused check-in attempt leaves behind (older ones
+        # were stored as "present"). Say so instead of showing Present; leave
+        # leave / holiday / half-day rows alone.
+        for i, r in enumerate(rows):
+            if not r.check_in and not r.check_out and (data[i].get('status') or '') in ('present', 'late', 'absent', ''):
+                data[i]['status'] = 'absent'
+                data[i]['noCheckIn'] = True
+        # Such a row has no name (it is only filled in by a successful check-in):
+        # show the person's name rather than their email.
+        nameless = {r.email for r in rows if not (r.employee_name or '').strip()}
+        if nameless:
+            names = dict(AppUser.objects.filter(email__in=nameless).values_list('email', 'full_name'))
+            for i, r in enumerate(rows):
+                if r.email in nameless and names.get(r.email):
+                    data[i]['employee'] = names[r.email]
         pending = {}
         for c in (AttendanceCorrection.objects
                   .filter(status='Pending', requested_check_out__isnull=False,
@@ -3801,14 +4107,18 @@ def _open_attendance_session(email, today):
     ).first()
     if not previous or not _is_checked_in(previous) or not previous.shift_id:
         return None
-    shift = Shift.objects.filter(pk=previous.shift_id, is_night_shift=True).first()
+    # (A deleted shift falls back to the one the employee was on that day.)
+    shift = Shift.objects.filter(pk=previous.shift_id).first() or _get_active_shift(email, previous.date)
     if not shift:
         return None
-    # A night shift left open stays closable (someone working late gets all
-    # their time) until the NEXT shift's check-in window opens (next start −
-    # SHIFT_EARLY_WINDOW). After that — automatic check-out being removed —
-    # it is a forgotten check-out: it must not block the next check-in, and a
-    # plain check-out must not stamp it "now" (~40 h). It is regularized.
+    # A session left open — on ANY shift, not only a night one — keeps running
+    # past midnight and past the shift's end: nothing checks anyone out by
+    # itself, so the Working / Overtime clock keeps counting until they press
+    # Check Out (someone working late gets all their time). It stays closable
+    # until the NEXT shift's check-in window opens (next start −
+    # SHIFT_EARLY_WINDOW). After that it is a forgotten check-out: it must not
+    # block the next check-in, and a plain check-out must not stamp it "now"
+    # (~40 h). It is regularized.
     if _night_session_expired(previous, shift):
         return None
     return previous
@@ -4019,7 +4329,7 @@ def attendance_recheckin_decide(request, pk):
         if not _is_checked_in(att):
             shift = (Shift.objects.filter(pk=att.shift_id).first() if att.shift_id else None) \
                 or _get_active_shift(att.email, att.date)
-            att.overtime_minutes = _overtime_for(att.worked_minutes or 0, shift)
+            att.overtime_minutes = _overtime_for(att.worked_minutes or 0, shift, att, att.check_out)
         att.save()
         if closed_now:
             AttendanceEvent.objects.create(
@@ -4052,24 +4362,37 @@ def attendance_recheckin_decide(request, pk):
 @require_perm('attendance.create', or_self=True)
 def attendance_check_in(request):
     """Start a work session with shift, WFH, and geofence tracking."""
-    body = request.data
+    return _attendance_check_in(request, request.data)
+
+
+def _attendance_check_in(request, body):
+    """The check-in itself. ``request`` is only used to recognise the office
+    network; ``body`` carries email / position / reason as the browser sends them
+    (also what the server builds when HR's approval checks the employee in)."""
     email = norm_email(body.get('email'))
     if not email:
         return err('email is required')
     now = local_now()
-    # Last night's night-shift session still running: never open a second one
+    # Yesterday's session still running (any shift): never open a second one
     # on the new date (that split one shift into two half-recorded days).
     running = _open_attendance_session(email, now.date())
     if running is not None and running.date != now.date():
         return Response({
-            'message': (f'You are still checked in from {running.check_in:%d %b, %I:%M %p} '
-                        f'(night shift). Check out to end that session.'),
+            'message': (f'You are still checked in from {running.check_in:%d %b, %I:%M %p}. '
+                        f'Check out to end that session.'),
             'code': 'ALREADY_CHECKED_IN',
             'checkedIn': True,
             'date': running.date.strftime('%Y-%m-%d'),
         }, status=409)
     work_date = _work_date_for(email, now)
-    obj, created = EmployeeAttendance.objects.get_or_create(email=email, date=work_date)
+    # A row made here is only a placeholder until the check-in succeeds: if the
+    # attempt is refused or abandoned (outside the fence, no reason sent, HR
+    # never answers) it must not read "Present" for a day nobody worked. The
+    # successful path below sets late / present (it also clears a stale 'absent').
+    obj, created = EmployeeAttendance.objects.get_or_create(
+        email=email, date=work_date,
+        defaults={'status': 'absent',
+                  'employee_name': str(body.get('employee') or body.get('name') or '')[:255]})
     # Checked out automatically for leaving the office earlier today: coming
     # back needs the manager's approval (policy recheckin_requires_approval).
     recheckin = _recheckin_gate(obj, body)
@@ -4674,10 +4997,10 @@ def attendance_check_out(request):
         else:
             obj.early_exit_minutes = 0
 
-        if obj.worked_minutes > shift.overtime_after_minutes:
-            obj.overtime_minutes = obj.worked_minutes - shift.overtime_after_minutes
-        else:
-            obj.overtime_minutes = 0
+        # Overtime = time worked after the shift's end (until the employee
+        # checked out); the worked-minutes threshold only when that cannot be
+        # told from the day's check-in / check-out trail.
+        obj.overtime_minutes = _overtime_for(obj.worked_minutes or 0, shift, obj, close_at)
 
     # Day status from the hours worked, now that the day is closed
     # (attendance_ext/day_status.py, the employee's attendance policy):
@@ -4973,7 +5296,39 @@ def attendance_location_reviews(request):
         'success' if decision == 'Approved' else 'warning',
         '/employees/attendance',
     )
-    return Response({'ok': True, 'id': obj.id, 'status': obj.location_status})
+    checked_in = decision == 'Approved' and _check_in_after_approval(obj)
+    return Response({'ok': True, 'id': obj.id, 'status': obj.location_status, 'checkedIn': bool(checked_in)})
+
+
+def _check_in_after_approval(att):
+    """HR approved an off-site check-in the employee asked for: record that
+    check-in now, on the server, from the position they sent with the request.
+
+    The employee used to have to be looking at an open, visible tab with GPS
+    available at that moment for the browser to finish the check-in — otherwise
+    the Activity Log and the clock stayed empty until they clicked Check In
+    again. Doing it here makes it independent of their browser: their page just
+    picks it up on its next refresh. Returns True when the check-in was made;
+    False (nothing changed) when it is not applicable — a past day, already
+    checked in, or no position on the request — and the browser's own watcher
+    still handles those."""
+    try:
+        now = local_now()
+        att.refresh_from_db()
+        if att.date != now.date() or _is_checked_in(att):
+            return False
+        if att.location_lat is None or att.location_lng is None:
+            return False
+        from django.http import HttpRequest
+        resp = _attendance_check_in(HttpRequest(), {
+            'email': att.email, 'employee': att.employee_name or '', 'device': att.device or 'desktop',
+            'latitude': att.location_lat, 'longitude': att.location_lng,
+            'isWfh': bool(att.is_wfh),
+        })
+        return getattr(resp, 'status_code', 500) < 300
+    except Exception:
+        logger.exception('check-in after off-site approval failed for %s', getattr(att, 'email', ''))
+        return False
 
 
 @api_view(['GET'])
@@ -5003,6 +5358,9 @@ def attendance_today(request):
         }
     else:
         data = dict(EmployeeAttendanceSerializer(obj).data)
+    # Where an off-site check-in stands ('' | Pending | Approved | Rejected). The
+    # employee's browser watches this so it can check them in the moment HR approves.
+    data['locationStatus'] = (obj.location_status or '') if obj else ''
     data.update(_live_clock_extras(email, obj.date if obj else today, obj))
     # Defensive: a row that has a check-in must never read 'absent' on the
     # widget, even if an older late-sweep left that status on it.
@@ -5023,8 +5381,8 @@ def _live_clock_extras(email, day, obj):
     page's own Start/End Break buttons write.
     """
     threshold = 540
+    shift = None
     try:
-        shift = None
         if obj is not None and obj.shift_id:
             shift = Shift.objects.filter(pk=obj.shift_id).first()
         shift = shift or _get_active_shift(email, day)
@@ -5053,7 +5411,23 @@ def _live_clock_extras(email, day, obj):
         active_break = (Break.objects.filter(email=email, status='active')
                         .order_by('-break_start').first())
     open_session = obj is not None and _is_checked_in(obj)
+    # Overtime tile: on a fixed shift it is the time worked after the shift's
+    # end. ``overtimeBaseMinutes`` is that up to this moment; the browser keeps
+    # adding the minutes that pass after it (never during a break) until the
+    # next refresh. Otherwise (flexible shift, trail that does not pair up) the
+    # tile keeps using overtimeAfterMinutes as the worked-time threshold.
+    ot_extra = {'overtimeMode': 'threshold'}
+    if open_session and shift is not None and not shift.is_flexible:
+        try:
+            base = _shift_end_overtime(obj, shift, local_now(), exact=True)
+        except Exception:
+            logger.debug('live clock: overtime lookup failed for %s', email, exc_info=True)
+            base = None
+        if base is not None:
+            ot_extra = {'overtimeMode': 'shift-end', 'overtimeBaseMinutes': base,
+                        'shiftEndAt': _shift_end_dt(shift, obj.date).strftime('%Y-%m-%d %H:%M:%S')}
     return {
+        **ot_extra,
         'overtimeAfterMinutes': threshold,
         'onBreak': on_break,
         'breakStartedAt': since.strftime('%Y-%m-%d %H:%M:%S') if since else None,
@@ -5107,7 +5481,7 @@ def attendance_detail(request, pk):
             shift = (Shift.objects.filter(pk=obj.shift_id).first() if obj.shift_id else None) \
                 or _get_active_shift(obj.email, obj.date)
             obj.worked_minutes = worked
-            obj.overtime_minutes = _overtime_for(worked, shift)
+            obj.overtime_minutes = _overtime_for(worked, shift, obj, obj.check_out)
             obj.save(update_fields=['worked_minutes', 'overtime_minutes'])
     actor, _name = _actor_identity(request)
     AttendanceEvent.objects.create(
@@ -5975,30 +6349,103 @@ def _team_status(event, att):
     return ('Remote' if (att.is_wfh or att.device == 'mobile') else 'In Office'), att.check_in
 
 
-@api_view(['GET'])
-def attendance_team(request):
-    """Live presence snapshot for the whole team (Team Status Now panel).
-    Status per person comes from their latest activity event today, else from
-    their attendance record; everyone else is shown as Absent.
+# ---------------------------------------------------------------------------
+# Team Status snapshot
+# ---------------------------------------------------------------------------
+# Every signed-in browser asks for this list every 15-30 s (the presence dots on
+# every page, plus the Check In/Out page's own panel) and again after each
+# check-in. Rebuilding it per request meant that when many people logged in at
+# the same moment the server spent all its workers on identical work, and each
+# person's own check-in / Today's Activity Log calls queued behind it. The
+# answer is the same for everybody, so it is built once and shared:
+#
+#   * the snapshot is reused until something is written (an attendance row or
+#     event is saved) or it is TEAM_SNAPSHOT_TTL old, so a person's own change
+#     is in the very next answer;
+#   * only one thread rebuilds at a time: requests that arrive mid-rebuild get
+#     the previous snapshot instead of piling on, so the work is bounded by one
+#     rebuild at a time however many people ask;
+#   * a rebuild costs a fixed handful of queries however many people there are.
+#
+# The snapshot lives in this process, so with several workers each keeps its
+# own; a change is visible everywhere within TEAM_SNAPSHOT_TTL at most.
+TEAM_SNAPSHOT_MIN_INTERVAL = 0.0    # seconds a snapshot is reused even after a write (0 = rebuild on the next request)
+TEAM_SNAPSHOT_TTL = 4.0             # seconds: rebuild at least this often
+_TEAM_SNAPSHOT = {'at': 0.0, 'body': None, 'dirty': True}
+_TEAM_SNAPSHOT_LOCK = threading.Lock()
 
-    Intentionally ungated: every employee may see their team's presence on the
-    Check In/Out page (it exposes only name + coarse status + since-time, no
-    sensitive data), so the attendance.view permission is not required here."""
+
+def _team_snapshot_reset():
+    """Forget the snapshot (tests; also what a deploy does by restarting)."""
+    _TEAM_SNAPSHOT.update(at=0.0, body=None, dirty=True)
+
+
+def _team_snapshot_mark_dirty(**_kwargs):
+    _TEAM_SNAPSHOT['dirty'] = True
+
+
+# Any save/delete of an attendance row or event means the picture changed.
+from django.db.models.signals import post_delete as _post_delete, post_save as _post_save  # noqa: E402
+for _model in (EmployeeAttendance, AttendanceEvent):
+    _post_save.connect(_team_snapshot_mark_dirty, sender=_model, dispatch_uid='team_snapshot_save_' + _model.__name__)
+    _post_delete.connect(_team_snapshot_mark_dirty, sender=_model, dispatch_uid='team_snapshot_delete_' + _model.__name__)
+
+
+def _team_snapshot_usable():
+    body = _TEAM_SNAPSHOT['body']
+    if body is None:
+        return False
+    age = _time_mod.monotonic() - _TEAM_SNAPSHOT['at']
+    return age < TEAM_SNAPSHOT_MIN_INTERVAL or (age < TEAM_SNAPSHOT_TTL and not _TEAM_SNAPSHOT['dirty'])
+
+
+def _team_snapshot_body():
+    if _team_snapshot_usable():
+        return _TEAM_SNAPSHOT['body']
+    # First ever build: wait for it. Afterwards a request that finds a rebuild
+    # already running just takes the previous snapshot.
+    if not _TEAM_SNAPSHOT_LOCK.acquire(blocking=_TEAM_SNAPSHOT['body'] is None):
+        return _TEAM_SNAPSHOT['body']
+    try:
+        if _team_snapshot_usable():            # built while this request waited
+            return _TEAM_SNAPSHOT['body']
+        _TEAM_SNAPSHOT['dirty'] = False        # a write during the build re-dirties it
+        body = json.dumps(_build_team_rows()).encode('utf-8')
+        _TEAM_SNAPSHOT['body'] = body
+        _TEAM_SNAPSHOT['at'] = _time_mod.monotonic()
+        return body
+    finally:
+        _TEAM_SNAPSHOT_LOCK.release()
+
+
+def _build_team_rows():
     today = local_now().date()
 
     today_att = {a.email: a for a in EmployeeAttendance.objects.filter(date=today)}
-    # After midnight a night shift's open session is still yesterday's row.
+    # After midnight a night shift's open session is still yesterday's row. Which
+    # of those count is decided from one shared lookup of the night shifts, not a
+    # query per person (that was ~3 queries for each person still checked in).
+    night_shift_ids = set(Shift.objects.filter(is_night_shift=True).values_list('id', flat=True))
+    # A day shift's session left open stays running too (nothing checks anyone
+    # out automatically) until the next shift's check-in window opens.
+    shifts_by_id = {s.id: s for s in Shift.objects.all()}
+    now = local_now()
     for a in EmployeeAttendance.objects.filter(date=today - timedelta(days=1), check_in__isnull=False,
                                                check_out__isnull=True):
         cur = today_att.get(a.email)
-        if (cur is None or not _is_checked_in(cur)) and _open_attendance_session(a.email, today) == a:
-            today_att[a.email] = a
+        if (cur is None or not _is_checked_in(cur)) and _is_checked_in(a):
+            sh = shifts_by_id.get(a.shift_id)
+            if sh is not None and (a.shift_id in night_shift_ids or not _night_session_expired(a, sh, now)):
+                today_att[a.email] = a
 
     # Latest event per email for the session shown (queryset is ordered by
     # ``at`` ascending, so the last write wins) + the best name seen for them.
     latest_event = {}
     event_name = {}
-    for ev in AttendanceEvent.objects.filter(date__gte=today - timedelta(days=1)).order_by('at'):
+    events = (AttendanceEvent.objects.filter(date__gte=today - timedelta(days=1))
+              .only('email', 'date', 'event', 'location', 'at', 'employee_name')
+              .order_by('at'))
+    for ev in events:
         att = today_att.get(ev.email)
         if ev.date == today or (att is not None and att.date == ev.date):
             if att is None or att.date == ev.date:
@@ -6007,7 +6454,7 @@ def attendance_team(request):
             event_name[ev.email] = ev.employee_name
 
     # Roster = all app users, plus any email that has activity but no login row.
-    roster = [(u.email, u.full_name) for u in AppUser.objects.all()]
+    roster = list(AppUser.objects.values_list('email', 'full_name'))
     known = {e for e, _ in roster}
     for email in set(list(latest_event.keys()) + list(today_att.keys())):
         if email not in known:
@@ -6030,7 +6477,22 @@ def attendance_team(request):
             'since': since_dt.strftime('%I:%M %p') if since_dt else '—',
         })
     rows.sort(key=lambda r: (priority.get(r['status'], 9), r['name'].lower()))
-    return Response(rows)
+    return rows
+
+
+@api_view(['GET'])
+def attendance_team(request):
+    """Live presence snapshot for the whole team (Team Status Now panel).
+    Status per person comes from their latest activity event today, else from
+    their attendance record; everyone else is shown as Absent.
+
+    Intentionally ungated: every employee may see their team's presence on the
+    Check In/Out page (it exposes only name + coarse status + since-time, no
+    sensitive data), so the attendance.view permission is not required here.
+
+    Served from a shared snapshot (see above), so it costs the same whether one
+    person or a thousand are asking."""
+    return HttpResponse(_team_snapshot_body(), content_type='application/json')
 
 
 #: Heatmap periods the map offers (days, including today).
@@ -6865,6 +7327,12 @@ def notifications(request):
         _checkout_reminders(email)
     except Exception:
         logger.exception('attendance reminders failed for %s', email)
+    # Chat reminders (⋯ → Set Reminder) that are due for this person.
+    try:
+        from .chat_extras import deliver_due_reminders
+        deliver_due_reminders(local_now(), email=email)
+    except Exception:
+        logger.exception('chat reminders failed for %s', email)
     # Missed-punch detection for this one employee (throttled; works without cron).
     from .attendance_ext.missed_punch import detect_for_employee
     detect_for_employee(email, local_now())
@@ -6994,6 +7462,12 @@ def task_assignees(request):
         .filter(status='active')
         .filter(Q(email__istartswith=q) | Q(full_name__istartswith=q))
     )
+    # A plain 'Employee' must not browse other people's email addresses:
+    # their picker only ever finds their own account. Assigning to others is
+    # done by Super Admin / HR / Team Lead, whose search stays company-wide.
+    own = _employee_caller_email(request)
+    if own:
+        qs = qs.filter(email__iexact=own)
     # ?teamId= narrows the picker to that team's members (team first, then
     # assignee). The API re-checks membership on save.
     team_id = request.GET.get('teamId')
@@ -7102,6 +7576,15 @@ def tasks(request):
               .select_related('team', 'project', 'milestone', 'review_team', 'parent')
               .prefetch_related('blocked_by')
               .annotate(comment_count=Count('comments', filter=Q(comments__comment_type='comment'))))
+        # A caller holding the plain 'Employee' role sees only their own
+        # perspective: tasks assigned to them, created by them, or naming them
+        # as reviewer — never other employees' tasks or email addresses.
+        # Super Admin, HR, Team Lead, Manager (any other role) keep the full list.
+        own = _employee_caller_email(request)
+        if own:
+            qs = qs.filter(Q(assignee_email__iexact=own)
+                           | Q(created_by__iexact=own)
+                           | Q(reviewer_email__iexact=own))
         assignee = request.GET.get('assignee')
         if assignee:
             qs = qs.filter(assignee=assignee)
@@ -7499,7 +7982,7 @@ def submission_detail(request, pk):
 @require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
 def bench_submissions(request):
     if request.method == 'GET':
-        qs = BenchSubmission.objects.all()
+        qs = regions.scope(BenchSubmission.objects.all(), request)
         status_filter = request.query_params.get('status')
         search = request.query_params.get('search')
         if status_filter:
@@ -7507,19 +7990,25 @@ def bench_submissions(request):
         if search:
             qs = qs.filter(
                 Q(name__icontains=search) | Q(client_name__icontains=search) |
-                Q(vendor_prime_vendor__icontains=search) | Q(vendor_person_name__icontains=search)
+                Q(vendor_prime_vendor__icontains=search) | Q(vendor_person_name__icontains=search) |
+                Q(location__icontains=search) | Q(technology__icontains=search)
             )
-        return Response(BenchSubmissionSerializer(qs, many=True).data)
+        qs = regions.filter_by_param(qs, request)
+        return Response(regions.add_region(BenchSubmissionSerializer(qs, many=True).data, qs, request))
 
     body = dict(request.data or {})
     if not str(body.get('name') or '').strip():
         return err('name is required')
     _, caller_email, _ = check_perm(request, 'recruitment.create')
     body['createdBy'] = caller_email or ''
+    # Recruiter Name is editable; when left blank it defaults to the creator's own name.
+    if not str(body.get('recruiterName') or '').strip() and caller_email:
+        _u = AppUser.objects.filter(email__iexact=caller_email).only('full_name').first()
+        body['recruiterName'] = (_u.full_name if _u and _u.full_name else caller_email)
     serializer = BenchSubmissionSerializer(data=body)
     if not serializer.is_valid():
         return serializer_err(serializer)
-    serializer.save()
+    serializer.save(region=regions.stamp_region(request, body))
     return Response(serializer.data, status=201)
 
 
@@ -7527,7 +8016,7 @@ def bench_submissions(request):
 @require_perm({'GET': 'recruitment.view', 'PATCH': 'recruitment.edit',
                'PUT': 'recruitment.edit', 'DELETE': 'recruitment.delete'})
 def bench_submission_detail(request, pk):
-    obj = BenchSubmission.objects.filter(pk=pk).first()
+    obj = regions.scope(BenchSubmission.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Submission not found', 404)
     if request.method == 'GET':
@@ -7540,6 +8029,184 @@ def bench_submission_detail(request, pk):
         return serializer_err(serializer)
     inst = serializer.save()
     return Response(BenchSubmissionSerializer(inst).data)
+
+
+# --- Resume Pool (Recruit > Resume Pool) — resumes kept for future openings --
+_RB_TEXT = {
+    'name': 'name', 'email': 'email', 'phone': 'phone', 'location': 'location',
+    'technology': 'technology', 'experience': 'experience', 'currentCompany': 'current_company',
+    'qualification': 'qualification', 'workAuthorization': 'work_authorization',
+    'expectedRate': 'expected_rate', 'noticePeriod': 'notice_period', 'source': 'source',
+    'status': 'status', 'notes': 'notes',
+    'vendorPrimeVendor': 'vendor_prime_vendor', 'vendorPersonName': 'vendor_person_name',
+    'vendorEmail': 'vendor_email', 'vendorContact': 'vendor_contact'
+}
+_RB_MAX = {'name': 255, 'email': 255, 'phone': 60, 'location': 500, 'technology': 1000, 'experience': 60,
+           'current_company': 255, 'qualification': 255, 'work_authorization': 60, 'expected_rate': 60,
+           'notice_period': 60, 'source': 120, 'status': 30, 'vendor_prime_vendor': 255, 'vendor_person_name': 255,
+           'vendor_email': 255, 'vendor_contact': 60}
+
+
+def _rb_row(o):
+    return {
+        'id': o.id, 'name': o.name, 'email': o.email, 'phone': o.phone, 'location': o.location,
+        'technology': o.technology, 'experience': o.experience, 'currentCompany': o.current_company,
+        'qualification': o.qualification, 'workAuthorization': o.work_authorization,
+        'expectedRate': o.expected_rate, 'noticePeriod': o.notice_period, 'source': o.source,
+        'status': o.status or 'Available', 'notes': o.notes,
+        'vendorPrimeVendor': o.vendor_prime_vendor, 'vendorPersonName': o.vendor_person_name,
+        'vendorEmail': o.vendor_email, 'vendorContact': o.vendor_contact,
+        'resumeFileName': o.resume_file_name if o.resume_has_file else '',
+        'hasResume': bool(o.resume_has_file),
+        'createdBy': o.created_by,
+        'createdAt': o.created_at.isoformat() if o.created_at else '',
+    }
+
+
+def _rb_apply(obj, body):
+    """Copy the text fields present in ``body`` onto ``obj``; returns an error string or None."""
+    for key, col in _RB_TEXT.items():
+        if key in body:
+            val = str(body.get(key) if body.get(key) is not None else '').strip()
+            if col in _RB_MAX and len(val) > _RB_MAX[col]:
+                return f'{key} is too long (max {_RB_MAX[col]} characters)'
+            setattr(obj, col, val)
+    if 'email' in body and obj.email and not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', obj.email):
+        return 'Enter a valid email address'
+    if 'vendorEmail' in body and obj.vendor_email and not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', obj.vendor_email):
+        return 'Enter a valid vendor email address'
+    return None
+
+
+def _rb_required(request):
+    """Fields a Resume Pool entry must have: email, contact and experience for everyone, plus
+    Work Authorization for the USA recruiter (it does not apply to India)."""
+    req = [('email', 'Candidate Email'), ('phone', 'Candidate Contact'), ('experience', 'Total Experience')]
+    if regions.viewer_region(request) == 'usa':
+        req.append(('workAuthorization', 'Work Authorization'))
+    return req
+
+
+def _rb_qs():
+    # never drag the resume blob into list queries
+    return ResumeBankEntry.objects.defer('resume_file_data')
+
+
+@api_view(['GET', 'POST'])
+@require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
+def resume_bank(request):
+    if request.method == 'GET':
+        qs = regions.scope(_rb_qs().all(), request)
+        status_filter = request.query_params.get('status')
+        search = (request.query_params.get('search') or '').strip()
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        if search:
+            qs = qs.filter(
+                Q(name__icontains=search) | Q(email__icontains=search) | Q(phone__icontains=search) |
+                Q(technology__icontains=search) | Q(location__icontains=search) |
+                Q(current_company__icontains=search) | Q(qualification__icontains=search) |
+                Q(vendor_prime_vendor__icontains=search) | Q(vendor_person_name__icontains=search)
+            )
+        qs = regions.filter_by_param(qs, request)
+        return Response(regions.add_region([_rb_row(o) for o in qs], qs, request))
+
+    body = dict(request.data or {})
+    if not str(body.get('name') or '').strip():
+        return err('name is required')
+    for _k, _label in _rb_required(request):
+        if not str(body.get(_k) or '').strip():
+            return err(_label + ' is required')
+    obj = ResumeBankEntry()
+    bad = _rb_apply(obj, body)
+    if bad:
+        return err(bad)
+    _, caller_email, _ = check_perm(request, 'recruitment.create')
+    obj.created_by = caller_email or ''
+    obj.status = obj.status or 'Available'
+    obj.region = regions.stamp_region(request, body)
+    obj.save()
+    return Response(_rb_row(obj), status=201)
+
+
+@api_view(['GET', 'PATCH', 'PUT', 'DELETE'])
+@require_perm({'GET': 'recruitment.view', 'PATCH': 'recruitment.edit',
+               'PUT': 'recruitment.edit', 'DELETE': 'recruitment.delete'})
+def resume_bank_detail(request, pk):
+    obj = regions.scope(_rb_qs().filter(pk=pk), request).first()
+    if not obj:
+        return err('Resume not found', 404)
+    if request.method == 'GET':
+        return Response(_rb_row(obj))
+    if request.method == 'DELETE':
+        obj.delete()
+        return Response({'ok': True})
+    body = dict(request.data or {})
+    if 'name' in body and not str(body.get('name') or '').strip():
+        return err('name is required')
+    for _k, _label in _rb_required(request):
+        if _k in body and not str(body.get(_k) or '').strip():
+            return err(_label + ' is required')
+    bad = _rb_apply(obj, body)
+    if bad:
+        return err(bad)
+    obj.save(update_fields=[c for c in _RB_TEXT.values()] + ['updated_at'])
+    return Response(_rb_row(obj))
+
+
+@api_view(['POST'])
+@parser_classes([MultiPartParser])
+@require_perm('recruitment.edit')
+def resume_bank_upload(request, pk):
+    """Attach / replace the resume (PDF, DOC or DOCX) of one Resume Pool entry."""
+    import base64
+    import mimetypes
+
+    obj = regions.scope(ResumeBankEntry.objects.only('id').filter(pk=pk), request).first()
+    if not obj:
+        return err('Resume not found', 404)
+    upload = request.FILES.get('file')
+    if not upload:
+        return err('file is required')
+    if not _is_document(upload.content_type, upload.name):
+        return err(upload.name + BENCH_SALES_DOC_ERROR)
+    if upload.size > MAX_BENCH_SALES_FILE_BYTES:
+        return err(f'{upload.name} is larger than {MAX_BENCH_SALES_FILE_MB} MB — '
+                   f'each file must be {MAX_BENCH_SALES_FILE_MB} MB or smaller.')
+    mime = upload.content_type or mimetypes.guess_type(upload.name)[0] or 'application/octet-stream'
+    data = base64.b64encode(upload.read()).decode('ascii')
+    ResumeBankEntry.objects.filter(pk=pk).update(
+        resume_file_name=upload.name, resume_file_mime=mime, resume_file_data=data, resume_has_file=True)
+    return Response(_rb_row(_rb_qs().get(pk=pk)))
+
+
+@api_view(['GET', 'DELETE'])
+@require_perm({'GET': 'recruitment.view', 'DELETE': 'recruitment.edit'})
+def resume_bank_file(request, pk):
+    """Serve (GET) or clear (DELETE) the stored resume of a Resume Pool entry."""
+    import base64
+    from django.http import HttpResponse
+
+    if request.method == 'DELETE':
+        if not regions.scope(ResumeBankEntry.objects.filter(pk=pk), request).exists():
+            return err('Resume not found', 404)
+        ResumeBankEntry.objects.filter(pk=pk).update(
+            resume_file_name='', resume_file_mime='', resume_file_data='', resume_has_file=False)
+        return Response(_rb_row(_rb_qs().get(pk=pk)))
+    obj = regions.scope(ResumeBankEntry.objects.only(
+        'resume_file_name', 'resume_file_mime', 'resume_file_data', 'region').filter(pk=pk), request).first()
+    if not obj or not obj.resume_file_data:
+        return HttpResponse('No resume stored', status=404)
+    try:
+        raw = base64.b64decode(obj.resume_file_data)
+    except Exception:
+        return HttpResponse('Stored file data is corrupted', status=500)
+    mime = obj.resume_file_mime or 'application/octet-stream'
+    name = (obj.resume_file_name or 'resume').replace('"', '')
+    response = HttpResponse(raw, content_type=mime)
+    response['Content-Disposition'] = ('inline' if 'pdf' in mime.lower() else 'attachment') + f'; filename="{name}"'
+    response['Content-Length'] = len(raw)
+    return response
 
 
 # --- Bench Sales (Recruit > Bench Sales) — consultant profile roster -------
@@ -7674,7 +8341,7 @@ def _validate_bench_sales_files(body):
 @require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
 def bench_sales_profiles(request):
     if request.method == 'GET':
-        qs = _bench_sales_profile_qs()
+        qs = regions.scope(_bench_sales_profile_qs(), request)
         search = request.query_params.get('search')
         if search:
             # passport_no is encrypted: it matches on the exact number through
@@ -7690,7 +8357,8 @@ def bench_sales_profiles(request):
             if digest:
                 cond |= Q(passport_no_hash=digest)
             qs = qs.filter(cond)
-        return Response(BenchSalesProfileSerializer(qs, many=True).data)
+        qs = regions.filter_by_param(qs, request)
+        return Response(regions.add_region(BenchSalesProfileSerializer(qs, many=True).data, qs, request))
 
     body = dict(request.data or {})
     if not str(body.get('name') or '').strip():
@@ -7707,7 +8375,7 @@ def bench_sales_profiles(request):
     serializer = BenchSalesProfileSerializer(data=body)
     if not serializer.is_valid():
         return serializer_err(serializer)
-    inst = serializer.save()
+    inst = serializer.save(region=regions.stamp_region(request, body))
     _store_bench_sales_file_data(inst.pk, files)
     if certs:
         BenchSalesCertificate.objects.bulk_create([
@@ -7724,7 +8392,7 @@ def bench_sales_profiles(request):
 @require_perm({'GET': 'recruitment.view', 'PATCH': 'recruitment.edit',
                'PUT': 'recruitment.edit', 'DELETE': 'recruitment.delete'})
 def bench_sales_profile_detail(request, pk):
-    obj = _bench_sales_profile_qs().filter(pk=pk).first()
+    obj = regions.scope(_bench_sales_profile_qs().filter(pk=pk), request).first()
     if not obj:
         return err('Profile not found', 404)
     if request.method == 'GET':
@@ -7784,7 +8452,7 @@ def bench_sales_profile_upload(request, pk):
     import base64
     import mimetypes
 
-    obj = BenchSalesProfile.objects.only('id').filter(pk=pk).first()
+    obj = regions.scope(BenchSalesProfile.objects.only('id').filter(pk=pk), request).first()
     if not obj:
         return err('Profile not found', 404)
     field = str(request.data.get('field') or '')
@@ -7822,6 +8490,8 @@ def bench_sales_profile_upload(request, pk):
 @api_view(['DELETE'])
 @require_perm('recruitment.edit')
 def bench_sales_profile_certificate_detail(request, pk, cert_id):
+    if not regions.scope(BenchSalesProfile.objects.filter(pk=pk), request).exists():
+        return err('Certificate not found', 404)
     cert = BenchSalesCertificate.objects.filter(pk=cert_id, profile_id=pk).first()
     if not cert:
         return err('Certificate not found', 404)
@@ -7852,13 +8522,13 @@ def bench_sales_profile_file(request, pk, field):
     if not cols:
         return HttpResponse('Unknown file field', status=404)
     if request.method == 'DELETE':
-        if not BenchSalesProfile.objects.filter(pk=pk).exists():
+        if not regions.scope(BenchSalesProfile.objects.filter(pk=pk), request).exists():
             return err('Profile not found', 404)
         BenchSalesProfile.objects.filter(pk=pk).update(
             **{c: '' for c in cols}, **{_bench_sales_flag_col(cols[2]): False})
         return Response(BenchSalesProfileSerializer(_bench_sales_profile_qs().get(pk=pk)).data)
     # only() the requested document: never drag the other two blobs along.
-    obj = BenchSalesProfile.objects.only(*cols).filter(pk=pk).first()
+    obj = regions.scope(BenchSalesProfile.objects.only(*cols, 'region').filter(pk=pk), request).first()
     if not obj:
         return HttpResponse('Profile not found', status=404)
 
@@ -7890,6 +8560,8 @@ def bench_sales_profile_certificate_file(request, pk, cert_id):
     import base64
     from django.http import HttpResponse
 
+    if not regions.scope(BenchSalesProfile.objects.filter(pk=pk), request).exists():
+        return HttpResponse('Certificate not found', status=404)
     cert = BenchSalesCertificate.objects.filter(pk=cert_id, profile_id=pk).first()
     if not cert:
         return HttpResponse('Certificate not found', status=404)
@@ -8056,6 +8728,26 @@ def spa_index(request):
         html_str = re.sub(r'<script type="module" crossorigin src="/assets/index-[^"]+"></script>', '', html_str)
         return _no_store(HttpResponse(html_str.encode('utf-8'), content_type='text/html'))
 
+    # The sign-in and reset-password screens need only the React bundle and the login skin.
+    # Serving them the full shell made them download ~70 sidecar scripts (about 1.2 MB: payroll,
+    # onboarding, chat, projects...) plus the Chart.js library, none of which they use, so the
+    # form appeared slowly. A signed-in visitor who lands here is sent on to "/" (a full page
+    # load, which brings every script) by hrms-login-skin.js.
+    if path in ('/login', '/reset-password'):
+        import re
+        html_str = _INDEX_BYTES.decode('utf-8')
+        html_str = re.sub(r'[ \t]*<script defer src="/assets/hrms-(?!login-skin\.js)[^"]*"></script>\r?\n?', '', html_str)
+        html_str = re.sub(r'[ \t]*<script src="https://cdn\.jsdelivr\.net/npm/chart\.js"></script>\r?\n?', '', html_str)
+        # The tab title used to be set by a sidecar script (hrms-company.js) from the company name;
+        # without it the page would keep the generic <title>, so set it here.
+        html_str = re.sub(
+            r'<title>[^<]*</title>',
+            '<title>Eversoft Technologies · HRMS</title>'
+            '<script>try{var c=JSON.parse(localStorage.getItem("hrms_company")||"{}");'
+            'if(c&&c.companyName)document.title=c.companyName+" · HRMS"}catch(e){}</script>',
+            html_str, count=1)
+        return _no_store(HttpResponse(html_str.encode('utf-8'), content_type='text/html'))
+
     return _no_store(HttpResponse(_INDEX_BYTES, content_type='text/html'))
 
 
@@ -8084,7 +8776,8 @@ def _sub_count(model, fk_field):
 
 def _actor_user(request):
     """Resolve the acting admin (roles.created_by) from the actor header or body."""
-    em = request.META.get('HTTP_X_ACTOR_EMAIL') or ''
+    from .permissions import header_email
+    em = header_email(request)
     if not em:
         try:
             em = request.data.get('actorEmail') or request.data.get('createdBy') or ''
@@ -8486,7 +9179,7 @@ def dashboard_stats(request):
     att_rate = round((present_count / base_headcount) * 100, 1) if base_headcount > 0 else 0.0
 
     # 3. Open Positions & Recruitment
-    active_jobs_qs = JobPost.objects.filter(status='Active')
+    active_jobs_qs = regions.scope(JobPost.objects.filter(status='Active'), request)
     active_jobs_count = active_jobs_qs.count()
     total_openings = active_jobs_qs.aggregate(s=Sum('openings'))['s'] or active_jobs_count
 
@@ -8528,11 +9221,11 @@ def dashboard_stats(request):
         pending_submissions = 0
 
     pending_actions = [
-        {'label': f"{pending_leaves} leave request{'s' if pending_leaves != 1 else ''}", 'color': 'blue', 'path': '/employees/leave', 'count': pending_leaves},
-        {'label': f"{pending_wfh} WFH request{'s' if pending_wfh != 1 else ''}", 'color': 'purple', 'path': '/employees/attendance', 'count': pending_wfh},
+        {'label': f"{pending_leaves} leave request{'s' if pending_leaves != 1 else ''}", 'color': 'blue', 'path': '/employees/leave#leave-requests', 'count': pending_leaves},
+        {'label': f"{pending_wfh} WFH request{'s' if pending_wfh != 1 else ''}", 'color': 'purple', 'path': '/employees/checkin#hrms-att-wfh', 'count': pending_wfh},
         {'label': f"{pending_corrections} attendance correction{'s' if pending_corrections != 1 else ''}", 'color': 'orange', 'path': '/employees/attendance', 'count': pending_corrections},
-        {'label': f"{pending_submissions} work deliverable{'s' if pending_submissions != 1 else ''}", 'color': 'green', 'path': '/employees/submissions', 'count': pending_submissions},
-        {'label': f"{active_jobs_count} active job post{'s' if active_jobs_count != 1 else ''}", 'color': 'cyan', 'path': '/recruit/job-board', 'count': active_jobs_count},
+        {'label': f"{pending_submissions} work deliverable{'s' if pending_submissions != 1 else ''}", 'color': 'green', 'path': '/employees/submissions#submission-queue', 'count': pending_submissions},
+        {'label': f"{active_jobs_count} active job post{'s' if active_jobs_count != 1 else ''}", 'color': 'cyan', 'path': '/recruit/job-board#active-jobs', 'count': active_jobs_count},
     ]
 
     # 6. Headcount Trend (Past 6 Months)
@@ -8563,7 +9256,7 @@ def dashboard_stats(request):
             dept_counts[d_name] = dept_counts.get(d_name, 0) + p['c']
     
     if not dept_counts:
-        for jp in JobPost.objects.values('dept').annotate(c=Count('id')):
+        for jp in regions.scope(JobPost.objects.all(), request).values('dept').annotate(c=Count('id')):
             d_name = (jp['dept'] or '').strip()
             if d_name:
                 dept_counts[d_name] = dept_counts.get(d_name, 0) + jp['c']
@@ -8628,8 +9321,8 @@ def dashboard_stats(request):
             email__in=S, status='Approved', from_date__lte=today, to_date__gte=today).count()
         base_headcount = active_users
         att_rate = round((present_count / base_headcount) * 100, 1) if base_headcount else 0.0
-        active_jobs_count = 0      # job posts carry no owner or region
-        total_openings = 0
+        active_jobs_count = active_jobs_qs.count()
+        total_openings = active_jobs_qs.aggregate(s=Sum('openings'))['s'] or active_jobs_count
         payroll_value = EmployeeCompensation.objects.filter(
             email__in=S, status='active').aggregate(s=Sum('base_amount'))['s'] or 0
         monthly_payroll_fmt = format_money_short(payroll_value, cur)
@@ -8639,11 +9332,11 @@ def dashboard_stats(request):
         pending_submissions = WorkSubmission.objects.filter(email__in=S, status='Pending').count()
         _pl = lambda n, w: f"{n} {w}{'s' if n != 1 else ''}"
         pending_actions = [
-            {'label': _pl(pending_leaves, 'leave request'), 'color': 'blue', 'path': '/employees/leave', 'count': pending_leaves},
-            {'label': _pl(pending_wfh, 'WFH request'), 'color': 'purple', 'path': '/employees/attendance', 'count': pending_wfh},
+            {'label': _pl(pending_leaves, 'leave request'), 'color': 'blue', 'path': '/employees/leave#leave-requests', 'count': pending_leaves},
+            {'label': _pl(pending_wfh, 'WFH request'), 'color': 'purple', 'path': '/employees/checkin#hrms-att-wfh', 'count': pending_wfh},
             {'label': _pl(pending_corrections, 'attendance correction'), 'color': 'orange', 'path': '/employees/attendance', 'count': pending_corrections},
-            {'label': _pl(pending_submissions, 'work deliverable'), 'color': 'green', 'path': '/employees/submissions', 'count': pending_submissions},
-            {'label': _pl(0, 'active job post'), 'color': 'cyan', 'path': '/recruit/job-board', 'count': 0},
+            {'label': _pl(pending_submissions, 'work deliverable'), 'color': 'green', 'path': '/employees/submissions#submission-queue', 'count': pending_submissions},
+            {'label': _pl(0, 'active job post'), 'color': 'cyan', 'path': '/recruit/job-board#active-jobs', 'count': 0},
         ]
         months_trend = []
         for i in range(5, -1, -1):
@@ -9250,7 +9943,7 @@ def _creator_label(key):
     return {'email': '', 'name': key, 'attributed': False}
 
 
-def _creator_options():
+def _creator_options(request=None):
     """Every person who has scheduled an interview, real accounts first.
 
     Returned as {value, label, email, attributed} objects rather than bare
@@ -9259,7 +9952,8 @@ def _creator_options():
     reachable) but are labelled as such.
     """
     keys = set()
-    for email, interviewer in InterviewLink.objects.values_list('created_by_email', 'interviewer'):
+    base = regions.scope(InterviewLink.objects.all(), request) if request is not None else InterviewLink.objects.all()
+    for email, interviewer in base.values_list('created_by_email', 'interviewer'):
         key = (email or '').strip() or (interviewer or '').strip()
         if key:
             keys.add(key)
@@ -9315,9 +10009,8 @@ def recruitment_kpis(request):
     job_type_param = request.GET.get('job_type', '')
 
     # Resolve caller
-    caller_email = norm_email(
-        request.META.get('HTTP_X_USER_EMAIL') or request.META.get('HTTP_X_ACTOR_EMAIL') or ''
-    )
+    from .permissions import header_email
+    caller_email = norm_email(header_email(request))
     caller_user = AppUser.objects.select_related('role_ref').filter(email=caller_email).first() if caller_email else None
 
     # Each scope is its own permission, so a custom role can be granted one
@@ -9334,27 +10027,27 @@ def recruitment_kpis(request):
             {'message': 'You do not have permission to view the KPI dashboard.'}, status=403)
 
     # Collect lists of all available options for filters (BEFORE filtering base querysets)
-    all_roles = sorted(list(set([x for x in InterviewLink.objects.values_list('role', flat=True) if x])))
+    all_roles = sorted(list(set([x for x in regions.scope(InterviewLink.objects.all(), request).values_list('role', flat=True) if x])))
     # One option per person who has actually scheduled something. The value is
     # the creator's email (what the drill-down filters on); the label is their
     # name, so two people called "HR Team" are no longer one row. Legacy rows
     # with no creator fall back to their free-text interviewer, flagged so the
     # dashboard can mark them as unattributed rather than pass them off as a
     # user account.
-    all_interviewers = _creator_options()
-    all_depts = sorted(list(set([x for x in JobPost.objects.values_list('dept', flat=True) if x])))
-    all_interview_types = sorted(list(set([x for x in InterviewLink.objects.values_list('interview_type', flat=True) if x])))
-    all_statuses = sorted(list(set([x for x in InterviewLink.objects.values_list('status', flat=True) if x])))
-    all_outcomes = sorted(list(set([x for x in InterviewLink.objects.values_list('outcome', flat=True) if x])))
-    all_sources = sorted(list(set([x for x in ResumeScore.objects.values_list('source', flat=True) if x])))
-    all_verdicts = sorted(list(set([x for x in InterviewRecording.objects.values_list('verdict', flat=True) if x])))
-    all_job_types = sorted(list(set([x for x in JobPost.objects.values_list('type', flat=True) if x])))
+    all_interviewers = _creator_options(request)
+    all_depts = sorted(list(set([x for x in regions.scope(JobPost.objects.all(), request).values_list('dept', flat=True) if x])))
+    all_interview_types = sorted(list(set([x for x in regions.scope(InterviewLink.objects.all(), request).values_list('interview_type', flat=True) if x])))
+    all_statuses = sorted(list(set([x for x in regions.scope(InterviewLink.objects.all(), request).values_list('status', flat=True) if x])))
+    all_outcomes = sorted(list(set([x for x in regions.scope(InterviewLink.objects.all(), request).values_list('outcome', flat=True) if x])))
+    all_sources = sorted(list(set([x for x in regions.scope(ResumeScore.objects.all(), request).values_list('source', flat=True) if x])))
+    all_verdicts = sorted(list(set([x for x in regions.scope(InterviewRecording.objects.all(), request).values_list('verdict', flat=True) if x])))
+    all_job_types = sorted(list(set([x for x in regions.scope(JobPost.objects.all(), request).values_list('type', flat=True) if x])))
 
     # ── Base querysets ────────────────────────────────────────────────────
-    il_qs = InterviewLink.objects.all()
-    rs_qs = ResumeScore.objects.all()
-    ir_qs = InterviewRecording.objects.all()
-    jp_qs = JobPost.objects.all()
+    il_qs = regions.scope(InterviewLink.objects.all(), request)
+    rs_qs = regions.scope(ResumeScore.objects.all(), request)
+    ir_qs = regions.scope(InterviewRecording.objects.all(), request)
+    jp_qs = regions.scope(JobPost.objects.all(), request)
 
     # Apply scope & interviewer filter.
     #
@@ -9485,7 +10178,7 @@ def recruitment_kpis(request):
         # Weekly trend — last 12 weeks
         twelve_weeks_ago = local_now() - timedelta(weeks=12)
         weekly_rows = (
-            InterviewLink.objects.filter(created_at__gte=twelve_weeks_ago)
+            regions.scope(InterviewLink.objects.filter(created_at__gte=twelve_weeks_ago), request)
             .annotate(week=TruncWeek('created_at'))
             .values('week')
             .annotate(total=Count('id'), selected=Count('id', filter=Q(outcome='Selected')))
@@ -9502,7 +10195,7 @@ def recruitment_kpis(request):
 
     # Monthly trend — last 12 months
     twelve_months_ago = local_now() - timedelta(days=365)
-    monthly_rows_qs = InterviewLink.objects.filter(created_at__gte=twelve_months_ago)
+    monthly_rows_qs = regions.scope(InterviewLink.objects.filter(created_at__gte=twelve_months_ago), request)
     if person_q is not None:
         monthly_rows_qs = monthly_rows_qs.filter(person_q)
     monthly_rows = (
@@ -9550,9 +10243,9 @@ def recruitment_kpis(request):
         # legacy rows still counted under their typed interviewer so the
         # leaderboard does not empty out on the day this shipped.
         recruiter_rows = (
-            InterviewLink.objects.all()
+            regions.scope(InterviewLink.objects.all(), request)
             if range_param == 'all' and not (d_from or d_to)
-            else _date_filter(InterviewLink.objects.all(), 'created_at', range_param, d_from, d_to)
+            else _date_filter(regions.scope(InterviewLink.objects.all(), request), 'created_at', range_param, d_from, d_to)
         )
         # Blank keys are NOT dropped. An interview with neither a creator nor a
         # typed interviewer is unattributed, not non-existent, and excluding it
@@ -10215,7 +10908,7 @@ def attendance_analytics(request):
 
 
 from .models import (  # noqa: E402,F811
-    ChatRoom, ChatMember, ChatMessage, ChatMeeting,
+    ChatRoom, ChatMember, ChatMessage, ChatMeeting, ChatStar,
     AppUser, UserProfile, OnboardingCandidate, EmployeeAttendance,
 )
 from .serializers import (  # noqa: E402
@@ -10661,9 +11354,14 @@ def chat_messages(request, room_id):
             ChatMessage.objects.filter(room_id=room_id, reply_to_id__in=ids, is_deleted=False)
             .values("reply_to_id").annotate(n=Count("id")).values_list("reply_to_id", "n")
         )
+        # The viewer's own stars (private): one query for the whole list.
+        stars = dict(
+            ChatStar.objects.filter(email=viewer, message_id__in=ids).values_list("message_id", "category")
+        ) if viewer else {}
         for i, msg in enumerate(msgs):
             data[i]["reactions"] = reactions.get(msg.id, [])
             data[i]["reply_count"] = reply_counts.get(msg.id, 0)
+            data[i]["star"] = stars.get(msg.id)
         return Response(data)
 
     # POST — persist + broadcast (REST fallback for the WebSocket). Supports an

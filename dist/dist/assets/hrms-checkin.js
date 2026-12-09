@@ -127,23 +127,117 @@
   var GEO_WAIT_CHECKIN_MS = 15000;   // a person is watching a toggle: bounded
   var GEO_WAIT_SAMPLE_MS = 6000;     // background sweep, every 5 min: cheap
 
-  function getPosition(budgetMs, onProgress) {
+  /* Fast path for the moments a person is staring at the screen (the
+   * check-in toggle, switching office/remote). Waiting for a fix better than
+   * 50 m is right for the background sweep, but a desktop browser typically
+   * reports 60-150 m from WiFi and never gets better, so that rule always ran
+   * the full 15 s before the "outside the office" box could appear. Here the
+   * wait is relaxed with time instead:
+   *     <= 50 m   at once
+   *     <= 150 m  after 1 s
+   *     anything  after 3.5 s     (the server widens the fence by the fix's
+   *                                own error and says how accurate it was)
+   * and the clock is credited with the time a background warm-up (below) has
+   * already spent, so a person who has been on the page for a few seconds gets
+   * an answer with no wait at all. */
+  var GEO_FAST_GOOD_M = 150;
+  var GEO_FAST_GOOD_AFTER_MS = 1000;
+  var GEO_FAST_ANY_AFTER_MS = 3500;
+  function fastAcceptable(acc, waitedMs) {
+    if (acc <= GEO_GOOD_ENOUGH_M) return true;
+    if (acc <= GEO_FAST_GOOD_M && waitedMs >= GEO_FAST_GOOD_AFTER_MS) return true;
+    return waitedMs >= GEO_FAST_ANY_AFTER_MS;
+  }
+
+  /* Warm-up: while the employee is on the page and not yet checked in, and has
+   * ALREADY allowed location for this site (we never trigger the permission
+   * prompt on our own), measure in the background so the fix is waiting when
+   * they click. It runs for a short burst, not continuously, and is started by
+   * opening the page, hovering/touching the toggle, or returning to the tab.
+   * This is this page's own measurement for this signed-in person, kept for
+   * 90 s; it is not the browser's shared cache that maximumAge 0 below exists
+   * to avoid. */
+  var GEO_WARM_MAX_AGE_MS = 90000;
+  var GEO_WARM_RUN_MS = 25000;
+  var geoWarm = { fix: null, fixAt: 0, since: 0, id: null, stopTimer: null, email: '' };
+
+  function warmFix() {
+    var w = geoWarm;
+    if (!w.fix || Date.now() - w.fixAt > GEO_WARM_MAX_AGE_MS) return null;
+    var actor = getActor();
+    if (w.email !== (actor && actor.email || '')) return null;
+    return { fix: w.fix, since: w.since };
+  }
+
+  function stopWarm() {
+    try { if (geoWarm.id !== null) navigator.geolocation.clearWatch(geoWarm.id); } catch (_) {}
+    if (geoWarm.stopTimer) clearTimeout(geoWarm.stopTimer);
+    geoWarm.id = null; geoWarm.stopTimer = null;
+  }
+
+  function warmGeo() {
+    if (!navigator.geolocation || isCheckedIn || geoWarm.id !== null) return;
+    var actor = getActor();
+    if (!actor || !actor.email) return;
+    if (!navigator.permissions || !navigator.permissions.query) return;
+    navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
+      if (st.state !== 'granted' || geoWarm.id !== null || isCheckedIn) return;
+      geoWarm.email = actor.email;
+      geoWarm.since = Date.now();
+      try {
+        geoWarm.id = navigator.geolocation.watchPosition(function (p) {
+          var acc = p.coords.accuracy, held = geoWarm.fix;
+          // Keep the tightest fix of the last 90 s; a worse one only replaces
+          // it once it has gone stale.
+          if (held && Date.now() - geoWarm.fixAt < GEO_WARM_MAX_AGE_MS && !(acc < held.accuracy)) return;
+          geoWarm.fix = { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: acc };
+          geoWarm.fixAt = Date.now();
+          if (acc <= GEO_GOOD_ENOUGH_M) stopWarm();
+        }, function () { stopWarm(); }, { enableHighAccuracy: true, timeout: GEO_WARM_RUN_MS, maximumAge: 0 });
+        geoWarm.stopTimer = setTimeout(stopWarm, GEO_WARM_RUN_MS);
+      } catch (_) { stopWarm(); }
+    }).catch(function () {});
+  }
+
+  function getPosition(budgetMs, onProgress, opts) {
     var budget = budgetMs || GEO_WAIT_CHECKIN_MS;
+    var fast = !!(opts && opts.fast);
     return new Promise(function (resolve) {
       if (!navigator.geolocation) return resolve(null);
-      var best = null, id = null, timer = null, done = false;
+      var best = null, id = null, timer = null, tick = null, done = false;
+      var t0 = Date.now();
+
+      if (fast) {
+        var warm = warmFix();
+        if (warm) {
+          best = warm.fix;
+          t0 = Math.min(t0, warm.since);            // credit the warm-up time
+          stopWarm();
+          if (fastAcceptable(best.accuracy, Date.now() - t0)) return resolve(best);
+        }
+      }
 
       function finish() {
         if (done) return;
         done = true;
         try { if (id !== null) navigator.geolocation.clearWatch(id); } catch (_) {}
         if (timer) clearTimeout(timer);
+        if (tick) clearTimeout(tick);
         resolve(best);
+      }
+
+      // Re-check on a timer as well as on each sample: the relaxed thresholds
+      // are reached by waiting, and no further sample may arrive to trigger them.
+      function checkFast() {
+        if (done) return;
+        if (best && fastAcceptable(best.accuracy, Date.now() - t0)) return finish();
+        tick = setTimeout(checkFast, 200);
       }
 
       // Also covers Safari leaving the callbacks pending indefinitely when the
       // permission prompt is dismissed rather than answered.
       timer = setTimeout(finish, budget + 1000);
+      if (fast) checkFast();
 
       try {
         id = navigator.geolocation.watchPosition(
@@ -161,6 +255,7 @@
             // fix tightening; the silent check-in path passes nothing.
             if (onProgress) { try { onProgress(best); } catch (_) {} }
             if (acc <= GEO_GOOD_ENOUGH_M) finish();
+            else if (fast && fastAcceptable(acc, Date.now() - t0)) finish();
           },
           function () {
             // A momentary failure mid-watch must not discard a fix in hand.
@@ -760,6 +855,32 @@
     });
   }
 
+  /* A small pill that appears the instant the toggle is clicked, so the person
+     sees something is happening while the position is measured and the server
+     is asked, instead of a toggle that seems to do nothing. */
+  var LOCATING_ID = 'hrms-ci-locating';
+  function showLocating(text) {
+    try {
+      var el = document.getElementById(LOCATING_ID);
+      if (!el) {
+        el = document.createElement('div');
+        el.id = LOCATING_ID;
+        el.setAttribute('role', 'status');
+        el.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:100000;' +
+          'display:flex;align-items:center;gap:8px;padding:9px 18px;border-radius:999px;font-size:13px;font-weight:600;' +
+          'background:var(--bg3,#1e293b);color:var(--text,#f1f5f9);border:1px solid var(--border2,#334155);' +
+          'box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:none';
+        document.body.appendChild(el);
+      }
+      el.textContent = '📍 ' + text;
+      el.style.display = 'flex';
+    } catch (_) {}
+  }
+  function hideLocating() {
+    var el = document.getElementById(LOCATING_ID);
+    if (el) el.style.display = 'none';
+  }
+
   /* Records the check-in / check-out against the Django attendance API.
      Auth + actor headers are attached automatically by hrms-actor.js. Fires
      'hrmsAttendanceSynced' with the saved record so the check-in page can
@@ -832,13 +953,23 @@
     }
 
     // Every check-in is location-checked, whatever the mode; checking out is not.
-    return (checkedIn ? getPosition() : Promise.resolve(null))
+    if (checkedIn) showLocating('Checking your location\u2026');
+    return (checkedIn ? getPosition(undefined, undefined, { fast: true }) : Promise.resolve(null))
       .then(function (pos) {
+        if (checkedIn) showLocating('Verifying with the office\u2026');
         return post(pos || {}).then(function handle(r) {
-          if (r.ok) return settle(r);
+          hideLocating();
+          if (r.ok && r.status !== 202) return settle(r);
           if (!isGeofenceEnabled()) return settle(r);
           return r.json().catch(function () { return {}; }).then(function (d) {
             d = d || {};
+
+            // The request was accepted but HR has not decided: not checked in yet.
+            if (r.status === 202 || d.code === 'LOCATION_APPROVAL_REQUESTED') {
+              setOffsiteWaiting(true);
+              notice('Sent to HR', d.message || 'Your request has been sent to HR. You will be checked in as soon as it is approved.');
+              return false;
+            }
 
             // If geofence is disabled, do not show any location reason dialogs
             if (!isGeofenceEnabled()) {
@@ -895,6 +1026,7 @@
             // also a 409, and announcing it as "waiting for HR approval" would
             // send someone chasing an approval that does not exist.
             if (d.code === 'LOCATION_APPROVAL_PENDING') {
+              setOffsiteWaiting(true);
               notice('Waiting for HR approval',
                 d.message || 'Your off-site check-in is still awaiting approval.');
               return false;
@@ -942,8 +1074,12 @@
                 : {};
               retry.locationReason = reason;
               return post(retry).then(function (r2) {
-                if (r2.ok) return settle(r2);            // e.g. HR pre-approved
+                // 202 = "sent to HR": a 2xx, but nothing is checked in yet. Treating it as a
+                // success left the page on "Checked In" with no record, so it is handled below
+                // (toggle rolls back, and we watch for HR's decision).
+                if (r2.ok && r2.status !== 202) return settle(r2);            // e.g. HR pre-approved
                 return r2.json().catch(function () { return {}; }).then(function (d2) {
+                  if (r2.status === 202) setOffsiteWaiting(true);   // check in by itself once HR decides
                   notice(
                     r2.status === 202 ? 'Sent to HR' : 'Could not check in',
                     (d2 && d2.message) ||
@@ -956,8 +1092,85 @@
           });
         });
       })
-      .catch(function (e) { console.warn('[hrms-checkin] attendance sync failed', e); });
+      .catch(function (e) { hideLocating(); console.warn('[hrms-checkin] attendance sync failed', e); });
   }
+
+  /* ── off-site check-in: check in the moment HR approves ───────────────
+     An off-site check-in is not recorded until HR approves it, and the employee
+     used to have to come back and click Check In again — the Activity Log and
+     the clock stayed empty until they did. While a request is waiting, this
+     browser watches its status and, when it turns Approved, performs that
+     check-in itself, so the log and the clock update straight away. The waiting
+     flag lives in localStorage so a refresh does not lose it, and it is tied to
+     the person and the day (an old "Approved" never triggers a surprise check-in). */
+  var OFFSITE_WAIT_KEY = 'hrms_offsite_wait';
+  var offsitePoll = null;
+  function offsiteToken() { var e = sessionEmail(); return e ? e + '|' + todayStamp() : ''; }
+  function offsiteWaiting() {
+    try { var t = offsiteToken(); return !!t && localStorage.getItem(OFFSITE_WAIT_KEY) === t; } catch (_) { return false; }
+  }
+  function setOffsiteWaiting(on) {
+    try {
+      if (on) localStorage.setItem(OFFSITE_WAIT_KEY, offsiteToken());
+      else localStorage.removeItem(OFFSITE_WAIT_KEY);
+    } catch (_) {}
+    if (on) startOffsitePoll(); else stopOffsitePoll();
+  }
+  function stopOffsitePoll() { if (offsitePoll) { clearInterval(offsitePoll); offsitePoll = null; } }
+  function startOffsitePoll() {
+    if (offsitePoll) return;
+    offsitePoll = setInterval(checkOffsiteDecision, 8000);
+    checkOffsiteDecision();
+  }
+  function checkOffsiteDecision() {
+    if (document.hidden) return;                      // checked again when the tab is shown
+    if (!offsiteWaiting()) { stopOffsitePoll(); return; }
+    var email = sessionEmail();
+    fetch('/api/attendance/today?email=' + encodeURIComponent(email), { headers: { 'Content-Type': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !offsiteWaiting()) return;
+        if (d.checkedIn) {
+          // Already in: HR's approval checks the employee in on the server, so the record,
+          // the log and the clock exist — this page only has to catch up.
+          setOffsiteWaiting(false);
+          if (d.locationStatus === 'Approved') notice('Check-in approved', 'HR approved your off-site check-in. You are checked in.');
+          catchUpWithServer();
+          return;
+        }
+        if (d.locationStatus === 'Approved') {
+          setOffsiteWaiting(false);
+          var wrap = document.getElementById(WRAPPER_ID), toggle = document.getElementById(TOGGLE_ID);
+          notice('Check-in approved', 'HR approved your off-site check-in. Checking you in now.');
+          // The server has no check-in yet, whatever the widget last painted: start from
+          // "checked out" so the toggle performs a real check-in (record + log + clock).
+          if (wrap && toggle) { isCheckedIn = false; handleToggle(wrap, toggle, wrap.querySelector('.hrms-ci-icon')); }
+        } else if (d.locationStatus === 'Rejected') {
+          setOffsiteWaiting(false);
+          notice('Off-site check-in rejected', 'HR did not approve your off-site check-in. Check the bell for details.');
+        }
+      })
+      .catch(function () {});
+  }
+  /* The server can check someone in without this page's help (HR approving an off-site
+     request does). Repaint the toggle and tell the Activity Log / clock to reload. */
+  function catchUpWithServer() {
+    return syncFromServer(true).then(function (truth) {
+      if (truth) window.dispatchEvent(new CustomEvent('hrmsAttendanceSynced', { detail: { checkedIn: true, record: null } }));
+      return truth;
+    });
+  }
+  // While this page believes "not checked in", look again every 30 s (visible tab only), so a
+  // check-in made elsewhere — another tab, a phone, HR's approval — shows up without a refresh.
+  setInterval(function () {
+    if (document.hidden || isCheckedIn || !sessionEmail()) return;
+    catchUpWithServer();
+  }, 30000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !isCheckedIn && sessionEmail()) catchUpWithServer();
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && offsiteWaiting()) startOffsitePoll(); });
+  window.addEventListener('focus', function () { if (offsiteWaiting()) checkOffsiteDecision(); });
 
   /* ── SVG icons ───────────────────────────────────────────────────────── */
   var MOBILE_ICON =
@@ -1090,6 +1303,12 @@
     var knob = document.createElement('span');
     knob.className = 'hrms-ci-knob';
     toggle.appendChild(knob);
+
+    /* Start measuring the moment someone approaches the toggle (hover, focus,
+       touch), so the position is ready by the time they click. */
+    ['pointerenter', 'focusin', 'touchstart'].forEach(function (ev) {
+      wrap.addEventListener(ev, warmGeo, { passive: true });
+    });
 
     /* click handler */
     wrap.addEventListener('click', function (e) {
@@ -1587,6 +1806,9 @@
         checkInAt = (truth && d.checkIn) ? parseLocal(d.checkIn) : null;
         rememberState(truth);
         setRecheckinStatus(d.recheckinStatus || '');
+        // An off-site request is waiting on HR (made before this page loaded, in another
+        // tab, or before a refresh): keep watching so the check-in happens on approval.
+        if (!truth && d.locationStatus === 'Pending' && !offsiteWaiting()) setOffsiteWaiting(true);
         paintState();
         if (truth) ensureGeoWatch(); else stopGeoWatch();
         return truth;
@@ -1616,6 +1838,11 @@
     wireSettingsFallback();
     watchTopbar();
     syncFromServer(true);
+    if (offsiteWaiting()) startOffsitePoll();          // a request was waiting before this refresh
+    // Measure in the background (only if location is already allowed) so a
+    // position is waiting when the employee reaches for the toggle.
+    setTimeout(warmGeo, 1500);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) warmGeo(); });
   }
 
   if (document.readyState === 'loading') {
@@ -1628,10 +1855,12 @@
   window.addEventListener('popstate', function () {
     paintState();
     syncFromServer(false);
+    warmGeo();
   });
   window.addEventListener('hrmsNavigate', function () {
     paintState();
     syncFromServer(false);
+    warmGeo();
   });
 
   // Signing in or out happens without a reload in this app, so the session key
@@ -1662,7 +1891,7 @@
             init && typeof init.body === 'string') {
           var body = JSON.parse(init.body || '{}');
           if ((body.event === 'remote-switch' || body.event === 'office-switch') && body.latitude == null) {
-            return getPosition().then(function (pos) {
+            return getPosition(undefined, undefined, { fast: true }).then(function (pos) {
               if (pos) { body.latitude = pos.latitude; body.longitude = pos.longitude; body.accuracy = pos.accuracy; }
               return nf(input, Object.assign({}, init, { body: JSON.stringify(body) }));
             }).then(function (resp) {

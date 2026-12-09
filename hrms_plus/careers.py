@@ -730,7 +730,7 @@ def validate_application(body, questions):
 # ---------------------------------------------------------------------------
 # side effects: mail + in-app notifications
 # ---------------------------------------------------------------------------
-def _recruiter_emails(cap=25):
+def _recruiter_emails(cap=25, region=None):
     from api.payroll_ext.security import has_perm
     from api.permissions import _CACHE
     _CACHE.clear()
@@ -738,6 +738,11 @@ def _recruiter_emails(cap=25):
     for u in AppUser.objects.select_related('role_ref').filter(status='active').order_by('id'):
         try:
             if has_perm(u, EDIT):
+                # A regional recruiter is only told about their own region's jobs.
+                from api.region import user_region
+                ur = user_region(u)
+                if region is not None and ur and ur != region:
+                    continue
                 out.append(u.email.lower())
         except Exception:
             continue
@@ -817,7 +822,7 @@ def _after_apply(app_id):
     title = 'New job application'
     message = f'{app.full_name} applied for {job.title} ({job.code or job.id}) via {app.source}.'
     link = f'/recruit/applications/{app.id}'
-    for em in _recruiter_emails():
+    for em in _recruiter_emails(region=getattr(job, 'region', '') or ''):
         try:
             create_notification(em, title, message, 'info', link)
         except Exception:
@@ -1107,8 +1112,11 @@ def app_row(a):
     }
 
 
-def _list_qs(params):
+def _list_qs(params, request=None):
     qs = JobApplication.objects.select_related('job').defer('resume_data', 'cover_letter', 'answers')
+    if request is not None:
+        from api import region as regions
+        qs = regions.scope(qs, request, 'job__region')   # a recruiter sees only their region's applications
     job = _to_int(params.get('job'), 0)
     if job:
         qs = qs.filter(job_id=job)
@@ -1134,7 +1142,7 @@ def recruit_applications(request):
     email, user, err = _require(request, VIEW)
     if err:
         return err
-    base = _list_qs(request.query_params)
+    base = _list_qs(request.query_params, request)
     counts = {r['status']: r['n'] for r in base.values('status').annotate(n=Count('id'))}
     qs = base
     status = str(request.query_params.get('status') or '').strip().lower()
@@ -1163,8 +1171,10 @@ def recruit_meta(request):
     email, user, err = _require(request, VIEW)
     if err:
         return err
-    job_ids = set(JobApplication.objects.values_list('job_id', flat=True).distinct())
-    jobs = JobPost.objects.filter(Q(status__iexact='Active') | Q(pk__in=job_ids)).order_by('title')
+    from api import region as regions
+    job_ids = set(regions.scope(JobApplication.objects.all(), request, 'job__region')
+                  .values_list('job_id', flat=True).distinct())
+    jobs = regions.scope(JobPost.objects.filter(Q(status__iexact='Active') | Q(pk__in=job_ids)), request).order_by('title')
     return Response({
         'jobs': [{'id': j.id, 'code': j.code, 'title': j.title, 'status': j.status} for j in jobs],
         'statuses': STATUSES, 'sources': list(SOURCES), 'transitions': TRANSITIONS,
@@ -1213,8 +1223,12 @@ def app_detail(app, user=None):
     return d
 
 
-def _get_app(pk):
-    return JobApplication.objects.select_related('job').filter(pk=pk).first()
+def _get_app(pk, request=None):
+    qs = JobApplication.objects.select_related('job').filter(pk=pk)
+    if request is not None:
+        from api import region as regions
+        qs = regions.scope(qs, request, 'job__region')
+    return qs.first()
 
 
 @api_view(['GET', 'PATCH'])
@@ -1223,7 +1237,7 @@ def recruit_application_detail(request, pk):
         email, user, err = _require(request, VIEW)
         if err:
             return err
-        app = _get_app(pk)
+        app = _get_app(pk, request)
         if not app:
             return _msg('Application not found.', 404, 'NOT_FOUND')
         d = app_detail(app, user)
@@ -1235,7 +1249,7 @@ def recruit_application_detail(request, pk):
     email, user, err = _require(request, EDIT)
     if err:
         return err
-    app = _get_app(pk)
+    app = _get_app(pk, request)
     if not app:
         return _msg('Application not found.', 404, 'NOT_FOUND')
     body = request.data if isinstance(request.data, dict) else {}
@@ -1263,7 +1277,7 @@ def recruit_application_resume(request, pk):
     email, user, err = _require(request, VIEW)
     if err:
         return err
-    app = _get_app(pk)
+    app = _get_app(pk, request)
     if not app or not app.resume_data:
         return _msg('Resume not found.', 404, 'NOT_FOUND')
     try:
@@ -1289,7 +1303,7 @@ def recruit_application_resend_confirmation(request, pk):
     email, user, err = _require(request, 'recruitment.edit')
     if err:
         return err
-    app = _get_app(pk)
+    app = _get_app(pk, request)
     if not app:
         return _msg('Application not found.', 404, 'NOT_FOUND')
     res = send_confirmation(app, actor=email)
@@ -1308,7 +1322,7 @@ def recruit_application_score(request, pk):
     email, user, err = _require(request, EDIT)
     if err:
         return err
-    app = _get_app(pk)
+    app = _get_app(pk, request)
     if not app or not app.resume_data:
         return _msg('This application has no resume to score.', 404, 'NOT_FOUND')
     from api import ai
@@ -1341,7 +1355,7 @@ def recruit_application_score(request, pk):
     ser = ResumeScoreSerializer(data=payload)
     if not ser.is_valid():
         return _msg('The score could not be saved.', 400, 'SCORE_INVALID', errors=ser.errors)
-    data, _created = _save_resume(ser)
+    data, _created = _save_resume(ser, getattr(job, 'region', '') or '', email or '')
     app.resume_score_id = data.get('id')
     app.save(update_fields=['resume_score_id', 'updated_at'])
     _audit('careers.score', app, request, email, {'score': payload['score'], 'resumeScoreId': app.resume_score_id})
@@ -1368,7 +1382,7 @@ def recruit_application_onboard(request, pk):
         return err
     if not _can(user, 'onboarding.create'):
         return _msg("You don't have permission to do this. Required: onboarding.create", 403, 'PERMISSION_DENIED')
-    app = _get_app(pk)
+    app = _get_app(pk, request)
     if not app:
         return _msg('Application not found.', 404, 'NOT_FOUND')
     if app.status != 'hired':
@@ -1389,7 +1403,7 @@ def recruit_application_onboard(request, pk):
     if not ser.is_valid():
         return _msg('The onboarding candidate could not be created.', 400, 'INVALID', errors=ser.errors)
     with transaction.atomic():
-        cand = ser.save(created_by=email, custom_fields={}, requested_docs=DEFAULT_REQUESTED_DOCS)
+        cand = ser.save(created_by=email, region=getattr(app.job, 'region', '') or '', custom_fields={}, requested_docs=DEFAULT_REQUESTED_DOCS)
         if not cand.candidate_code:
             cand.candidate_code = ob._next_candidate_code()
             cand.save(update_fields=['candidate_code'])

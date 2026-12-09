@@ -19,6 +19,8 @@ from datetime import date
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator
+from django.db import models
+from django.utils import timezone
 from rest_framework import serializers
 
 from .sensitive import MaskedFieldsMixin, is_masked_input, mask as mask_identifier, scrub as scrub_identifiers
@@ -939,6 +941,50 @@ class EmployeeAttendanceSerializer(serializers.ModelSerializer):
             instance.check_in
             and (instance.check_out is None or instance.check_in > instance.check_out)
         )
+
+        display_status = instance.status
+        display_late = instance.late_minutes or 0
+        if instance.check_in:
+            from datetime import datetime, timedelta
+
+            shift = None
+            if instance.shift_id:
+                shift = Shift.objects.filter(pk=instance.shift_id, is_active=True).first()
+            if shift is None:
+                assignment = (ShiftAssignment.objects
+                    .filter(email__iexact=instance.email,
+                            effective_from__lte=instance.date,
+                            shift__is_active=True)
+                    .filter(models.Q(effective_to__isnull=True) |
+                            models.Q(effective_to__gte=instance.date))
+                    .select_related('shift')
+                    .order_by('-effective_from', '-id')
+                    .first())
+                if assignment:
+                    shift = assignment.shift
+            if shift is None:
+                shift = Shift.objects.filter(pk=1, is_active=True).first()
+
+            if shift:
+                if shift.is_flexible:
+                    display_status = 'present'
+                    display_late = 0
+                else:
+                    check_in = instance.check_in
+                    local_tz = timezone.get_current_timezone()
+                    if timezone.is_naive(check_in):
+                        check_in = timezone.make_aware(check_in, local_tz)
+                    shift_start = timezone.make_aware(
+                        datetime.combine(instance.date, shift.start_time), local_tz
+                    )
+                    grace_end = shift_start + timedelta(minutes=shift.grace_minutes or 0)
+                    if check_in > grace_end:
+                        display_late = max(0, int((check_in - grace_end).total_seconds() // 60))
+                        display_status = 'late'
+                    else:
+                        display_late = 0
+                        display_status = 'present'
+
         return {
             'id': instance.id,
             'email': instance.email,
@@ -950,7 +996,7 @@ class EmployeeAttendanceSerializer(serializers.ModelSerializer):
             'checkOutTime': instance.check_out.strftime('%H:%M') if instance.check_out else None,
             'checkedIn': checked_in,
             'device': instance.device or '',
-            'status': instance.status,
+            'status': display_status,
             'presence': instance.presence or '',
             'workedMinutes': instance.worked_minutes,
             'note': instance.note or '',
@@ -958,7 +1004,7 @@ class EmployeeAttendanceSerializer(serializers.ModelSerializer):
             'isWfh': bool(instance.is_wfh),
             'breakMinutes': instance.break_minutes,
             'overtimeMinutes': instance.overtime_minutes,
-            'lateMinutes': instance.late_minutes,
+            'lateMinutes': display_late,
             'earlyExitMinutes': instance.early_exit_minutes,
             'locationLat': instance.location_lat,
             'locationLng': instance.location_lng,
@@ -1412,21 +1458,48 @@ class BenchSubmissionSerializer(serializers.ModelSerializer):
     vendorEmail = serializers.CharField(source='vendor_email', required=False, allow_blank=True, default='')
     vendorContact = serializers.CharField(source='vendor_contact', required=False, allow_blank=True, default='')
     implementationPartner = serializers.CharField(source='implementation_partner', required=False, allow_blank=True, default='')
+    candidateContact = serializers.CharField(source='candidate_contact', required=False, allow_blank=True, default='')
+    candidateEmail = serializers.CharField(source='candidate_email', required=False, allow_blank=True, default='')
+    workType = serializers.CharField(source='work_type', required=False, allow_blank=True, default='')
+    visa = serializers.CharField(required=False, allow_blank=True, default='')
+    technology = serializers.CharField(required=False, allow_blank=True, default='')
+    submissionDate = serializers.DateField(source='submission_date', required=False, allow_null=True, default=None)
     roleResponsibilities = serializers.CharField(source='role_responsibilities', required=False, allow_blank=True, default='')
     followUpVendor = serializers.DateField(source='follow_up_vendor', required=False, allow_null=True, default=None)
     interviewSchedule = serializers.DateTimeField(source='interview_schedule', required=False, allow_null=True, default=None)
     createdBy = serializers.CharField(source='created_by', required=False, allow_blank=True, default='')
+    location = serializers.CharField(required=False, allow_blank=True, default='')
+    recruiterName = serializers.CharField(source='recruiter_name', required=False, allow_blank=True, default='')
 
     def validate_vendorEmail(self, value):
         return _validate_optional_email(value, 'Vendor Email')
+
+    def validate_candidateEmail(self, value):
+        return _validate_optional_email(value, 'Candidate Email')
+
+    def _recruiter_name(self, email):
+        """Display name of the recruiter who created the row (their login email is
+        stored in created_by). Cached per serializer so a list costs one query per
+        distinct recruiter, not one per row. Falls back to the email itself."""
+        email = (email or '').strip()
+        if not email:
+            return ''
+        cache = self.context.setdefault('_recruiter_names', {})
+        key = email.lower()
+        if key not in cache:
+            from api.models import AppUser
+            u = AppUser.objects.filter(email__iexact=email).only('full_name').first()
+            cache[key] = (u.full_name if u and u.full_name else email)
+        return cache[key]
 
     class Meta:
         model = BenchSubmission
         fields = [
             'id', 'name', 'clientName', 'vendorPrimeVendor', 'vendorPersonName',
             'vendorEmail', 'vendorContact', 'implementationPartner', 'rate',
+            'candidateContact', 'candidateEmail', 'workType', 'visa', 'technology', 'submissionDate',
             'roleResponsibilities', 'status', 'followUpVendor', 'interviewSchedule',
-            'createdBy',
+            'createdBy', 'location', 'recruiterName',
         ]
         read_only_fields = ['id']
         extra_kwargs = {
@@ -1444,12 +1517,23 @@ class BenchSubmissionSerializer(serializers.ModelSerializer):
             'vendorEmail': instance.vendor_email or '',
             'vendorContact': instance.vendor_contact or '',
             'implementationPartner': instance.implementation_partner or '',
+            'candidateContact': instance.candidate_contact or '',
+            'candidateEmail': instance.candidate_email or '',
+            'workType': instance.work_type or '',
+            'visa': instance.visa or '',
+            'technology': instance.technology or '',
+            # Rows saved before the field existed show the day they were created.
+            'submissionDate': (instance.submission_date or (instance.created_at.date() if instance.created_at else None)).strftime(DATE_FMT)
+                              if (instance.submission_date or instance.created_at) else None,
             'rate': instance.rate or '',
             'roleResponsibilities': instance.role_responsibilities or '',
             'status': instance.status or 'Submitted',
             'followUpVendor': instance.follow_up_vendor.strftime(DATE_FMT) if instance.follow_up_vendor else None,
             'interviewSchedule': instance.interview_schedule.strftime('%Y-%m-%dT%H:%M') if instance.interview_schedule else None,
             'createdBy': instance.created_by or '',
+            # Editable stored name; rows saved before it existed fall back to the creator's name.
+            'recruiterName': instance.recruiter_name or self._recruiter_name(instance.created_by),
+            'location': instance.location or '',
             'createdAt': instance.created_at.strftime(DATETIME_FMT) if instance.created_at else None,
             'updatedAt': instance.updated_at.strftime(DATETIME_FMT) if instance.updated_at else None,
         }
@@ -1476,7 +1560,15 @@ class BenchSalesProfileSerializer(serializers.ModelSerializer):
     i94FileMime = serializers.CharField(source='i94_file_mime', required=False, allow_blank=True, default='', write_only=True)
     i94FileData = serializers.CharField(source='i94_file_data', required=False, allow_blank=True, default='', write_only=True)
 
+    location = serializers.CharField(required=False, allow_blank=True, default='')
+    priority = serializers.CharField(required=False, allow_blank=True, default='Medium')
     createdBy = serializers.CharField(source='created_by', required=False, allow_blank=True, default='')
+
+    def validate_priority(self, value):
+        value = (value or '').strip().title()
+        if value and value not in ('High', 'Medium', 'Low'):
+            raise serializers.ValidationError('Priority must be High, Medium or Low.')
+        return value or 'Medium'
 
     def validate_email(self, value):
         return _validate_optional_email(value, 'Mail Id')
@@ -1506,7 +1598,7 @@ class BenchSalesProfileSerializer(serializers.ModelSerializer):
             'resumeFileName', 'resumeFileMime', 'resumeFileData',
             'dlStateIdFileName', 'dlStateIdFileMime', 'dlStateIdFileData',
             'i94FileName', 'i94FileMime', 'i94FileData',
-            'createdBy',
+            'location', 'priority', 'createdBy',
         ]
         read_only_fields = ['id']
 
@@ -1552,6 +1644,8 @@ class BenchSalesProfileSerializer(serializers.ModelSerializer):
             'dlStateIdHasFile': self._has_file(instance, 'dl_state_id_file_data'),
             'i94FileName': instance.i94_file_name or '',
             'i94HasFile': self._has_file(instance, 'i94_file_data'),
+            'location': instance.location or '',
+            'priority': instance.priority or 'Medium',
             'createdBy': instance.created_by or '',
             'createdAt': instance.created_at.strftime(DATETIME_FMT) if instance.created_at else None,
             'updatedAt': instance.updated_at.strftime(DATETIME_FMT) if instance.updated_at else None,
@@ -1763,6 +1857,13 @@ class ShiftSerializer(serializers.ModelSerializer):
             'isActive', 'createdBy'
         ]
         read_only_fields = ['id']
+
+    def validate(self, attrs):
+        grace = attrs.get('grace_minutes')
+        if grace is not None:
+            if grace < 0 or grace > 240:
+                raise serializers.ValidationError({'graceMinutes': 'Grace must be between 0 and 240 minutes.'})
+        return attrs
 
     def to_representation(self, instance):
         return {

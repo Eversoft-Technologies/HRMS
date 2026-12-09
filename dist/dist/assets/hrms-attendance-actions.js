@@ -43,6 +43,7 @@
     style: 'hrms-att-actions-style'
   };
   var state = { actFilter: 'all', teamFilter: 'all', teamSearch: '' };
+  var wfhReviewFocusDone = false;
   var PIN_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
   var PIN_BIG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="#e11d48" stroke="#fff" stroke-width="1.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3" fill="#fff"></circle></svg>';
 
@@ -151,6 +152,8 @@
       '.haa-scope .haa-pill.travelling{background:rgba(6,182,212,.16);color:#06b6d4;}',
       '.haa-scope .haa-pill.inameeting,.haa-scope .haa-pill.meeting{background:rgba(139,92,246,.18);color:#8b5cf6;}',
       '.haa-scope .haa-pill.invisible{background:rgba(148,163,184,.16);color:var(--text3);}',
+      W + '.haa-wfh-review-highlight{animation:haa-wfh-review-highlight 2.5s ease-out;scroll-margin-top:16px;}',
+      '@keyframes haa-wfh-review-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}',
       /* filters */
       '.haa-scope .haa-flt{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;color:var(--text);font:inherit;font-size:11.5px;font-weight:600;padding:5px 8px;cursor:pointer;}',
       '.haa-scope .haa-flt:focus{border-color:var(--accent);outline:none;}',
@@ -166,6 +169,8 @@
       A + ' .haa-dot{justify-self:end;}',
       T + ' .haa-head,' + T + ' .haa-tr{grid-template-columns:1fr 1fr 1fr;}',
       T + ' .c-status{justify-self:center;text-align:center;}',
+      T + ' .haa-tr .c-status{justify-self:stretch;display:flex;align-items:center;justify-content:center;}',
+      T + ' .haa-tr .c-status .haa-pill{display:inline-flex;align-items:center;justify-content:center;width:88px;height:24px;padding:0 6px;box-sizing:border-box;}',
       '.haa-scope .haa-tr .c-nm,.haa-scope .haa-tr .c-ev{color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       T + ' .haa-tr .c-nm{display:flex;align-items:center;gap:8px;}',
       '.haa-scope .haa-avwrap{position:relative;display:inline-flex;flex-shrink:0;}',
@@ -267,6 +272,29 @@
       'body.hrms-checkin-page .haa-ci-card > *{width:100%!important;max-width:430px!important;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box!important;}',
       'body.hrms-checkin-page .haa-ci-card *{margin-top:0!important;margin-bottom:0!important;}',
       'body.hrms-checkin-page .haa-ci-clock{font-size:31px!important;line-height:1.03!important;letter-spacing:.5px;text-align:center!important;}',
+      /* unified check-in grid and card alignment */
+      'body.hrms-checkin-page{overflow-x:hidden;}'
+      + 'body.hrms-checkin-page .haa-scope.card{min-width:0;box-sizing:border-box;}'
+      + 'body.hrms-checkin-page .card,body.hrms-checkin-page .haa-scope.card{max-width:100%;}'
+      + 'body.hrms-checkin-page .haa-scope .haa-title{min-height:20px;box-sizing:border-box;}'
+      + 'body.hrms-checkin-page .haa-scope .haa-tbl{width:100%;min-width:0;}'
+      + 'body.hrms-checkin-page .haa-scope .haa-scroll{width:100%;min-width:0;overflow-x:auto;}'
+      + 'body.hrms-checkin-page .haa-scope .haa-li{min-width:0;box-sizing:border-box;}'
+      + 'body.hrms-checkin-page .haa-scope .haa-li-actions{min-width:0;flex-wrap:wrap;}'
+      + 'body.hrms-checkin-page .haa-scope input,body.hrms-checkin-page .haa-scope textarea,body.hrms-checkin-page .haa-scope button{max-width:100%;box-sizing:border-box;}'
+      + '@media(max-width:900px){'
+      + 'body.hrms-checkin-page .card,body.hrms-checkin-page .haa-scope.card{width:100%!important;height:auto!important;min-height:0!important;}'
+      + 'body.hrms-checkin-page .haa-ci-card>*,body.hrms-checkin-page .haa-scope>*{max-width:100%!important;}'
+      + '#' + ID.wfh + '{padding:13px!important;}'
+      + '#' + ID.wfh + ' .haa-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;}'
+      + '#' + ID.wfh + ' .haa-wfh-stats{gap:6px!important;margin-bottom:12px!important;}'
+      + '#' + ID.wfh + ' .haa-stat{padding:8px 3px!important;min-width:0!important;}'
+      + '#' + ID.wfh + ' input,' + '#' + ID.wfh + ' textarea{width:100%!important;min-width:0!important;}'
+      + '#' + ID.team + ' .haa-head,' + '#' + ID.team + ' .haa-tr{grid-template-columns:minmax(120px,1.5fr) minmax(70px,1fr) minmax(55px,.7fr)!important;}'
+      + '#' + ID.act + ' .haa-head,' + '#' + ID.act + ' .haa-tr{grid-template-columns:minmax(65px,.7fr) minmax(115px,1.4fr) minmax(24px,.3fr)!important;}'
+      + '#' + ID.regz + '{width:100%!important;}'
+      + '#' + ID.regz + ' .hrg-row{width:100%!important;box-sizing:border-box!important;}'
+      + '}',
       /* UI redesign: mobile responsiveness */
       '@media(max-width:600px){'
         + 'body.hrms-checkin-page .haa-ci-card{gap:7px;padding:11px;}'
@@ -276,6 +304,11 @@
         + '#' + ID.stats + ' .haa-ci-v{font-size:14px;}'
         + '.haa-scope .haa-title{font-size:13px;}'
         + '.haa-scope .haa-scroll{max-height:220px;}'
+        + '#' + ID.wfh + '{height:auto!important;min-height:0!important;}'
+        + '#' + ID.wfh + ' .haa-row{grid-template-columns:minmax(0,1fr)!important;}'
+        + '#' + ID.wfh + ' .haa-stat{padding:8px 3px!important;}'
+        + '#' + ID.wfh + ' .haa-li-actions{width:auto;max-width:100%;}'
+        + '#' + ID.regz + ' .hrg-main{flex-basis:100%!important;}'
       + '}',
       /* missed punches / regularization card (ours, full width, top row) */
       '#' + ID.regz + ' .hrg-sec + .hrg-sec{margin-top:14px;}',
@@ -533,7 +566,11 @@
   function liveMinutes() {
     var rec = todayRec || {};
     var now = Date.now();
-    var checkedIn = !!rec.checkedIn && !rec.checkOut;
+    // The server's checkedIn already means "a session is open": it stays true when
+    // someone checks out and checks in again the same day, although checkOut then
+    // still holds the EARLIER session's time. Also requiring !rec.checkOut left the
+    // Working tile frozen at the stored minutes for the rest of that day.
+    var checkedIn = !!rec.checkedIn;
     var inAt = parseLocal(rec.checkIn);
     var brk = breakState();
     var onBreak = checkedIn && brk.on;
@@ -547,7 +584,20 @@
       ? prior + Math.max(0, (now - inAt) / 60000 - sessionBreak)
       : (rec.workedMinutes || 0);
     var threshold = (rec.overtimeAfterMinutes != null) ? Number(rec.overtimeAfterMinutes) : 540;
-    var ot = checkedIn ? Math.max(0, worked - threshold) : (rec.overtimeMinutes || 0);
+    var ot;
+    if (!checkedIn) {
+      ot = rec.overtimeMinutes || 0;
+    } else if (rec.overtimeMode === 'shift-end') {
+      // Overtime = time worked after the shift's end, counting on until the
+      // employee checks out. The server says how much there was when it
+      // answered (rec.overtimeBaseMinutes); from then on every minute counts,
+      // except while on a break — and nothing before the shift has ended.
+      var endAt = parseLocal(rec.shiftEndAt);
+      var from = Math.max(rec._fetchedAt || now, isNaN(endAt) ? 0 : endAt);
+      ot = (Number(rec.overtimeBaseMinutes) || 0) + (onBreak ? 0 : Math.max(0, (now - from) / 60000));
+    } else {
+      ot = Math.max(0, worked - threshold);
+    }
     return { work: Math.floor(worked), ot: Math.floor(ot), brk: Math.floor(breakMin), live: checkedIn, onBreak: onBreak };
   }
   function ensureLiveStyle() {
@@ -583,6 +633,7 @@
     api('/api/attendance/today?email=' + encodeURIComponent(em))
       .then(function (rec) {
         todayRec = Array.isArray(rec) ? (rec[0] || {}) : (rec || {});
+        todayRec._fetchedAt = Date.now();
         paintLive();
       })
       .catch(function () {
@@ -594,24 +645,12 @@
   function loadActivity() {
     var em = (actorEmail() || '').trim().toLowerCase();
     var url = em ? ('/api/attendance/events?email=' + encodeURIComponent(em)) : '/api/attendance/events';
+    // The server already filters by ?email=. When this person has no events yet
+    // (before their first check-in) the answer is simply an empty list: the old
+    // fallback asked for EVERY employee's events and filtered them here, which
+    // on a busy morning was the heaviest call on the page.
     api(url)
-      .then(function (rows) {
-        if (Array.isArray(rows) && rows.length) {
-          activityData = rows;
-        } else if (em) {
-          return api('/api/attendance/events').then(function (allRows) {
-            if (Array.isArray(allRows)) {
-              activityData = allRows.filter(function (r) {
-                return !r.email || String(r.email).toLowerCase() === em;
-              });
-            } else {
-              activityData = [];
-            }
-          }).catch(function () { activityData = []; });
-        } else {
-          activityData = Array.isArray(rows) ? rows : [];
-        }
-      })
+      .then(function (rows) { activityData = Array.isArray(rows) ? rows : []; })
       .then(function () { renderActivity(); })
       .catch(function () { var l = document.getElementById('haa-act-list'); if (l) l.innerHTML = '<div class="haa-empty">Could not load activity.</div>'; });
   }
@@ -677,8 +716,13 @@
   }
 
   var teamData = [];
-  function loadTeam() {
-    api('/api/attendance/team')
+  function loadTeam(hard) {
+    // hrms-status.js owns the one shared fetch of this list (it also needs it
+    // for the presence dots), so the two never ask separately.
+    var get = window.__hrmsTeamRows
+      ? window.__hrmsTeamRows(hard === false ? 'soft' : 'hard')
+      : api('/api/attendance/team');
+    get
       .then(function (rows) { teamData = Array.isArray(rows) ? rows : []; renderTeam(); })
       .catch(function () { var l = document.getElementById('haa-team-list'); if (l) l.innerHTML = '<div class="haa-empty">Could not load team status.</div>'; });
   }
@@ -1150,8 +1194,23 @@
     node.style.webkitColumnBreakInside = '';
     if (node.parentElement !== grid) grid.appendChild(node);
   }
+  function focusWfhCard() {
+    if (!onCheckinPage() || location.hash !== '#' + ID.wfh) {
+      wfhReviewFocusDone = false;
+      return;
+    }
+    if (wfhReviewFocusDone) return;
+    var card = document.getElementById(ID.wfh);
+    if (!card) return;
+    wfhReviewFocusDone = true;
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    card.classList.remove('haa-wfh-review-highlight');
+    void card.offsetWidth;
+    card.classList.add('haa-wfh-review-highlight');
+  }
   function ensureLayout() {
     if (!onCheckinPage()) {
+      wfhReviewFocusDone = false;
       document.body.classList.remove('hrms-checkin-page');
       [ID.wfh, ID.act, ID.team, ID.ot, ID.brk, ID.stats, ID.regz].forEach(function (id) { var el = document.getElementById(id); if (el && el.parentNode) el.parentNode.removeChild(el); });
       return;
@@ -1168,8 +1227,6 @@
     grid.style.removeProperty('column-count');
     grid.style.removeProperty('column-gap');
     grid.style.gap = '14px';
-    grid.style.gridTemplateColumns = haaNarrow ? '1fr' : '1fr 1fr';
-    grid.style.alignItems = haaNarrow ? 'start' : 'stretch';
     clock.style.order = '';
     clock.style.breakInside = '';
     clock.style.webkitColumnBreakInside = '';
@@ -1203,36 +1260,50 @@
     if (!team) { team = buildTeamCard(); freshTeam = true; }
     appendOrdered(grid, team, '40');
 
-    // Balanced placement. Desktop: left column = Check In + Activity + Team;
-    // right column = Work From Home filling the full height (so the two
-    // columns bottom-align and there is no stray blank space). Mobile: a
-    // single natural-order column.
-    // Missed punches / regularizations: a full-width row above the rest,
-    // present only while it has something to show (rows shift down by one).
+    // Desktop: Check In and Activity occupy the left column, WFH is alongside
+    // them on the right, and Missed Punch / Regularize is placed last as a
+    // full-width card at the bottom of the page.
     var regz = document.getElementById(ID.regz), freshRegz = false;
     if (!regz) { regz = buildRegzCard(); freshRegz = true; }
-    appendOrdered(grid, regz, '5');
+    appendOrdered(grid, regz, '50');
     mountRegz(regz);
-    var off = 1;
 
     if (haaNarrow) {
+      grid.style.gridTemplateColumns = 'minmax(0,1fr)';
+      grid.style.gridAutoRows = 'auto';
+      grid.style.alignItems = 'start';
       [clock, act, wfh, team, regz].forEach(function (el) {
-        el.style.gridColumn = ''; el.style.gridRow = ''; el.style.alignSelf = '';
+        el.style.gridColumn = '1';
+        el.style.gridRow = '';
+        el.style.alignSelf = 'stretch';
+        el.style.width = '100%';
+        el.style.maxWidth = '100%';
+        el.style.minWidth = '0';
+        el.style.boxSizing = 'border-box';
+        el.style.height = '';
+        el.style.marginBottom = '';
       });
-      regz.style.order = '-1';                 // first in the single column
+      clock.style.order = '10';
+      act.style.order = '20';
+      wfh.style.order = '30';
+      team.style.order = '40';
+      regz.style.order = '50';
     } else {
-      regz.style.order = '';
-      regz.style.gridColumn = '1 / -1'; regz.style.gridRow = off ? '1' : ''; regz.style.alignSelf = '';
-      clock.style.gridColumn = '1'; clock.style.gridRow = String(1 + off); clock.style.alignSelf = 'start';
-      act.style.gridColumn   = '1'; act.style.gridRow   = String(2 + off); act.style.alignSelf   = '';
-      team.style.gridColumn  = '1'; team.style.gridRow  = String(3 + off); team.style.alignSelf  = '';
-      wfh.style.gridColumn   = '2'; wfh.style.gridRow   = (1 + off) + ' / span 3'; wfh.style.alignSelf = '';
+      grid.style.gridTemplateColumns = 'minmax(0,1fr) minmax(0,1fr)';
+      grid.style.gridAutoRows = 'auto';
+      grid.style.alignItems = 'stretch';
+      clock.style.order = ''; clock.style.marginBottom = ''; clock.style.gridColumn = '1'; clock.style.gridRow = '1'; clock.style.alignSelf = 'start';
+      act.style.order = ''; act.style.marginBottom = ''; act.style.gridColumn = '1'; act.style.gridRow = '2'; act.style.alignSelf = 'stretch';
+      team.style.order = ''; team.style.marginBottom = ''; team.style.gridColumn = '1'; team.style.gridRow = '3'; team.style.alignSelf = 'stretch';
+      wfh.style.order = ''; wfh.style.marginBottom = ''; wfh.style.gridColumn = '2'; wfh.style.gridRow = '1 / span 3'; wfh.style.alignSelf = 'stretch'; wfh.style.width = '100%'; wfh.style.maxWidth = '100%'; wfh.style.height = '100%';
+      regz.style.order = ''; regz.style.marginBottom = ''; regz.style.gridColumn = '1 / -1'; regz.style.gridRow = '4'; regz.style.alignSelf = 'stretch'; regz.style.width = '100%'; regz.style.maxWidth = '100%';
     }
 
     if (freshWfh) { loadWfh(); loadApprovals(); loadOffsite(); }
     if (freshAct) { loadActivity(); }
     if (freshTeam) { loadTeam(); }
     if (freshRegz) { /* HRMSRegularize.mount() loads it */ }
+    focusWfhCard();
   }
 
   /* ── boot ─────────────────────────────────────────────────────────────── */
@@ -1246,8 +1317,26 @@
     }).observe(document.body, { childList: true, subtree: true });
     window.addEventListener('popstate', tick);
     var _rz; window.addEventListener('resize', function () { clearTimeout(_rz); _rz = setTimeout(function () { if (onCheckinPage()) ensureLayout(); }, 150); });
-    window.addEventListener('hrmsAttendanceSynced', function () { loadOvertime(); loadWfh(); loadApprovals(); loadOffsite(); loadActivity(); loadTeam(); });
-    window.addEventListener('hrmsContextUpdate', function () { loadOvertime(); loadWfh(); loadApprovals(); loadOffsite(); loadActivity(); loadTeam(); });
+    // One check-in fires several events within moments of each other
+    // (hrmsCheckinToggle, hrmsAttendanceSynced, hrmsContextUpdate, the click
+    // handler below), and each used to run its own full set of requests. Collect
+    // what is wanted for 300 ms and fetch each thing once.
+    var refreshNeed = {}, refreshTimer = null;
+    function refreshSoon(parts, delay) {
+      parts.forEach(function (p) { refreshNeed[p] = true; });
+      if (refreshTimer) return;
+      refreshTimer = setTimeout(function () {
+        var n = refreshNeed; refreshNeed = {}; refreshTimer = null;
+        if (n.ot) loadOvertime();
+        if (n.wfh) loadWfh();
+        if (n.appr) loadApprovals();
+        if (n.off) loadOffsite();
+        if (n.act) loadActivity();
+        if (n.team) loadTeam();
+      }, delay || 300);
+    }
+    window.addEventListener('hrmsAttendanceSynced', function () { refreshSoon(['ot', 'wfh', 'appr', 'off', 'act', 'team']); });
+    window.addEventListener('hrmsContextUpdate', function () { refreshSoon(['ot', 'wfh', 'appr', 'off', 'act', 'team']); });
     // The app's own Switch to Remote / Switch to Office post the same
     // remote-switch event our button does, and the server refuses it without
     // an approved WFH request. That card has nowhere to print the reason, so
@@ -1258,10 +1347,10 @@
       if (onCheckinPage() && showAttMsg(msg, 'err')) e.preventDefault();
     });
     // Check-in toggled (topbar switch) → refresh totals + team status + activity.
-    window.addEventListener('hrmsCheckinToggle', function () { loadOvertime(); loadTeam(); loadActivity(); });
+    window.addEventListener('hrmsCheckinToggle', function () { refreshSoon(['ot', 'team', 'act']); });
     function refreshLive() {
       if (document.hidden || !onCheckinPage()) return;
-      if (document.getElementById(ID.team)) { loadTeam(); loadActivity(); loadOvertime(); }
+      if (document.getElementById(ID.team)) { loadTeam(false); loadActivity(); loadOvertime(); }
     }
     // Requests and approvals change when someone ELSE acts (an approver decides,
     // an employee asks). They were only fetched when the page opened, so every
@@ -1271,8 +1360,15 @@
       if (document.hidden || !onCheckinPage() || !document.getElementById(ID.wfh)) return;
       loadWfh(); loadApprovals(); loadOffsite();
     }
-    setInterval(refreshLive, 15000);
-    setInterval(refreshRequests, 5000);
+    // Every browser used to poll in step (15 s and 5 s timers), so a crowd that
+    // signed in together hit the server together. Same cadence, randomised per
+    // browser and per round; the team list comes from the shared fetch in
+    // hrms-status.js, so the 15 s round costs one cached request.
+    function every(fn, base, spread) {
+      (function loop() { setTimeout(function () { fn(); loop(); }, base + Math.random() * spread); })();
+    }
+    every(refreshLive, 15000, 6000);
+    every(refreshRequests, 10000, 4000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { refreshRequests(); refreshLive(); } });
     window.addEventListener('focus', function () { refreshRequests(); refreshLive(); });
     // Missed punches / regularizations: re-fetch every minute (the server
@@ -1293,7 +1389,7 @@
       if (!onCheckinPage()) return;
       var btn = e.target && e.target.closest ? e.target.closest('button') : null;
       if (btn && /break|remote|office|check|clock/i.test(btn.textContent || '')) {
-        setTimeout(function () { loadOvertime(); loadActivity(); }, 1200);
+        setTimeout(function () { refreshSoon(['ot', 'act']); }, 1200);
       }
     }, true);
     startLocationTracking();

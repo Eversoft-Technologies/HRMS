@@ -440,6 +440,15 @@
   }
   .content .table-wrap td:first-child,
   .content .table-wrap th:first-child { white-space: nowrap; }
+
+  /* Wide tables swipe sideways with every column moving together. Each cell
+     stays on one line, so rows are the same height and "Full-Stack Dev" does
+     not break into three lines. The table is as wide as its content needs. */
+  body:not(:has(.sidebar a.nav-item.active[href="/hr/hris"])) .content .card .table-wrap { overflow-x: auto; max-width: 100%; }
+  body:not(:has(.sidebar a.nav-item.active[href="/hr/hris"])) .content .card .table-wrap table { width: max-content; min-width: 100%; }
+  body:not(:has(.sidebar a.nav-item.active[href="/hr/hris"])) .content .card .table-wrap th,
+  body:not(:has(.sidebar a.nav-item.active[href="/hr/hris"])) .content .card .table-wrap td { white-space: nowrap; }
+  body:not(:has(.sidebar a.nav-item.active[href="/hr/hris"])) .content .card .table-wrap td:first-child > div { flex-wrap: nowrap; }
 }
 @media (max-width: 480px) {
   /* Tile labels wrap onto a second line; none are cut to "Resume…". */
@@ -964,6 +973,49 @@ body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card .tabl
   }
 }
 
+/* HRIS Employee Records on a phone / tablet: still the full table, but
+   roomier and cleaner. Generous cell padding, a soft header band, one line
+   per row, a rounded outline and a gentle row highlight. It swipes sideways
+   when the columns are wider than the screen. */
+@media (max-width: 1020px) {
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap {
+    overflow-x: auto !important; -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--border2); border-radius: 14px; background: var(--bg2);
+    scrollbar-width: thin;
+  }
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap table {
+    border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100% !important;
+  }
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap thead th {
+    padding: 12px 14px !important; background: var(--bg3); white-space: nowrap;
+    font-size: 11px !important; font-weight: 700; letter-spacing: .6px !important; text-transform: uppercase;
+    color: var(--text3); border-bottom: 1px solid var(--border2) !important; border-radius: 0 !important;
+  }
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap tbody td {
+    padding: 14px 14px !important; white-space: nowrap; font-size: 13px !important;
+    border-bottom: 1px solid var(--border2) !important; vertical-align: middle;
+  }
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap tbody tr:last-child td { border-bottom: 0 !important; }
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap tbody tr:hover td { background: color-mix(in srgb, var(--accent) 6%, var(--bg2)); }
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap th:first-child,
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap td:first-child { min-width: 176px; }
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap td[colspan] { white-space: normal; text-align: center; }
+}
+/* tablet: a little tighter so all columns fit; title and button on one row */
+@media (min-width: 601px) and (max-width: 1020px) {
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap thead th,
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap tbody td { padding-left: 9px !important; padding-right: 9px !important; }
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap th:first-child,
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head ~ .table-wrap td:first-child { min-width: 0; padding-left: 14px !important; }
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head:has(+ div > .chip) {
+    display: flex !important; flex-direction: row !important; align-items: center !important;
+    justify-content: space-between !important; gap: 12px !important;
+  }
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card > .sec-head:has(+ div > .chip) > .btn-primary {
+    width: auto !important; flex: 0 0 auto !important; white-space: nowrap;
+  }
+}
+
 /* ============================================================
    Work Submissions on a phone: the four top cards use the same
    tile design as Leave Management (and the dashboard): four
@@ -1003,7 +1055,7 @@ body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card .tabl
   }
   #root .content .wsq .wsq-kpis.wsq-kpis > div > div > div:last-child:has(svg) svg { width: 18px; height: 18px; }
   #root .content .wsq .wsq-kpis.wsq-kpis > div > div > div:first-child > div:nth-child(1) {
-    font-size: 8.5px !important; font-weight: 600 !important; letter-spacing: .04em !important;
+    font-size: 10px !important; font-weight: 600 !important; letter-spacing: .04em !important;
     line-height: 1.25 !important; color: var(--text2) !important;
     white-space: normal !important; overflow-wrap: anywhere; min-height: 21px;
     grid-row: 1; grid-column: 1 / -1;
@@ -1193,4 +1245,535 @@ body .hrms-dir-pagination .hrms-dir-page-btn { min-width: 44px !important; paddi
   body .hrms-dir-pagination .hrms-dir-page-btn { min-width: 44px !important; padding: 0 9px !important; font-size: 11.5px !important; }
   body #hrms-iv-screen-pager button { min-height: 26px !important; padding: 0 9px !important; }
   body .ob-pg { gap: 3px 8px !important; padding-top: 8px !important; padding-bottom: 8px !important; }
+}
+
+/* ============================================================
+   Phones: minimum sizes. A number of tiles, badges and buttons use
+   fixed pixel sizes picked for desktop (8-10px text, 20-28px buttons).
+   On a phone those are hard to read and hard to hit, so:
+   - small text is lifted to 10.5px (tile labels, trends, badges, axis
+     and ring labels); values and headings are not touched;
+   - small buttons, pills, selects and pagination get a 32px tap height.
+   ============================================================ */
+@media (max-width: 600px) {
+  #root .content .stat-label { font-size: 10.5px !important; line-height: 1.25; padding-right: 0 !important; overflow-wrap: anywhere; }
+  /* the note under a tile number wraps instead of being cut to "Live Calculat..." */
+  #root .content .c-nm { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; }
+  #root .content .stat-trend, #root .content .stat-sub { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.25; }
+  /* text whose size is written inline in the page (8-9.5px) is lifted too */
+  #root .content [style*="font-size: 8px"], #root .content [style*="font-size: 8.5px"],
+  #root .content [style*="font-size: 9px"], #root .content [style*="font-size: 9.5px"],
+  #root .content [style*="font-size:8px"], #root .content [style*="font-size:8.5px"],
+  #root .content [style*="font-size:9px"], #root .content [style*="font-size:9.5px"] { font-size: 10.5px !important; }
+  #root .content .stat-trend,
+  #root .content .hram-rate-label,
+  #root .content .chart-bar-label,
+  #root .content .hram-ring-label,
+  #root .content .haa-ci-l,
+  #root .content .haa-stat-l,
+  #root .content .hrms-pc-chip,
+  #root .content .hrms-pill-count,
+  #root .content .hram-status-badge,
+  #root .content .c-status { font-size: 10.5px !important; }
+
+  #root .content .cc-quick-job-pill,
+  #root .content .cc-quick-jobs-total,
+  #root .content .cc-expand-btn,
+  #root .content .hrms-pro-pill-btn,
+  #root .content .hrms-filter-pill,
+  #root .content .hram-pill,
+  #root .content .hram-period-btn,
+  #root .content .hrms-dir-page-btn,
+  #root .content .haa-flt,
+  #root .content .btn-sm, #root .content .chip, #root .content .subs-why-btn,
+  #root .content .hrms-cs-day-btn, #root .content .lp-x, #root .content button.on,
+  #root .content .cc-toggle-tab,
+  #root .content .hrms-iv-sel,
+  #root .content .hrms-iv-q,
+  #root .content .cc-job-code-input,
+  #root .content button:not([class]) {
+    min-height: 32px; box-sizing: border-box;
+  }
+  #root .content .cc-quick-job-pill,
+  #root .content .hrms-pro-pill-btn,
+  #root .content .hrms-filter-pill,
+  #root .content .hram-pill,
+  #root .content .hram-period-btn,
+  #root .content .cc-quick-jobs-total,
+  #root .content .cc-expand-btn,
+  #root .content button:not([class]) { display: inline-flex; align-items: center; justify-content: center; }
+  #root .content .hrms-dir-page-btn,
+  #root .content .hram-ta-search, #root .content .hram-ta-status,
+  #root .content .hram-ms-search, #root .content .hram-ms-rate,
+  #root .content .hram-range, #root .content .hram-status,
+  #root .content .hram-search, #root .content .hram-btn,
+  #root .content .haa-search,
+  #root .content select:not([class]),
+  #root .content input:not([class]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) {
+    min-height: 34px !important; box-sizing: border-box;
+  }
+}
+
+/* very small phones (360px and under): tile labels a little tighter so long words like
+   ATTENDANCE / ENROLLMENT still fit a quarter-width tile on one line */
+@media (max-width: 380px) {
+  #root .content .stat-label { font-size: 9.5px !important; letter-spacing: 0 !important; }
+}
+
+/* HRIS "Data Completeness": the tiles stay four across. The one long word, COMPLETENESS, is set a
+   little smaller (and a touch tighter) than its neighbours so it stays whole on its line instead of
+   dropping its last letter. */
+@media (max-width: 480px) {
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .stat-grid .stat-card:nth-child(2) .stat-label {
+    font-size: 8.5px !important; letter-spacing: 0 !important; overflow-wrap: normal !important;
+  }
+}
+@media (max-width: 380px) {
+  body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .stat-grid .stat-card:nth-child(2) .stat-label { font-size: 8px !important; }
+}
+
+/* ============================================================
+   Work Submissions: every column fits its content, pills line up.
+   - TYPE, EMPLOYEE and REVIEWER were a few pixels too narrow, so the "Code Review" and
+     "Presentation" pills and a long name ("Yaswanth Telaprolu") were cut by the column
+     edge. Column shares are rebalanced so each has room for the widest thing in it.
+   - The type pills (42-90px wide) and status pills (92-107px) are each set to one width,
+     text centred, so the pills line up as a column instead of a ragged edge.
+   - The fixed-share layout needs a table about 1050px wide (a window of ~1400px). Below
+     that the table uses auto layout and scrolls inside its card, so nothing is cut off.
+   ============================================================ */
+@media (min-width: 1401px) {
+  .wsq thead th:nth-child(1), .wsq tbody td:nth-child(1) { width: 17%; }
+  .wsq thead th:nth-child(2), .wsq tbody td:nth-child(2) { width: 11%; }
+  .wsq thead th:nth-child(3), .wsq tbody td:nth-child(3) { width: 18%; }
+  .wsq thead th:nth-child(4), .wsq tbody td:nth-child(4) { width: 9%; }
+  .wsq thead th:nth-child(5), .wsq tbody td:nth-child(5) { width: 16.5%; }
+  .wsq thead th:nth-child(6), .wsq tbody td:nth-child(6) { width: 13%; }
+  .wsq thead th:nth-child(7), .wsq tbody td:nth-child(7) { width: 7%; }
+  .wsq thead th:nth-child(8), .wsq tbody td:nth-child(8) { width: 8.5%; }
+}
+@media (min-width: 1201px) and (max-width: 1400px) {
+  .wsq table { table-layout: auto !important; min-width: 900px !important; }
+  .wsq thead th, .wsq tbody td { padding: 11px 9px !important; }
+  .wsq thead th:nth-child(n), .wsq tbody td:nth-child(n) { width: auto; }
+  .wsq tbody td:nth-child(8) > div { flex-wrap: nowrap !important; }
+  .wsq thead th:nth-child(8), .wsq tbody td:nth-child(8) { min-width: 190px; white-space: nowrap; }
+}
+/* one width for the type pills, one for the status pills (all screen sizes) */
+.wsq tbody td:nth-child(2) > span,
+.wsq tbody td:nth-child(2) > div {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 92px; box-sizing: border-box; text-align: center;
+}
+.wsq tbody td:nth-child(6) > span,
+.wsq tbody td:nth-child(6) > button,
+.wsq tbody td:nth-child(6) > div {
+  min-width: 112px; box-sizing: border-box; justify-content: center;
+}
+
+/* where the table scrolls (1400px and below) the people columns keep a floor so a name is
+   one line in both EMPLOYEE and REVIEWER, and the type / status pills are never squeezed */
+@media (max-width: 1400px) {
+  .wsq thead th:nth-child(1), .wsq tbody td:nth-child(1),
+  .wsq thead th:nth-child(5), .wsq tbody td:nth-child(5) { min-width: 180px; }
+  .wsq thead th:nth-child(2), .wsq tbody td:nth-child(2) { min-width: 114px; }
+  .wsq thead th:nth-child(6), .wsq tbody td:nth-child(6) { min-width: 134px; }
+}
+
+/* Cards in a two-column grid: content starts at the top.
+   theme-overrides.css makes every ".grid-2 .card" a column with justify-content: space-between
+   (written for the Performance chart cards, where the chart is pushed to the bottom). On any
+   other card that sits beside a taller one - Claims Summary beside Benefits Plans - it pulled
+   the title to the top and the table to the bottom, leaving a big empty gap between them.
+   Only cards that hold a chart keep the spread-out layout. */
+.grid-2 .card:not(:has(.chart-bars)) { justify-content: flex-start !important; }
+
+/* Room for the floating buttons.
+   The AI bot (bottom-right, 24px up, 52px tall) and the Guide pill beside it (28px up) are fixed
+   to the screen, so at the end of a long page they sat on top of whatever was last - on Attendance
+   Policies, the Create profile button. The page area now ends 96px above the bottom edge, so the
+   last row can always be scrolled clear of them. (The chat page has its own bottom bar and is
+   left alone.) */
+.hrms-sc-root { padding-bottom: 96px !important; }
+#root .hrms-sc-root[data-sc] { padding-bottom: 96px !important; }
+body:not(:has(#hrms-chat-page)) .content { padding-bottom: 96px; }
+/* on a phone the Guide pill rides higher (about 88px up, above the chat bar), so the page area ends 140px above the bottom */
+@media (max-width: 768px) {
+  .hrms-sc-root { padding-bottom: 140px !important; }
+  #root .hrms-sc-root[data-sc] { padding-bottom: 140px !important; }
+  body:not(:has(#hrms-chat-page)) .content { padding-bottom: 140px; }
+}
+
+/* Form W-4 uses the full page width.
+   The page script caps it at 860px (inline) inside a 1280px column, so on a wide screen the form
+   sat in a narrow strip with large empty bands left and right. Other pages fill the page area;
+   this one now does too. */
+#root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-page { max-width: none !important; }
+
+/* Form W-4: hover effects on everything you can point at.
+   Same language as the cards inside the rest of HRMS: a 2px lift, a soft shadow and a lightly
+   tinted border over 0.2s. Cards and notices lift; inputs and dropdowns get an accent border;
+   checkbox rows get a soft highlight; buttons lift (the main button also brightens).
+   Only on devices that really hover, and not for people who asked for reduced motion. */
+#root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-card, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-step, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-info, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-ok, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-empty,
+#root .hrms-sc-root[data-sc="/my-pay/w4"] .input-field, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-check, #root .hrms-sc-root[data-sc="/my-pay/w4"] .btn-sm, #root .hrms-sc-root[data-sc="/my-pay/w4"] .btn-primary, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-head select {
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease, border-color .2s ease, background .2s ease, filter .2s ease;
+}
+@media (hover: hover) {
+  #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-card:hover, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-step:hover, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-info:hover, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-ok:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--hv-sh);
+    border-color: color-mix(in srgb, var(--accent) 20%, var(--border2));
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/w4"] .input-field:hover:not(:focus) {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border2));
+    box-shadow: 0 4px 14px rgba(12, 20, 40, .08);
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-check:hover {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/w4"] .btn-sm:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border2));
+    box-shadow: 0 6px 16px rgba(12, 20, 40, .12);
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/w4"] .btn-primary:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.08);
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/w4"] .btn-sm:active, #root .hrms-sc-root[data-sc="/my-pay/w4"] .btn-primary:active { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-card, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-step, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-info, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-ok, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-check, #root .hrms-sc-root[data-sc="/my-pay/w4"] .btn-sm, #root .hrms-sc-root[data-sc="/my-pay/w4"] .btn-primary { transition: none; }
+  #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-card:hover, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-step:hover, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-info:hover, #root .hrms-sc-root[data-sc="/my-pay/w4"] .pus-ok:hover, #root .hrms-sc-root[data-sc="/my-pay/w4"] .btn-sm:hover, #root .hrms-sc-root[data-sc="/my-pay/w4"] .btn-primary:hover { transform: none; }
+}
+
+/* Tax Declaration: proper hover on everything, except the regime box.
+   - The blue box on the selected regime and the blue hover on the regime card are kept: they go
+     with the "Show the side-by-side calculation" drop-down.
+   - Every other box used the global dark-theme hover (a blue ring and blue glow). Here it is the
+     same hover as the rest of HRMS: a 2px lift, a soft shadow and a lightly tinted border over 0.2s.
+     Only the innermost boxes lift (deduction sections, the status card), so a card and the box
+     inside it never move together. Fields get an accent border, rows and checkboxes a soft
+     highlight, buttons lift, links brighten. Only for devices that really hover, and not with
+     reduced motion. */
+/* the selected regime keeps its blue box: it goes with the side-by-side calculation below it */
+#root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-reg.on:hover { border-color: var(--accent); }
+#root .hrms-sc-root[data-sc="/my-pay/tax"] .card, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-reg, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-sec, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-info, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-banner, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-proof,
+#root .hrms-sc-root[data-sc="/my-pay/tax"] .input-field, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-check, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-item, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-chip, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-tab,
+#root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-sm, #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-primary, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-link, #root .hrms-sc-root[data-sc="/my-pay/tax"] summary {
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease, border-color .2s ease, background .2s ease, color .2s ease, filter .2s ease;
+}
+@media (hover: hover) {
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .card:not(:has(.ptax-reg, .ptax-sec)):hover, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-reg:hover, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-sec:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: var(--hv-sh);
+    border-color: color-mix(in srgb, var(--accent) 20%, var(--border2));
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-info:hover, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-banner:hover, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-proof:hover {
+    border-color: color-mix(in srgb, var(--accent) 30%, var(--border2));
+    box-shadow: 0 4px 14px rgba(12, 20, 40, .08);
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .input-field:hover:not(:focus) {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border2));
+    box-shadow: 0 4px 14px rgba(12, 20, 40, .08);
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-check:hover, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-item:hover {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    border-radius: 8px;
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-table tbody tr:hover td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-chip:hover:not(.on) {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border2));
+    color: var(--text);
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-tab:hover:not(.on) { color: var(--text); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-sm:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border2));
+    box-shadow: 0 6px 16px rgba(12, 20, 40, .12);
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-primary:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.08);
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-sm:active, #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-primary:active { transform: translateY(0); }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-link:hover, #root .hrms-sc-root[data-sc="/my-pay/tax"] summary:hover { filter: brightness(1.2); text-decoration-thickness: 2px; }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] summary { cursor: pointer; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .card, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-reg, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-sec, #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-sm, #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-primary { transition: none; }
+  #root .hrms-sc-root[data-sc="/my-pay/tax"] .card:hover, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-reg:hover, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-sec:hover, #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-sm:hover, #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-primary:hover { transform: none !important; }
+}
+
+/* shadow colour for the hover lift: soft grey on light, deeper black on dark so it shows */
+#root .hrms-sc-root[data-sc="/my-pay/w4"], #root .hrms-sc-root[data-sc="/my-pay/tax"] { --hv-sh: 0 10px 26px rgba(12, 20, 40, .10); }
+:root[data-theme="dark"] #root .hrms-sc-root[data-sc="/my-pay/w4"], :root[data-theme="dark"] #root .hrms-sc-root[data-sc="/my-pay/tax"] { --hv-sh: 0 10px 26px rgba(0, 0, 0, .40); }
+/* replaces the global dark-theme "blue ring + blue glow" card hover on this page */
+:root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) #root .hrms-sc-root[data-sc="/my-pay/tax"] .card:not(:has(.ptax-reg)):not(:has(.ptax-sec)):hover {
+  border-color: color-mix(in srgb, var(--accent) 20%, var(--border2)) !important;
+  box-shadow: var(--hv-sh) !important;
+}
+:root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) #root .hrms-sc-root[data-sc="/my-pay/tax"] .card:has(.ptax-sec):not(:has(.ptax-reg)):hover {
+  border-color: color-mix(in srgb, var(--accent) 20%, var(--border2)) !important;
+  box-shadow: none !important;
+}
+
+/* Payouts & Banking → Integrations: long values (webhook URL) must wrap inside the card, not run past it. */
+#root .hrms-sc-root .pbank-kv { flex-wrap: wrap; min-width: 0; }
+#root .hrms-sc-root .pbank-kv span:last-child { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-all; }
+#root .hrms-sc-root .pbank-kv .pbank-mono { white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
+#root .hrms-sc-root .pbank-card { min-width: 0; max-width: 100%; box-sizing: border-box; }
+@media (max-width: 600px) {
+  #root .hrms-sc-root .pbank-kv { flex-direction: column; gap: 2px; align-items: stretch; }
+  #root .hrms-sc-root .pbank-kv span:last-child { text-align: left; }
+}
+
+/* Payroll Run: Guided Wizard and extra card actions on phones. */
+@media (max-width: 640px) {
+  #hrms-payroll-root .pr-stepper { padding: 12px 10px !important; gap: 5px !important; justify-content: flex-start; scrollbar-width: none; }
+  #hrms-payroll-root .pr-stepper::-webkit-scrollbar { display: none; }
+  #hrms-payroll-root .pr-step-sep { display: none; }
+  /* only the current step keeps its name; the rest shrink to their number */
+  #hrms-payroll-root .pr-step-item { flex: 0 0 auto; gap: 6px; }
+  #hrms-payroll-root .pr-step-item:not(.active) { font-size: 0; gap: 0; }
+  #hrms-payroll-root .pr-step-item:not(.active) .pr-step-num { font-size: 11px; }
+  #hrms-payroll-root .pr-step-num { width: 24px; height: 24px; }
+  /* step body: the inline 24px padding is too deep for a 375px screen */
+  #hrms-payroll-root .pr-card > div[style*="padding:24px"] { padding: 14px !important; }
+  #hrms-payroll-root .pr-card > div[style*="padding:24px"] p { font-size: 13px; line-height: 1.5; }
+  #hrms-payroll-root .pr-form-group label { font-size: 12px; }
+  #hrms-payroll-root .pr-form-group input,
+  #hrms-payroll-root .pr-form-group select,
+  #hrms-payroll-root .pr-form-group textarea { font-size: 16px; min-width: 0; }
+  #hrms-payroll-root [style*="max-width:750px"], #hrms-payroll-root [style*="max-width:600px"] { max-width: 100% !important; }
+  /* "Action" column of a card, like "Actions" */
+  .pr-table td[data-label="Action"] { grid-column: 1 / -1; }
+  .pr-table td[data-label="Action"]::before { display: none; }
+  .pr-table td .pr-btn { white-space: normal; }
+}
+@media (max-width: 640px) {
+  /* Reports & Tax: the report picker wraps under its label instead of running off the card */
+  #hrms-payroll-root .pr-toolbar > div[style*="display:flex"] { flex-wrap: wrap; width: 100%; min-width: 0; }
+  #hrms-payroll-root .pr-toolbar .pr-select { min-width: 0; max-width: 100%; width: 100%; font-size: 13px; }
+}
+@media (max-width: 640px) {
+  /* Payroll Run on phones: keep every size in phone range (nothing oversized, nothing tiny). */
+  #hrms-payroll-root .pr-card h2, #hrms-payroll-root .pr-card h3 { font-size: 17px !important; line-height: 1.3; }
+  #hrms-payroll-root .pr-card h4 { font-size: 14px !important; }
+  #hrms-payroll-root .pr-card [style*="font-size:2"], #hrms-payroll-root .pr-card [style*="font-size: 2"],
+  #hrms-payroll-root .pr-card [style*="font-size:3"], #hrms-payroll-root .pr-card [style*="font-size: 3"] { font-size: 20px !important; }
+  #hrms-payroll-root .pr-card p { font-size: 13px !important; line-height: 1.5; max-width: 100% !important; }
+  #hrms-payroll-root .pr-table small, #hrms-payroll-root .pr-stat-label, #hrms-payroll-root .pr-stat-sub { font-size: 10.5px !important; }
+  #hrms-payroll-root .pr-btn { font-size: 13px; }
+  #hrms-payroll-root .pr-btn-sm { font-size: 12px; min-height: 32px; }
+}
+@media (max-width: 640px) {
+  /* Pagination under every Payroll Run list: stacked, wraps, thumb-sized buttons */
+  #hrms-payroll-root .pr-pager { flex-direction: column; align-items: stretch; gap: 8px; padding: 6px 2px 12px; text-align: center; font-size: 12px; }
+  #hrms-payroll-root .pr-pager-nav { flex-wrap: wrap; justify-content: center; gap: 6px; }
+  #hrms-payroll-root .pr-pager-nav button { min-width: 36px; min-height: 34px; font-size: 12.5px; }
+}
+@media (max-width: 640px) {
+  /* Prev / Next share the first row; page numbers wrap below */
+  #hrms-payroll-root .pr-pager-nav button:first-child { order: 1; flex: 1 1 40%; }
+  #hrms-payroll-root .pr-pager-nav button:last-child { order: 2; flex: 1 1 40%; }
+  #hrms-payroll-root .pr-pager-nav button:not(:first-child):not(:last-child) { order: 3; }
+}
+
+/* Job Applications on phones: one card per applicant instead of a sideways-scrolling table. */
+@media (max-width: 640px) {
+  .cr-table-wrap { overflow-x: visible !important; background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+  .cr-table thead { display: none; }
+  .cr-table, .cr-table tbody { display: block; width: 100% !important; min-width: 0 !important; box-sizing: border-box; }
+  .cr-table tbody tr {
+    position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px;
+    width: 100%; box-sizing: border-box; padding: 13px 14px; margin-bottom: 10px;
+    background: var(--bg2); border: 1px solid var(--border2, rgba(128,128,128,.25)); border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
+  }
+  .cr-table td { display: block; min-width: 0; padding: 0 !important; border: 0 !important; background: transparent !important; overflow-wrap: anywhere; font-size: 13px; font-weight: 600; }
+  .cr-table td::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--text3, #8a9bb8); }
+  .cr-table td[data-label="Applicant"] { grid-column: 1 / -1; padding: 0 96px 10px 0 !important; border-bottom: 1px solid var(--border2, rgba(128,128,128,.22)) !important; font-size: 13.5px; }
+  .cr-table td[data-label="Applicant"]::before { display: none; }
+  .cr-table td[data-label="Status"] { position: absolute; top: 12px; right: 12px; }
+  .cr-table td[data-label="Status"]::before { display: none; }
+  .cr-table td .cr-muted { font-weight: 500; font-size: 11.5px; }
+  .cr-table tbody tr:hover td, .cr-table tbody tr:focus td { background: transparent !important; }
+}
+
+/* ------------------------------------------------------------
+   Dashboard: hover on the big cards and the rows inside them.
+   The cards already changed shadow and border on hover, but the change
+   was too faint on the grey light-theme page to notice (a 10% shadow, a
+   barely tinted border). They now get a clear shadow and accent border
+   (no movement), as do the rows and pill buttons inside.
+   ------------------------------------------------------------ */
+@media (hover: hover) {
+  :root:not([data-theme="dark"]) .hrms-dash :is(.hrms-dash-pro-card, .hrms-dash-charts > .card, .card):hover {
+    transform: none !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, .15), 0 2px 6px rgba(15, 23, 42, .08) !important;
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border2)) !important;
+  }
+  :root[data-theme="dark"] .hrms-dash :is(.hrms-dash-pro-card, .hrms-dash-charts > .card, .card):hover {
+    transform: none !important;
+  }
+  .hrms-dash :is(.hrms-dash-pro-card, .card) { will-change: auto; }
+}
+/* rows inside the cards */
+.hrms-dash .hrms-action-row,
+.hrms-dash .hrms-event-row {
+  margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px;
+  border-radius: 8px; transition: background .15s ease, box-shadow .15s ease;
+}
+.hrms-dash .hrms-action-row:hover,
+.hrms-dash .hrms-event-row:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.hrms-dash .hrms-dept-row-item:hover {
+  background: color-mix(in srgb, var(--accent) 11%, transparent) !important;
+}
+.hrms-dash .hrms-pro-pill-btn:hover {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg2)) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.hrms-dash .hrms-dash-opts-btn:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent) !important;
+  border-color: var(--accent) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hrms-dash :is(.hrms-dash-pro-card, .card):hover { transform: none !important; }
+}
+
+/* Onboarding candidate drawer on phones: field values were 16px next to 12px labels. */
+@media (max-width: 640px) {
+  .ob-dw .ob-kv .v, .ob-dw .v, .ob-dw .ob-empty-val { font-size: 13.5px !important; line-height: 1.4; overflow-wrap: anywhere; }
+  .ob-dw h3 { font-size: 16px; }
+}
+
+/* Onboarding on phones: the wide tables scroll sideways inside their own box, but a drag that
+   ended at the box's edge, or ran slightly diagonal, was handed on to the page and made it sway
+   left and right. Keep the sideways scroll inside the box and give vertical drags to the page. */
+@media (max-width: 1020px) {
+  body:has(.sidebar a.nav-item.active[href^="/onboarding"]),
+  html:has(.sidebar a.nav-item.active[href^="/onboarding"]) { overscroll-behavior-x: none; }
+  body:has(.sidebar a.nav-item.active[href^="/onboarding"]) .ob-wrap,
+  body:has(.sidebar a.nav-item.active[href^="/onboarding"]) .table-wrap {
+    overflow-x: auto !important; overflow-y: hidden !important;
+    overscroll-behavior-x: contain; overscroll-behavior-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ob-tabs, .ob-dw .ob-tabs, .ob-dw-b { overscroll-behavior-x: contain; }
+  .ob-dw { overscroll-behavior: contain; overflow-x: hidden; }
+}
+
+/* Onboarding tables at every width: no vertical scrolling inside the table box (the page scrolls). */
+body:has(.sidebar a.nav-item.active[href^="/onboarding"]) .ob-wrap { overflow-y: hidden; overscroll-behavior-x: contain; }
+
+/* ------------------------------------------------------------
+   Dashboard on phones: the four top cards stay in ONE row, like the
+   Employer of Record tiles. On the dashboard they broke mid-word
+   ("EMPLOY-EES", "MONTHL-Y") and cut money to "₹..", because the base
+   dashboard style reserves 26px on the right of every label (for the
+   corner icon, which is hidden on phones) and the value font was too
+   large for an ~80px tile. Here the label gets the whole tile width and
+   wraps only between words, the number is sized to fit, and the status
+   line may wrap to a second line instead of being cut.
+   ------------------------------------------------------------ */
+@media (max-width: 480px) {
+  .hrms-dash .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 14px !important; }
+  .hrms-dash .stat-grid .stat-card { padding: 9px 6px 8px !important; min-width: 0; }
+  .hrms-dash .stat-grid .stat-card .stat-label {
+    padding-right: 0 !important; font-size: 8.5px; letter-spacing: 0; line-height: 1.25; min-height: 2.5em; margin-bottom: 5px;
+    white-space: normal !important; word-break: normal; overflow-wrap: normal; hyphens: none;
+  }
+  .hrms-dash .stat-grid .stat-card .stat-value {
+    font-size: clamp(13px, 3.9vw, 16px) !important; line-height: 1.15; letter-spacing: -.2px; white-space: nowrap; overflow: visible; text-overflow: clip;
+  }
+  .hrms-dash .stat-grid .stat-card .stat-sub { display: none; }
+  .hrms-dash .stat-grid .stat-card .stat-trend {
+    font-size: 8.5px; letter-spacing: 0; line-height: 1.25; margin-top: 4px; white-space: normal; overflow: visible; text-overflow: clip;
+  }
+}
+
+/* Dashboard KPI icons on mobile: the global rule above hides the corner icon on
+   narrow screens; show a small one above each label (same icons as desktop). */
+@media (max-width: 480px) {
+  .hrms-dash .stat-grid .stat-card { padding-top: 28px !important; }
+  .hrms-dash .stat-grid .stat-card::after {
+    display: block !important; top: 8px !important; left: 7px !important; right: auto !important;
+    width: 16px !important; height: 16px !important; opacity: .95;
+  }
+}
+
+/* KPI tiles on every page (mobile): same small icon above the label as the
+   dashboard. Only tiles with a colour class have an icon defined, and tiles that
+   already carry their own svg/.stat-icon keep that one instead. */
+@media (max-width: 480px) {
+  .content .stat-grid .stat-card:is(.blue,.purple,.green,.orange):not(:has(> svg, .stat-icon)) { padding-top: 28px !important; }
+  .content .stat-grid .stat-card:is(.blue,.purple,.green,.orange):not(:has(> svg, .stat-icon))::after {
+    display: block !important; top: 8px !important; left: 7px !important; right: auto !important;
+    width: 16px !important; height: 16px !important; opacity: .95;
+  }
+  .content .stat-grid .stat-card .stat-label { padding-right: 0 !important; }
+}
+
+/* Payroll & Compensation Suite KPI tiles (mobile). They live outside .content, so
+   the generic tile rules miss them: six tiles -> 3 across x 2 rows (readable
+   values and sub-lines), with the same small icon above the label. */
+@media (max-width: 480px) {
+  .pr-stat-grid.stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; margin-bottom: 14px !important; }
+  .pr-stat-grid .stat-card { padding: 28px 8px 9px !important; min-width: 0; }
+  .pr-stat-grid .stat-card::after {
+    display: block !important; top: 8px !important; left: 8px !important; right: auto !important;
+    width: 16px !important; height: 16px !important;
+  }
+  .pr-stat-grid .stat-card .stat-label {
+    padding-right: 0 !important; font-size: 9px !important; letter-spacing: 0; line-height: 1.25;
+    min-height: 2.5em; white-space: normal !important; word-break: normal; overflow-wrap: normal; hyphens: none;
+  }
+  .pr-stat-grid .stat-card .stat-value {
+    font-size: clamp(14px, 4.6vw, 18px) !important; line-height: 1.15; letter-spacing: -.2px;
+    white-space: nowrap; overflow: visible !important; text-overflow: clip !important;
+  }
+  .pr-stat-grid .stat-card .stat-sub { display: block !important; font-size: 9px; line-height: 1.25; margin-top: 3px; }
+}
+
+/* Performance (Goals & OKRs) KPI tiles (mobile): four across, icon above the label. */
+@media (max-width: 480px) {
+  .okr-stats.stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 14px !important; }
+  .okr-stats .stat-card { padding: 28px 6px 8px !important; min-width: 0; }
+  .okr-stats .stat-card::after {
+    display: block !important; top: 8px !important; left: 7px !important; right: auto !important;
+    width: 16px !important; height: 16px !important;
+  }
+  .okr-stats .stat-card .stat-label {
+    padding-right: 0 !important; font-size: 8.5px !important; letter-spacing: 0; line-height: 1.25; min-height: 2.5em;
+    white-space: normal !important; word-break: normal; overflow-wrap: normal; hyphens: none;
+  }
+  .okr-stats .stat-card .stat-value { font-size: clamp(15px, 4.6vw, 18px) !important; line-height: 1.15; white-space: nowrap; }
+}
+
+/* IT Assets KPI tiles (mobile): seven tiles -> four across, then three wider ones
+   underneath (12-column grid), with the small icon above each label. */
+@media (max-width: 480px) {
+  .as-stats.stat-grid { grid-template-columns: repeat(12, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 14px !important; }
+  .as-stats .stat-card { grid-column: span 4; padding: 28px 6px 8px !important; min-width: 0; }
+  .as-stats .stat-card:nth-child(-n+4) { grid-column: span 3; }
+  .as-stats .stat-card::after {
+    display: block !important; top: 8px !important; left: 7px !important; right: auto !important;
+    width: 16px !important; height: 16px !important;
+  }
+  .as-stats .stat-card .stat-label {
+    padding-right: 0 !important; font-size: 8.5px !important; letter-spacing: 0; line-height: 1.25; min-height: 2.5em;
+    white-space: normal !important; word-break: normal; overflow-wrap: normal; hyphens: none;
+  }
+  .as-stats .stat-card .stat-value { font-size: clamp(15px, 4.6vw, 18px) !important; line-height: 1.15; white-space: nowrap; }
 }
