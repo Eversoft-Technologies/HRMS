@@ -201,12 +201,22 @@
       '.hp-chips { display: flex; gap: 6px; flex-wrap: wrap; }',
       '.hp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }',
       /* strip */
-      '.hp-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }',
-      '.hp-tile { background: var(--bg2, #fff); border: 1px solid var(--border2, #e5e7eb); border-radius: var(--radius, 12px); padding: 14px 16px; }',
+      '.hp-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }',
+      '.hp-tile { position: relative; background: var(--bg2, #fff); border: 1px solid var(--border2, #e5e7eb); border-top: 3px solid var(--border2, #e5e7eb); border-radius: var(--radius, 12px); padding: 16px 18px; }',
+      '.hp-tile.green { border-top-color: var(--success, #16a34a); }',
+      '.hp-tile.blue { border-top-color: var(--accent, #2563eb); }',
+      '.hp-tile.orange { border-top-color: #f59e0b; }',
+      '.hp-tile.purple { border-top-color: var(--accent2, #7c3aed); }',
+      '.hp-tile-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }',
+      '.hp-tile-ic { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }',
+      '.hp-tile-ic.green { background: rgba(34,197,94,.12); color: var(--success, #16a34a); }',
+      '.hp-tile-ic.blue { background: rgba(79,142,247,.12); color: var(--accent, #2563eb); }',
+      '.hp-tile-ic.orange { background: rgba(247,149,79,.14); color: #f59e0b; }',
+      '.hp-tile-ic.purple { background: rgba(124,92,252,.12); color: var(--accent2, #7c3aed); }',
       '.hp-tl { font-size: 10.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--text3, #64748b); }',
-      '.hp-tv { font-size: 22px; font-weight: 800; color: var(--text, #0f172a); margin-top: 4px; line-height: 1.15; font-family: var(--font-d, "Syne", sans-serif); }',
+      '.hp-tv { font-size: 22px; font-weight: 800; color: var(--text, #0f172a); margin-top: 10px; line-height: 1.15; font-family: var(--font-d, "Syne", sans-serif); }',
       '.hp-tv small { font-size: 12px; font-weight: 600; color: var(--text3, #64748b); }',
-      '.hp-ts { font-size: 11.5px; color: var(--text3, #64748b); margin-top: 3px; }',
+      '.hp-ts { font-size: 11.5px; color: var(--text3, #64748b); margin-top: 4px; }',
       /* tabs */
       '.hp-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border2, #e5e7eb); margin-bottom: 18px; overflow-x: auto; }',
       '.hp-tab { flex: 0 0 auto; background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 14px; font: inherit; font-size: 13px; font-weight: 600; color: var(--text2, #475569); cursor: pointer; white-space: nowrap; }',
@@ -440,7 +450,21 @@
       R + ' .hp-ch-t .hp-ic{color:var(--accent,#4f8ef7);}',
       R + ' .hp-ch .hp-chlink{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--accent,#4f8ef7);cursor:pointer;text-decoration:none;}',
       R + ' .hp-cb{padding:8px 18px 14px;}',
-      R + ' .hp-ov .hp-row{grid-template-columns:minmax(110px,40%) 1fr;padding:9px 0;font-size:13px;}',
+      R + ' .hp-ov .hp-card{transition:border-color .25s ease,box-shadow .25s ease;}',
+      R + ' .hp-ov .hp-card:hover{border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.12),0 6px 16px rgba(59,130,246,.14);}',
+      R + ' .hp-ov .hp-card:hover .hp-ch{background:#EFF6FF;}',
+      R + ' .hp-ov .hp-row{grid-template-columns:minmax(110px,40%) 1fr;padding:9px 10px;margin:0 -10px;font-size:13px;border-left:3px solid transparent;transition:background-color .2s ease,border-color .2s ease;}',
+      R + ' .hp-ov .hp-row:hover{background:#EFF6FF;border-left-color:#3B82F6;border-bottom-color:#3B82F6;}',
+      R + ' .hp-stack-payroll .hp-card{transition:border-color .2s ease;}',
+      R + ' .hp-stack-payroll .hp-card:hover{border-color:#2563EB;}',
+      R + ' .hp-card-documents{transition:border-color .2s ease;}',
+      R + ' .hp-card-documents:hover{border-color:#2563EB;}',
+      R + ' .hp-stack-onboarding .hp-card{transition:border-color .2s ease;}',
+      R + ' .hp-stack-onboarding .hp-card:hover{border-color:#2563EB;}',
+      R + ' .hp-stack-team .hp-card{transition:border-color .2s ease;}',
+      R + ' .hp-stack-team .hp-card:hover{border-color:#2563EB;}',
+      R + ' .hp-stack-access .hp-card{transition:border-color .2s ease;}',
+      R + ' .hp-stack-access .hp-card:hover{border-color:#2563EB;}',
       R + ' .hp-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--success,#16a34a);margin-right:7px;vertical-align:middle;}',
       R + ' .hp-dot.off{background:var(--danger,#dc2626);}',
       R + ' .hp-today-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:26px 10px;color:var(--text2,#475569);font-size:14px;}',
@@ -492,7 +516,7 @@
       '@media (max-width:640px){' + R + ' .hp-ov{grid-template-columns:1fr;}' + R + ' .hp-who h2{font-size:24px;}' + R + ' .hp-av{width:72px;height:72px;font-size:24px;}' +
         R + ' .hp-head{flex-direction:column;align-items:flex-start;gap:12px;}' + R + ' .hp-who{min-width:0;width:100%;}' +
         R + ' .hp-sub a{word-break:break-all;}' + R + ' .hp-actions{width:100%;}' + R + ' .hp-actions .hp-edit{flex:1;justify-content:center;}' +
-        R + ' .hp-tile{padding:14px;gap:14px;}' + R + ' .hp-tile-ic{width:48px;height:48px;}' + R + ' .hp-kid{min-width:0;flex-basis:100%;max-width:none;}' +
+        R + ' .hp-tile{padding:14px 16px;}' + R + ' .hp-kid{min-width:0;flex-basis:100%;max-width:none;}' +
         R + ' .hp-root{min-width:0;width:100%;max-width:none;}' + R + ' .hp-ov .hp-row{grid-template-columns:1fr;gap:2px;}' + R + ' .hp-v{word-break:break-word;}}',
       R + '{max-width:100%;box-sizing:border-box;}' + R + ' .hp-card{min-width:0;}'
     ].join('\n');
@@ -642,8 +666,9 @@
       R + ' .hp-ws{margin-bottom:18px;padding:0;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.06);}',
       R + ' .hp-ws .hp-ch{margin:0;padding:15px 18px;border-bottom:1px solid var(--border2,#e5e7eb);background:var(--bg3,#f8fafc);font-size:15px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--text,#0f172a);}',
       R + ' .hp-ws-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));}',
-      R + ' .hp-ws-cell{padding:14px 16px;border-right:1px solid var(--border2,#e5e7eb);min-width:0;}',
+      R + ' .hp-ws-cell{padding:14px 16px;border-right:1px solid var(--border2,#e5e7eb);min-width:0;position:relative;transition:box-shadow .2s ease;}',
       R + ' .hp-ws-cell:last-child{border-right:none;}',
+      R + ' .hp-ws-cell:hover{box-shadow:inset 0 0 0 1px #2563EB;}',
       R + ' .hp-ws-k{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--text3,#64748b);margin-bottom:8px;display:flex;align-items:center;gap:6px;}',
       R + ' .hp-ws-v{font-size:14px;font-weight:700;color:var(--text,#0f172a);margin-bottom:3px;}',
       R + ' .hp-ws-s{font-size:12px;color:var(--text2,#475569);line-height:1.5;}',
@@ -843,7 +868,7 @@
   }
   function teamHtml(d) {
     var org = d.org || {}, reports = org.reports || [];
-    var html = '<div class="hp-stack">';
+    var html = '<div class="hp-stack hp-stack-team">';
     html += '<div class="hp-card"><div class="hp-ch">Reports to</div>' +
       (org.manager ? '<div class="hp-people">' + personCard(org.manager) + '</div>' : '<div class="hp-empty" style="padding:10px 0">No manager recorded.</div>') + '</div>';
     html += '<div class="hp-card"><div class="hp-ch">Direct reports <span>' + reports.length + '</span></div>' +
@@ -866,7 +891,7 @@
     var a = d.access;
     if (!a) return '<div class="hp-empty">Access details are visible to the employee and administrators.</div>';
     var you = d.isSelf ? 'You' : esc((d.person || {}).name || 'This person');
-    var html = '<div class="hp-stack">';
+    var html = '<div class="hp-stack hp-stack-access">';
     html += '<div class="hp-card"><div class="hp-ch"><span class="hp-ch-t">' + icon('shield', 18) + 'Role</span>' +
       (a.superAdmin ? '<span class="badge purple" style="font-size:12px">Super Admin · full access</span>' : '') + '</div>' +
       '<div style="font-size:15px;font-weight:700;margin-bottom:4px">' + esc(a.role || 'No role assigned') + '</div>' +
@@ -894,7 +919,7 @@
     var ob = d.onboarding;
     if (!ob) return '<div class="hp-empty">No onboarding record is linked to this email.</div>';
     var pct = ob.total ? Math.round((ob.completed || 0) / ob.total * 100) : 0;
-    var html = '<div class="hp-stack">';
+    var html = '<div class="hp-stack hp-stack-onboarding">';
     html += '<div class="hp-card"><div class="hp-ch">Onboarding progress <a href="/onboarding/candidates">Open in Onboarding &rarr;</a></div>' +
       '<div style="display:flex;justify-content:space-between;font-size:12.5px"><span><b>' + esc(ob.status || '') + '</b>' + (ob.candidateCode ? ' · ' + esc(ob.candidateCode) : '') + '</span><span>' + ob.completed + ' / ' + ob.total + ' stages</span></div>' +
       '<div class="hp-prog"><i style="width:' + pct + '%"></i></div>' +
@@ -936,7 +961,7 @@
       return;
     }
     var c = pr.comps.slice().sort(function (a, b) { return String(b.effective_from || '').localeCompare(String(a.effective_from || '')); })[0];
-    var html = '<div class="hp-stack">';
+    var html = '<div class="hp-stack hp-stack-payroll">';
     html += '<div class="hp-card"><div class="hp-ch">Compensation</div>' + (c
       ? '<div class="hp-grid">' +
         '<div>' + row('Annual CTC', money(c.annual_ctc)) + row('Basic (monthly)', money(c.base_amount)) + row('Pay frequency', dash(c.pay_frequency)) + row('Effective from', dash(fmtDate(c.effective_from))) + row('Status', dash(c.status)) + '</div>' +
@@ -974,7 +999,7 @@
       body.innerHTML = '<div class="hp-empty">' + esc(state.docs.error.status === 403 ? 'You do not have access to this employee\'s documents.' : state.docs.error.message) + '</div>';
       return;
     }
-    body.innerHTML = '<div class="hp-card"><div class="hp-ch">Documents <span>' + rows.length + '</span></div>' + manage +
+    body.innerHTML = '<div class="hp-card hp-card-documents"><div class="hp-ch">Documents <span>' + rows.length + '</span></div>' + manage +
       (rows.length ? '<div class="hp-table-wrap"><table class="hp-table"><thead><tr><th>Type</th><th>File</th><th>Uploaded</th><th></th></tr></thead><tbody>' +
         rows.map(function (doc) {
           return '<tr><td><b>' + esc(doc.docType) + '</b></td><td>' + dash(doc.fileName) + '</td><td>' + dash(fmtDate(doc.uploadedAt)) + '</td>' +
