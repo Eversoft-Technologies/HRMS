@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -8,6 +8,29 @@
   <meta http-equiv="Expires" content="0" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    /* Landing page and sign-in pop-up. Runs before the app loads; replaces the history entry so
+       Back does not bounce.
+       - Not signed in, opening "/": the landing page (served from /landing/).
+       - Not signed in, opening "/login": the landing page with its sign-in pop-up open.
+       - The pop-up itself is this app's login screen inside a frame (/login?embed=1). There it gets
+         the "hrms-embed" class (transparent page, see hrms-login-skin.css); once signed in, the
+         whole window (not the frame) goes to the app.
+       Anyone with a session goes straight to the app; every other route is untouched. */
+    (function () {
+      try {
+        var framed = window.top !== window.self;
+        var signedIn = !!(localStorage.getItem('hrms_session') || localStorage.getItem('hrms_token'));
+        if (framed) {
+          if (/[?&]embed=1/.test(location.search)) document.documentElement.classList.add('hrms-embed');
+          if (signedIn && location.pathname !== '/login') window.top.location.replace('/');
+          return;
+        }
+        if (signedIn) return;
+        if (location.pathname === '/') location.replace('/landing/' + location.search + location.hash);
+      } catch (e) { /* storage blocked: fall through to the app */ }
+    })();
+  </script>
   <script>
     (function () {
       var P = [
@@ -181,14 +204,14 @@
       window.addEventListener('hrmsNavigate', restoreTab);
     })();
   </script>
-  <title>HRMS — AI-Powered HR Platform</title>
+  <title>HRMS â€” AI-Powered HR Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap"
     rel="stylesheet" />
   <script>
-    /* Theme controller — applies light/dark before first paint (no flash). */
+    /* Theme controller â€” applies light/dark before first paint (no flash). */
     (function () {
       var KEY = "hrms-theme";              // stored choice: "light" | "dark"
       var mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -222,7 +245,7 @@
         localStorage.setItem(KEY, next);
         apply();
       };
-      apply(); // before paint — avoids flash of wrong theme
+      apply(); // before paint â€” avoids flash of wrong theme
       window.addEventListener("DOMContentLoaded", function () {
         document.documentElement.classList.add("theme-ready"); // enable transitions after load
         // Re-apply when the React-rendered toggle button mounts (and fill its icon).
@@ -243,7 +266,7 @@
   <!-- Google Identity Services (for Sign In with Google) -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <!-- Chart.js for interactive dashboard and reporting visualizations -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Main application bundle -->
   <!-- Must execute BEFORE the app bundle: it patches window.fetch to attach the
        Authorization / X-User-Email headers. While deferred it lost the race
@@ -396,12 +419,57 @@
       restorePanel();
     })();
   </script>
+  <script>
+    /* Blue hover for stat cards: Overtime & Comp-off, My Pay & Loans */
+    (function () {
+      if (window.__esCardHover) return; window.__esCardHover = true;
+      var BLUE = '79, 110, 247';                       // swap for the Dashboard card's rgb if needed
+      var PATHS = ['/attendance/overtime', '/my-pay'];
+      var LABELS = ['approved overtime','pending approval','comp-off balance','expiring in 14 days',
+                    'max salary advance','max loan','max tenure (loan)','loan interest'];
+      var CLS = 'es-stat-card';
+    
+      var s = document.createElement('style');
+      s.textContent =
+        '.'+CLS+'{transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease !important}' +
+        '.'+CLS+':hover,.'+CLS+':focus-within{border-color:rgb('+BLUE+') !important;' +
+        'box-shadow:0 0 0 1px rgba('+BLUE+',.55),0 12px 28px -6px rgba('+BLUE+',.45),0 4px 12px rgba('+BLUE+',.18) !important;' +
+        'transform:translateY(-3px) !important}' +
+        '@media (prefers-reduced-motion:reduce){.'+CLS+':hover,.'+CLS+':focus-within{transform:none !important}}';
+      document.head.appendChild(s);
+    
+      function onPage(){ var p=location.pathname; return PATHS.some(function(x){return p===x||p.indexOf(x+'/')===0;}); }
+      function findCard(el){
+        var n = el.parentElement;
+        for (var i=0; i<5 && n && n!==document.body; i++){
+          var cs = getComputedStyle(n), r = parseFloat(cs.borderTopLeftRadius)||0;
+          var boxed = (parseFloat(cs.borderTopWidth)||0)>0 || cs.boxShadow!=='none' ||
+                      !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(cs.backgroundColor);
+          if (r>=6 && boxed && n.offsetWidth>=160 && n.offsetHeight>=48) return n;
+          n = n.parentElement;
+        }
+        return null;
+      }
+      function scan(){
+        if (!onPage()) return;
+        var els = (document.querySelector('main')||document.body).querySelectorAll('div,span,p,small,label,h3,h4,h5,h6');
+        for (var i=0;i<els.length;i++){
+          var el = els[i]; if (el.childElementCount) continue;
+          if (LABELS.indexOf((el.textContent||'').trim().toLowerCase())<0) continue;
+          var c = findCard(el); if (c) c.classList.add(CLS);
+        }
+      }
+      var t=null; function later(){ if(!t) t=setTimeout(function(){t=null;scan();},120); }
+      function start(){ scan(); new MutationObserver(later).observe(document.body,{childList:true,subtree:true}); window.addEventListener('popstate',later); }
+      document.readyState==='loading' ? document.addEventListener('DOMContentLoaded',start) : start();
+    })();
+    </script>
   <!-- Must run BEFORE the app bundle: the bundle draws the Leave page on its first
        render, and if this file is not there yet it falls back to the old built-in
        page (cards + table only) and stays on it until you navigate away and back. -->
   <script defer src="/assets/hrms-leaveui.js?v=24"></script>
   <script defer src="/assets/hrms-regularize.js?v=1"></script>
-  <script type="module" crossorigin src="/assets/index-DCh6bk0Rv4.js?v=114"></script>
+  <script type="module" crossorigin src="/assets/index-DCh6bk0Rv4.js?v=120"></script>
   <script defer src="/assets/hrms-net.js?v=2"></script>
   <script defer src="/assets/hrms-company.js?v=2"></script>
   <script defer src="/assets/hrms-live.js?v=9"></script>
@@ -412,73 +480,79 @@
   <script defer src="/assets/hrms-mobile.js?v=4"></script>
   <script defer src="/assets/hrms-tab-scroll.js?v=3"></script>
   <script defer src="/assets/hrms-popup-dismiss.js?v=2"></script>
-  <script defer src="/assets/hrms-sidebar.js?v=9"></script>
-  <script defer src="/assets/hrms-checkin.js?v=37"></script>
+  <script defer src="/assets/hrms-sidebar.js?v=11"></script>
+  <script defer src="/assets/hrms-checkin.js?v=41"></script>
   <script defer src="/assets/hrms-attendance-admin.js?v=30"></script>
-  <script defer src="/assets/hrms-chat.js?v=19"></script>
-  <script defer src="/assets/hrms-chat-dock.js?v=15"></script>
-  <script defer src="/assets/hrms-status.js?v=19"></script>
+  <script defer src="/assets/hrms-chat.js?v=25"></script>
+  <script defer src="/assets/hrms-chat-dock.js?v=16"></script>
+  <script defer src="/assets/hrms-login-skin.js?v=9"></script>
+  <script defer src="/assets/hrms-status.js?v=18"></script>
   <script defer src="/assets/hrms-attendance.js?v=6"></script>
-  <script defer src="/assets/hrms-rbac.js?v=18"></script>
-  <script defer src="/assets/hrms-perms.js?v=39"></script>
+  <script defer src="/assets/hrms-rbac.js?v=26"></script>
+  <script defer src="/assets/hrms-perms.js?v=40"></script>
   <script defer src="/assets/hrms-onboarding-form-builder.js?v=2"></script>
-  <script defer src="/assets/hrms-sidecar.js?v=7"></script>
+  <script defer src="/assets/hrms-sidecar.js?v=9"></script>
   <script defer src="/assets/hrms-tickets.js?v=3"></script>
   <script defer src="/assets/hrms-timesheets.js?v=4"></script>
   <script defer src="/assets/hrms-orgchart.js?v=4"></script>
-  <script defer src="/assets/hrms-careers.js?v=2"></script>
-  <script defer src="/assets/hrms-assets.js?v=1"></script>
+  <script defer src="/assets/hrms-careers.js?v=4"></script>
+  <script defer src="/assets/hrms-assets.js?v=2"></script>
   <script defer src="/assets/hrms-okr.js?v=3"></script>
-  <script defer src="/assets/hrms-myteam.js?v=9"></script>
+  <script defer src="/assets/hrms-myteam.js?v=11"></script>
   <script defer src="/assets/hrms-holidays.js?v=1"></script>
   <script defer src="/assets/hrms-att-policy.js?v=1"></script>
   <script defer src="/assets/hrms-overtime.js?v=1"></script>
-  <script defer src="/assets/hrms-payroll-tax.js?v=2"></script>
-  <script defer src="/assets/hrms-payroll-bank.js?v=2"></script>
-  <script defer src="/assets/hrms-payroll-us.js?v=2"></script>
-  <script defer src="/assets/hrms-payroll-ess.js?v=3"></script>
-  <script defer src="/assets/hrms-payroll-pending.js?v=1"></script>
+  <script defer src="/assets/hrms-payroll-tax.js?v=12"></script>
+  <script defer src="/assets/hrms-payroll-bank.js?v=3"></script>
+  <script defer src="/assets/hrms-payroll-us.js?v=4"></script>
+  <script defer src="/assets/hrms-payroll-ess.js?v=8"></script>
+  <script defer src="/assets/hrms-payroll-pending.js?v=2"></script>
   <script defer src="/assets/hrms-payroll-tabs.js?v=3"></script>
-  <script defer src="/assets/hrms-onboarding.js?v=43"></script>
+  <script defer src="/assets/hrms-onboarding.js?v=47"></script>
   <script defer src="/assets/hrms-candidate-portal.js?v=3"></script>
   <script defer src="/assets/hrms-sounds.js?v=8"></script>
   <script defer src="/assets/hrms-notifications.js?v=8"></script>
   <script defer src="/assets/hrms-recruit-kpi.js?v=18"></script>
   <script defer src="/assets/hrms-attendance-actions.js?v=39"></script>
   <script defer src="/assets/hrms-attendance-ui.js?v=12"></script>
-  <script defer src="/assets/hrms-jobs-table.js?v=19"></script>
-  <script defer src="/assets/hrms-bench-sales.js?v=18"></script>
+  <script defer src="/assets/hrms-location-picker.js?v=6"></script>
+  <script defer src="/assets/hrms-jobs-table.js?v=20"></script>
+  <script defer src="/assets/hrms-bench-sales.js?v=48"></script>
+  <script defer src="/assets/hrms-resume-bank.js?v=26"></script>
   <script defer src="/assets/hrms-candidate-compare.js?v=43"></script>
-  <script defer src="/assets/hrms-interviews.js?v=27"></script>
+  <script defer src="/assets/hrms-interviews.js?v=31"></script>
   <script defer src="/assets/hrms-qv-filter-dropdowns.js?v=3"></script>
   <script defer src="/assets/hrms-f2f-employee-detail.js?v=11"></script>
   <script defer src="/assets/hrms-f2f-candidate-info.js?v=19"></script>
-  <script defer src="/assets/hrms-job-form-builder.js?v=19"></script>
-  <script defer src="/assets/hrms-search-dd.js?v=6"></script>
-  <script defer src="/assets/hrms-dashboard.js?v=24"></script>
-  <script defer src="/assets/hrms-usa-nav.js?v=8"></script>
+  <script defer src="/assets/hrms-job-form-builder.js?v=33"></script>
+  <script defer src="/assets/hrms-search-dd.js?v=9"></script>
+  <script defer src="/assets/hrms-dashboard.js?v=28"></script>
+  <script defer src="/assets/hrms-usa-nav.js?v=9"></script>
   <script defer src="/assets/hrms-company-settings.js?v=10"></script>
   <script defer src="/assets/hrms-leave-policy.js?v=2"></script>
-  <script defer src="/assets/hrms-leave-ledger.js?v=2"></script>
+  <script defer src="/assets/hrms-leave-ledger.js?v=3"></script>
   <script defer src="/assets/hrms-interview-guard.js?v=2"></script>
   <script defer src="/assets/hrms-eva-voice.js?v=4"></script>
   <script defer src="/assets/hrms-video-player.js?v=8"></script>
-  <script defer src="/assets/hrms-payroll.js?v=7"></script>
-  <script defer src="/assets/hrms-employee-tabs.js?v=6"></script>
+  <script defer src="/assets/hrms-payroll.js?v=12"></script>
+  <script defer src="/assets/hrms-employee-tabs.js?v=8"></script>
   <script defer src="/assets/hrms-settings-panels.js?v=10"></script>
   <script defer src="/assets/hrms-hris.js?v=18"></script>
   <script defer src="/assets/hrms-hris-pager.js?v=2"></script>
   <script defer src="/assets/hrms-teams.js?v=3"></script>
-  <script defer src="/assets/hrms-projects.js?v=13"></script>
+  <script defer src="/assets/hrms-projects.js?v=14"></script>
   <script defer src="/assets/hrms-guides.js?v=3"></script>
   <script defer src="/assets/hrms-org-forms.js?v=2"></script>
   <script defer src="/assets/hrms-submission-discussion.js?v=1"></script>
+  <script defer src="/assets/hrms-submissions-review.js?v=1"></script>
   <script defer src="/assets/hrms-avatars.js?v=5"></script>
   <link rel="stylesheet" crossorigin href="/assets/index-C53rmAEs.css?v=2">
-  <link rel="stylesheet" crossorigin href="/assets/theme-overrides.css?v=99">
-  <link rel="stylesheet" crossorigin href="/assets/responsive.css?v=75">
+  <link rel="stylesheet" crossorigin href="/assets/theme-overrides.css?v=101">
+  <link rel="stylesheet" crossorigin href="/assets/responsive.css?v=129">
   <link rel="stylesheet" crossorigin href="/assets/hrms-task-stats.css?v=1">
   <link rel="stylesheet" crossorigin href="/assets/hrms-attendance-hover.css?v=1">
+  <link rel="stylesheet" crossorigin href="/assets/hrms-kpi-accent.css?v=2">
+  <link rel="stylesheet" href="/assets/hrms-login-skin.css?v=17">
 </head>
 
 <body>

@@ -345,7 +345,12 @@
 
     /* Card-based searches (Interviews, Notifications) have no columns to scope
        by, so with no history yet and no query typed, show guide hint. */
-    if (!panel.firstChild) {
+    /* The hint is only for an empty box. Once something is typed and nothing
+       matches, there is nothing to offer, so no panel is shown: a leftover
+       hint would sit over the results listed under the search box. */
+    /* On a phone the box's own placeholder says the same thing, and the
+       panel would cover the cards underneath, so the hint is skipped there. */
+    if (!panel.firstChild && !qVal && window.innerWidth > 768) {
       var hint = section('Recent searches', null);
       var line = document.createElement('div');
       line.className = 'hrms-sdd-hint';
@@ -353,7 +358,7 @@
       hint.appendChild(line);
       panel.appendChild(hint);
     }
-    return panel;
+    return panel.firstChild ? panel : null;
   }
 
   function render(input) {
@@ -453,6 +458,7 @@
     '.hrms-sdd{position:fixed;z-index:2400;max-height:min(70vh,430px);overflow-y:auto;',
     'padding:6px;border:1px solid var(--border2,#2b3849);border-radius:12px;',
     'background:var(--bg2,#111827);box-shadow:0 12px 32px rgba(10,16,32,.24),0 2px 6px rgba(10,16,32,.12)}',
+    '@media (max-width:768px){.hrms-sdd{max-height:min(36vh,250px)}}',
     '.hrms-sdd-sec{padding:8px 8px 10px}',
     '.hrms-sdd-sec+.hrms-sdd-sec{border-top:1px solid var(--border2,#2b3849)}',
     '.hrms-sdd-h{display:flex;align-items:center;justify-content:space-between;gap:10px;',

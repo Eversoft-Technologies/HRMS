@@ -121,12 +121,13 @@
   var USA_PATH_PERMS = {
     '/employees/leave': 'leave.view',
     '/employees/attendance': 'attendance.view',
+    '/employees/checkin': 'attendance.view',
     '/employees/submissions': 'employee.view',
     '/recruit/job-board': 'recruitment.view',
     '/hr/hris': 'employee.view'
   };
   function usaCanOpen(path) {
-    var need = USA_PATH_PERMS[path];
+    var need = USA_PATH_PERMS[String(path || '').split(/[?#]/)[0]];
     if (!need || typeof window.__hrmsCan !== 'function') return true;
     try { return !!window.__hrmsCan(need); } catch (_) { return true; }
   }
@@ -278,7 +279,7 @@
       '.hrms-dir-row:last-child { border-bottom: none; }',
       '.hrms-dir-row:hover { background: var(--bg3); }',
       '.hrms-dir-row td { padding: 12px 10px; vertical-align: middle; font-size: 12px; color: var(--text2); text-align: left; }',
-      '.hrms-dir-code { display: inline-block; background: rgba(79, 142, 247, 0.12); color: var(--accent); border: 1px solid rgba(79, 142, 247, 0.3); border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.5px; }',
+      '.hrms-dir-code { display: inline-block; width: 78px; box-sizing: border-box; text-align: center; white-space: nowrap; background: rgba(79, 142, 247, 0.12); color: var(--accent); border: 1px solid rgba(79, 142, 247, 0.3); border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.5px; }',
       '.hrms-dir-person { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-width: 0; }',
       '.hrms-dir-avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #4f46e5, #06b6d4); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; box-shadow: 0 2px 5px rgba(79, 70, 229, 0.25); }',
       '.hrms-dir-name { display: inline-block; font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.25; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; cursor: pointer; }',
@@ -654,11 +655,11 @@
 
   function renderPendingActionsHtml(actions) {
     var list = actions || [
-      { label: '4 leave requests', type: 'leave', color: 'blue', path: '/employees/leave' },
-      { label: '4 WFH requests', type: 'wfh', color: 'purple', path: '/employees/attendance' },
+      { label: '4 leave requests', type: 'leave', color: 'blue', path: '/employees/leave#leave-requests' },
+      { label: '4 WFH requests', type: 'wfh', color: 'purple', path: '/employees/checkin#hrms-att-wfh' },
       { label: '0 attendance corrections', type: 'correction', color: 'orange', path: '/employees/attendance' },
-      { label: '3 work deliverables', type: 'submission', color: 'green', path: '/employees/submissions' },
-      { label: '14 active job posts', type: 'job', color: 'cyan', path: '/recruit/job-board' }
+      { label: '3 work deliverables', type: 'submission', color: 'green', path: '/employees/submissions#submission-queue' },
+      { label: '14 active job posts', type: 'job', color: 'cyan', path: '/recruit/job-board#active-jobs' }
     ];
 
     var actionIcons = {

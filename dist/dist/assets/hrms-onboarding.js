@@ -291,6 +291,8 @@
       '.ob-badge.warn{background:rgba(245,158,11,.15);color:#f59e0b}',
       '.ob-badge.err{background:rgba(239,68,68,.15);color:#ef4444}',
       '.ob-badge.neutral{background:var(--bg3,#1c2433);color:var(--muted,#8a9bb8)}',
+      '.ob-work-auth-wrap .ob-wa-badge-cell{text-align:center!important;vertical-align:middle}',
+      '.ob-work-auth-wrap .ob-badge{display:inline-flex;align-items:center;justify-content:center;width:132px;height:24px;padding:0 6px;box-sizing:border-box;line-height:1}',
       /* pagination */
       '.ob-pg{display:flex;align-items:center;gap:10px;padding:12px 2px;font-size:12px;color:var(--muted,#8a9bb8)}',
       '.ob-pg .sp{flex:1}',
@@ -326,6 +328,9 @@
       'color:var(--muted,#8a9bb8);cursor:pointer;transition:.15s;margin-bottom:12px;background:var(--bg2,#141b26)}',
       '.ob-dz:hover,.ob-dz.over{border-color:var(--accent,#4f8ef7);background:var(--bg3,#1c2433)}',
       '.ob-dz .big{font-size:26px;margin-bottom:6px}',
+      /* Monthly bars: never wider than their card; tighter on phones so six months fit */
+      '.ob-panel{min-width:0}.ob-mbars{min-width:0;max-width:100%}',
+      '@media (max-width:560px){.ob-mbars{gap:4px!important;padding:10px 0 0!important}.ob-mbars>div>div:last-child{font-size:9.5px!important}}',
       '.ob-bar{height:4px;border-radius:3px;background:var(--bg3,#1c2433);overflow:hidden;margin-top:10px}',
       '.ob-bar i{display:block;height:100%;background:var(--accent,#4f8ef7);width:0;transition:width .2s}',
       /* timeline */
@@ -405,7 +410,7 @@
       '}',
       /* responsive mobile styles */
       '@media (max-width: 640px){',
-      '  #' + ID.root + '{padding:14px 12px!important;width:100%!important;max-width:100vw!important;box-sizing:border-box!important}',
+      '  #' + ID.root + '{padding:14px 12px 140px!important;width:100%!important;max-width:100vw!important;box-sizing:border-box!important}',
       '  .ob-cards{grid-template-columns:repeat(2,1fr)!important;gap:8px!important;width:100%!important}',
       '  .ob-card{padding:12px 10px!important}',
       '  .ob-card .n{font-size:22px!important}',
@@ -503,7 +508,7 @@
   function bars(data) {
     if (!data || !data.length) return '<div class="ob-empty" style="padding:26px">No monthly data yet</div>';
     var max = Math.max.apply(null, data.map(function (d) { return d.count; }).concat([1]));
-    return '<div style="display:flex;align-items:flex-end;gap:14px;height:160px;padding:10px 10px 0;width:100%;box-sizing:border-box">' + data.map(function (d) {
+    return '<div class="ob-mbars" style="display:flex;align-items:flex-end;gap:14px;height:160px;padding:10px 10px 0;width:100%;box-sizing:border-box">' + data.map(function (d) {
       var h = Math.round((d.count / max) * 110);
       var monthName = fmtMonth(d.month);
       return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0">' +
@@ -1449,7 +1454,8 @@
           var val = c[2] ? c[2](r) : r[c[0]];
           if (val == null || val === '' || val === '—' || val === '-') val = '<span class="ob-empty-val">-</span>';
           else if (!c[2]) val = esc(val);
-          return '<td>' + val + '</td>';
+          var badgeCell = state.page === '/work-auth' && c[2] ? ' class="ob-wa-badge-cell"' : '';
+          return '<td' + badgeCell + '>' + val + '</td>';
         }).join('') + '</tr>';
       }).join('');
     }
@@ -1458,7 +1464,7 @@
         '<input class="ob-in ob-search" id="ob-search" placeholder="Search…" value="' + esc(state.search) + '">' +
         '<div style="position:relative"><button class="ob-btn" id="ob-export">⭳ Export ▾</button></div>' +
       '</div>' +
-      '<div class="ob-wrap"><table class="ob-table"><thead><tr>' + head + '</tr></thead><tbody>' +
+      '<div class="ob-wrap' + (state.page === '/work-auth' ? ' ob-work-auth-wrap' : '') + '"><table class="ob-table"><thead><tr>' + head + '</tr></thead><tbody>' +
       body + '</tbody></table></div>' +
       '<div class="ob-pg"><span>' + rows.length + ' row(s)</span></div>';
   }
@@ -1564,8 +1570,8 @@
         '<div class="ob-panel" id="ob-wa-panel"><h3>Work Authorization Fields</h3><div class="ob-skel" style="height:40px"></div></div>'
       : '';
 
-    return '<div class="ob-grid2">' + cfPanel + '</div>' +
-      '<div class="ob-grid2">' +
+    return '<div class="ob-grid2 ob-settings-grid">' + cfPanel + '</div>' +
+      '<div class="ob-grid2 ob-settings-grid">' +
       '<div class="ob-panel"><h3>Workflow Stages</h3>' + rows(STAGES.map(function (s, i) {
         return [(i + 1) + '. ' + s[1], badge(s[0], 'neutral')];
       })) + '</div>' +
@@ -3998,6 +4004,14 @@
                   '<button data-x="xlsx">Export Excel (.xlsx)</button>' +
                   '<button data-x="pdf">Export PDF (print)</button>';
     anchor.parentElement.appendChild(m);
+    /* The menu hangs from the button's right edge. When the button sits near the
+       left of a narrow screen that pushes the menu past the left edge, so keep
+       it inside the window. */
+    (function keepOnScreen() {
+      var r = m.getBoundingClientRect(), vw = document.documentElement.clientWidth, pad = 8;
+      if (r.left < pad) { m.style.left = '0'; m.style.right = 'auto'; r = m.getBoundingClientRect(); }
+      if (r.right > vw - pad) { m.style.left = 'auto'; m.style.right = Math.min(0, (vw - pad) - r.right) + 'px'; }
+    })();
     m.querySelectorAll('button').forEach(function (b) {
       b.addEventListener('click', function () {
         m.remove();
@@ -4527,6 +4541,23 @@
       state.fieldDefs = null;
       if (state.page === '/settings') render();
     });
+    /* Trackpads and tilt wheels add a little sideways motion to an up/down swipe. Over a wide
+       table (its own sideways scroller) that dragged the table left and right while the page
+       was only meant to scroll up or down. While a swipe is mostly vertical, switch the
+       table's sideways scrolling off for a moment; a genuinely sideways swipe, or shift+wheel,
+       still scrolls it. */
+    var wheelTimer = null, lockedWrap = null;
+    document.addEventListener('wheel', function (e) {
+      var wrap = e.target && e.target.closest ? e.target.closest('.ob-wrap') : null;
+      if (!wrap || wrap.scrollWidth <= wrap.clientWidth + 1) return;
+      var ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
+      if (e.shiftKey || ay === 0 || ax * 2 > ay) return;      // sideways intent: leave it alone
+      if (lockedWrap && lockedWrap !== wrap) lockedWrap.style.overflowX = '';
+      lockedWrap = wrap;
+      wrap.style.overflowX = 'hidden';
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(function () { wrap.style.overflowX = ''; lockedWrap = null; }, 180);
+    }, { passive: true, capture: true });
     ensureLayout();
     var scheduled = false;
     new MutationObserver(function () {

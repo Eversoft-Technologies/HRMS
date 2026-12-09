@@ -1,0 +1,168 @@
+/* ============================================================================
+   Phones: one type scale for the whole page. This is the last block, so it
+   wins over the earlier phone tweaks, and every kind of text now has ONE size
+   wherever it appears:
+     page heading (hero)          29px      section heading     22px
+     section label (eyebrow)      10.5px    section intro       12.5px
+     card title                   13px      card text           11px
+     small label / pill           11px      stat number         24px
+     tiny caption                 9.5px
+   Line heights follow the same rule: headings 1.15, intro 1.5, card titles
+   1.25, card text 1.45.
+   ============================================================================ */
+@media (max-width: 620px) {
+  .hero h1 {
+    font-size: 29px;
+    line-height: 1.12;
+  }
+  .hero p.sub {
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .kick {
+    font-size: 10.5px;
+  }
+  #mods .eyebrow,
+  #about .eyebrow,
+  #svc .eyebrow,
+  #inside .eyebrow,
+  #careers .eyebrow {
+    font-size: 10.5px;
+  }
+  #mods .h2,
+  #about .h2,
+  #svc .h2,
+  #inside .h2,
+  #careers .h2,
+  .para h2 {
+    font-size: 22px;
+    line-height: 1.15;
+    letter-spacing: -0.6px;
+  }
+  #mods .lead,
+  #about .lead,
+  #svc .lead,
+  #inside .lead,
+  #careers .lead,
+  .para p {
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .mod .t b,
+  .vmc b,
+  .sv b,
+  .sv.show b,
+  #inside .ft b,
+  .st b {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+  .mod .t span,
+  .vmc span,
+  .sv > span:not(.icw),
+  .sv.show > span:not(.icw),
+  #inside .ft > span:not(.icw),
+  #inside .ft.open > span:not(.icw),
+  .st span {
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  .stats b {
+    font-size: 24px;
+  }
+  .stats .s span {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .chips span,
+  .plus span,
+  .inds span {
+    font-size: 11px;
+  }
+  .btn,
+  .ctas .btn.w,
+  .para .btn {
+    font-size: 13px;
+  }
+  .mr-big {
+    font-size: 24px;
+  }
+  .mr-3 small {
+    font-size: 9.5px;
+  }
+  .mr-3 b {
+    font-size: 13px;
+  }
+  .mr-sub {
+    font-size: 11px;
+  }
+  .mr-role,
+  .mr-page {
+    font-size: 10.5px;
+  }
+}
+
+/* phones: the "Why HRMS" heading block is centred like every other section's */
+@media (max-width: 620px) {
+  #about .eyebrow,
+  #about .lead {
+    text-align: center;
+  }
+  #about .h2 {
+    margin-inline: auto;
+    text-align: center;
+  }
+  #about .lead {
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 620px) {
+  #mods .h2,
+  #about .h2,
+  #svc .h2,
+  #inside .h2,
+  #careers .h2 {
+    margin-inline: auto;
+    text-align: center;
+  }
+}
+
+/* phone role slides: light, solid white with a coloured top edge */
+@media (max-width: 620px) {
+  .mr-card {
+    background: #fff;
+    border: 1px solid #e3edf5;
+    border-top: 3px solid var(--c);
+    color: var(--ink);
+    box-shadow: 0 16px 30px -18px rgba(3, 30, 60, 0.65);
+  }
+  .mr-role {
+    background: var(--c);
+    color: #fff;
+  }
+  .mr-page {
+    color: var(--mute);
+  }
+  .mr-big {
+    color: var(--ink);
+  }
+  .mr-big small {
+    color: var(--mute);
+  }
+  .mr-sub {
+    color: var(--mute);
+  }
+  .mr-3 {
+    border-top: 1px solid var(--line);
+  }
+  .mr-3 div + div {
+    border-left: 1px solid var(--line);
+  }
+  .mr-3 b {
+    color: var(--ink);
+  }
+  .mr-3 small {
+    color: var(--mute);
+  }
+}

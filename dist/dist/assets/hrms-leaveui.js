@@ -44,7 +44,24 @@
     var U = window.__hrmsUI;
     var g = U.g, n = U.n, B = U.B, Us = U.Us, Gn = U.Gn, Hs = U.Hs, le = U.le,
         cn = U.cn, Qe = U.Qe, Bt = U.Bt, Vs = U.Vs, Dr = U.Dr, Et = U.Et;
-    const[L,sL]=g.useState([]),[ld,sld]=g.useState(!0),[er,ser]=g.useState(""),[wr,swr]=g.useState(""),[op,so]=g.useState(!1),[bz,sb]=g.useState(!1),[fm,sf]=g.useState({type:"Casual Leave",fromDate:"",toDate:"",reason:""}),[fe,sfe]=g.useState(""),[q,sq]=g.useState(""),[flt,sflt]=g.useState("All"),[srt,ssrt]=g.useState("newest"),[lp,slp]=g.useState(1),[lps,slps]=g.useState(10),[bal,sbal]=g.useState([]),[exp,sexp]=g.useState(null),[cf,scf]=g.useState(null),[dr,sdr]=g.useState(""),[more,smore]=g.useState({}),[hd,shd]=g.useState(null),[per,sper]=g.useState("today"),[cm,scm]=g.useState((new Date).getMonth()),[hol,shol]=g.useState([]),[holEr,sholEr]=g.useState(!1);
+    var requestTarget = window.location.hash === "#leave-requests";
+      const[L,sL]=g.useState([]),[ld,sld]=g.useState(!0),[er,ser]=g.useState(""),[wr,swr]=g.useState(""),[op,so]=g.useState(!1),[bz,sb]=g.useState(!1),[fm,sf]=g.useState({type:"Casual Leave",fromDate:"",toDate:"",reason:""}),[fe,sfe]=g.useState(""),[q,sq]=g.useState(""),[flt,sflt]=g.useState("All"),[srt,ssrt]=g.useState("newest"),[lp,slp]=g.useState(1),[lps,slps]=g.useState(10),[bal,sbal]=g.useState([]),[exp,sexp]=g.useState(null),[cf,scf]=g.useState(null),[dr,sdr]=g.useState(""),[more,smore]=g.useState({}),[hd,shd]=g.useState(null),[per,sper]=g.useState("today"),[cm,scm]=g.useState((new Date).getMonth()),[cy,scy]=g.useState((new Date).getFullYear()),[hol,shol]=g.useState([]),[holEr,sholEr]=g.useState(!1);
+    g.useEffect(function(){
+      if(!requestTarget)return;
+      var scrollToRequests=function(){
+        var card=document.getElementById("leave-requests-card");
+        if(!card)return;
+        card.scrollIntoView({behavior:"smooth",block:"start"});
+        card.classList.remove("leave-requests-highlight");
+        void card.offsetWidth;
+        card.classList.add("leave-requests-highlight");
+      };
+      var balance=document.querySelector("[data-hrms-leave-balance] .hlb");
+      var loading=balance&&balance.querySelector(".hlb-empty")&&balance.querySelector(".hlb-empty").textContent==="Loading…";
+      if(balance&&!loading){scrollToRequests();return}
+      window.addEventListener("hrmsLeaveLedgerRendered",scrollToRequests,{once:!0});
+      return function(){window.removeEventListener("hrmsLeaveLedgerRendered",scrollToRequests)};
+    },[requestTarget]);
     /* Missed Clock-Out — cor holds the correction requests: MY own normally,
        everyone's once appr resolves true. The mop/mfm/mfe/mbz quartet mirrors
        op/fm/fe/bz on the Apply Leave form; crj/crn/cre mirror cf on its
@@ -56,13 +73,12 @@
        bare row id, and a correction id can collide with a leave id, which
        would expand a row in the other list at the same time. */
     const[isAp,sIsAp]=g.useState(!1),[cflt,scflt]=g.useState("Pending"),[crj,scrj]=g.useState(null),[crn,scrn]=g.useState(""),[cre,scre]=g.useState(""),[cexp,scexp]=g.useState(null);
-    /* Our overlay panels live in empty divs this component renders and never
-       re-renders children into: regRef = the ONE missed-punch / regularize
-       panel (hrms-regularize.js, the same one Check In / Out shows), ledRef =
-       the leave balance card that expands into the ledger (hrms-leave-ledger.js).
+       /* Our overlay panel lives in an empty div this component renders and never
+             re-renders children into: ledRef = the leave balance card that expands
+             into the ledger (hrms-leave-ledger.js).
        hmeta = /api/holidays?meta=1 (the calendar this list is from, admin
        switcher); hsel = the calendar id an admin chose to view ("" = own). */
-    const regRef=g.useRef(null),ledRef=g.useRef(null);
+       const ledRef=g.useRef(null);
     const[hmeta,shmeta]=g.useState(null),[hsel,shsel]=g.useState("");
   /* pm — the caller's leave-relevant permission flags, null until
      /api/me/permissions resolves: {sa: superAdmin, act: leave.action}.
@@ -164,13 +180,9 @@
      leave.action) are refused outright and Decline instead. */
   var delRq=function(row){var id=row.id;swr("");sL(function(p){return p.filter(function(z){return z.id!==id})});fetch("/api/leave/"+id,{method:"DELETE"}).then(readJson).then(function(r){if(!r.ok){sL(function(p){return[row].concat(p)});swr(apiErr(r.j,"Couldn't delete that request — it was restored."));return}loadBal()}).catch(function(){sL(function(p){return[row].concat(p)});swr("Couldn't reach the server — the request was restored.")})};
 
-  /* ---- our overlay panels ----
-     Missed punch / Regularize (window.HRMSRegularize) and the balance +
-     ledger card (window.HRMSLeaveLedger) render into the empty divs behind
-     regRef / ledRef. Both scripts are deferred like this one; poll briefly in
-     case React renders first. */
+  /* ---- leave balance overlay panel ----
+        The balance ledger renders into the empty div behind ledRef. */
   var useMountPanel=function(ref,glob){g.useEffect(function(){var done=!1,un=null,t=null;var go=function(){var el=ref.current,M=window[glob];if(done)return!0;if(!el||!M)return!1;done=!0;un=M.mount(el);return!0};if(!go())t=setInterval(function(){if(go())clearInterval(t)},150);return function(){t&&clearInterval(t);if(typeof un==="function")un()}},[])};
-  useMountPanel(regRef,"HRMSRegularize");
   useMountPanel(ledRef,"HRMSLeaveLedger");
 
   /* ---- derived data: counts, absences, period windows ---- */
@@ -227,11 +239,10 @@
   var types=g.useMemo(function(){var a=[];L.forEach(function(z){var t=z.type||"Other",f=null;for(var i=0;i<a.length;i++){if(a[i].type===t){f=a[i];break}}if(!f){f={type:t,n:0,days:0};a.push(f)}f.n++;f.days+=z.days||0});a.sort(function(x,y){return y.n-x.n});return a},[L]);
   var maxT=types.reduce(function(m,t){return Math.max(m,t.n)},0)||1;
 
-  /* ---- 12-month holiday calendar, one month at a time ----
-     Covers January–December of the current year; cm is the month index shown
-     (starts on the current month) and the ‹ › arrows step it, disabled at the
-     ends of the year. Weekday-aligned by padding the first week. */
-  var CAL_Y=dObj(TODAY).getFullYear();
+  /* ---- holiday calendar, one month at a time across years ----
+        cm and cy identify the displayed month. Weekday-aligned by padding the
+        first week; changing years reloads that year's holiday list. */
+  var CAL_Y=cy;
   /* One fetch per year shown; `alive` drops a response for a stale year. */
   /* ?meta=1 wraps the list with the calendar it comes from (the employee's
      regional calendar, or the national fallback) and, for settings.view /
@@ -248,7 +259,7 @@
   /* This month's holidays, listed under the calendar so they can be read
      without hovering each cell. */
   var calHols=[];cal.forEach(function(c){(c.h||[]).forEach(function(x){calHols.push({d:c.d,h:x})})});
-  var calNav=function(dir,lbl){var dis=dir<0?cm<=0:cm>=11;return n.jsx("button",{type:"button","aria-label":lbl,title:lbl,disabled:dis,onClick:function(){shd(null);scm(function(m){return Math.max(0,Math.min(11,m+dir))})},style:{width:28,height:28,display:"inline-flex",alignItems:"center",justifyContent:"center",borderRadius:7,border:"1px solid var(--border2)",background:"var(--bg3)",color:"var(--text)",fontFamily:"inherit",fontSize:16,lineHeight:1,cursor:dis?"not-allowed":"pointer",opacity:dis?.4:1},children:dir<0?"‹":"›"})};
+      var calNav=function(dir,lbl){return n.jsx("button",{type:"button","aria-label":lbl,title:lbl,onClick:function(){shd(null);var next=new Date(CAL_Y,cm+dir,1);scm(next.getMonth());scy(next.getFullYear())},style:{width:28,height:28,display:"inline-flex",alignItems:"center",justifyContent:"center",borderRadius:7,border:"1px solid var(--border2)",background:"var(--bg3)",color:"var(--text)",fontFamily:"inherit",fontSize:16,lineHeight:1,cursor:"pointer"},children:dir<0?"‹":"›"})};
 
   /* ---- small render helpers ---- */
   /* Section labels and helper text inside Who's Out / Holidays. This has been
@@ -370,7 +381,8 @@
                                         n.jsx("span",{className:"badge green",style:{fontSize:10,padding:"1px 6px"},children:"Out now"}):null]}),
                                   n.jsx("div",{style:{fontSize:11,color:"var(--text3)",overflow:"hidden",textOverflow:"ellipsis"},children:e.email||""})]})]})}),
                   n.jsx("td",{style:{textAlign:"center"},children:
-                      n.jsx("span",{className:"badge "+tm.b,children:e.type})}),
+                      n.jsx("span",{className:"badge "+tm.b+" leave-request-type-badge",style:{width:104,justifyContent:"center"},children:
+                          n.jsx("span",{className:"leave-request-type-label",children:e.type})})}),
                   n.jsxs("td",{style:{fontSize:12,textAlign:"center"},children:[dmy(e.fromDate),
                         n.jsx("div",{style:{fontSize:11,color:"var(--text3)"},children:wdOf(e.fromDate)})]}),
                   n.jsxs("td",{style:{fontSize:12,textAlign:"center"},children:[dmy(e.toDate),
@@ -379,8 +391,8 @@
                       n.jsxs("span",{style:{display:"inline-flex",alignItems:"baseline",gap:3,background:"var(--bg3)",border:"1px solid var(--border2)",borderRadius:6,padding:"2px 8px"},children:[
                             n.jsx("span",{style:{fontSize:13,fontWeight:700,fontFamily:"var(--font-d)"},children:e.days}),
                             n.jsx("span",{style:{fontSize:11,color:"var(--text3)"},children:(e.days||0)===1?"day":"days"})]})}),
-                  n.jsx("td",{style:{textAlign:"center"},children:
-                      n.jsx(Gn,{status:e.status})}),
+                  n.jsx("td",{className:"leave-request-status-cell",style:{textAlign:"center"},children:
+                      n.jsx(Gn,{status:e.status,style:{width:104,display:"grid",gridTemplateColumns:"6px minmax(0, 1fr)",columnGap:6,alignItems:"center",textAlign:"center",justifyContent:"center"}})}),
                   n.jsx("td",{style:{textAlign:"center"},children:e.status==="Pending"?
                       n.jsxs("div",{style:{display:"flex",gap:6,flexWrap:"wrap",justifyContent:"center"},children:[e.status==="Pending"?
                             n.jsx("button",{className:"btn-sm",...dp("leave.approve"),style:{fontSize:11,padding:"2px 8px",color:"var(--success)"},onClick:function(ev){ev.stopPropagation();setSt(e.id,"Approved")},children:"Approve"}):null,e.status==="Pending"?
@@ -444,19 +456,14 @@
 
   /* ---- render ---- */
   return n.jsxs("div",{children:[
+            n.jsx("style",{children:"@keyframes hrms-leave-request-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}.leave-requests-highlight{animation:hrms-leave-request-highlight 2.5s ease-out;scroll-margin-top:16px}"}),
             n.jsxs("div",{className:"stat-grid",children:[
                   n.jsx(B,{label:"Pending Requests",value:statVal("clock","var(--accent)",String(pend.length)),sub:dsum(pend)+" days awaiting",color:"blue"}),
                   n.jsx(B,{label:"Approved",value:statVal("check","var(--success)",String(appr.length)),sub:dsum(appr)+" days granted",color:"green"}),
                   n.jsx(B,{label:"Total Requests",value:statVal("list","var(--accent4)",String(L.length)),sub:people.length+(people.length===1?" employee":" employees"),color:"orange"}),
                   n.jsx(B,{label:"Rejected",value:statVal("cross","var(--accent2)",String(rej.length)),sub:L.length?Math.round(rej.length/L.length*100)+"% of all requests":"—",color:"purple"})]}),
-            n.jsxs("div",{style:{display:"flex",justifyContent:"flex-end",gap:8,marginTop:-6,marginBottom:16},children:[
-                /* No data-perm, exactly like "+ Apply Leave" next to it: this is a
-                   self-service action the API gates with or_self=true, so every
-                   signed-in user may file one for their OWN day. Tagging it with a
-                   module permission (attendance.create) hid it from everyone whose
-                   role lacks that code — which is most employees. */
-                n.jsx("button",{className:"btn-sm","data-hrms-regz-open":"1",title:"Forgot to check in or out? File it for approval",onClick:function(){window.HRMSRegularize&&window.HRMSRegularize.open({})},children:"+ Missed punch / Regularize"}),
-                n.jsx("button",{className:"btn-primary",onClick:function(){sfe("");so(!0)},children:"+ Apply Leave"})]}),
+                  n.jsx("div",{style:{display:"flex",justifyContent:"flex-end",gap:8,marginTop:-6,marginBottom:16},children:
+                        n.jsx("button",{className:"btn-primary",onClick:function(){sfe("");so(!0)},children:"+ Apply Leave"})}),
             n.jsxs("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16,alignItems:"stretch"},children:[
                   /* Who's Out is a team-visibility card — an employee's page is
                      scoped to their own leave, so for them the same slot shows
@@ -521,7 +528,7 @@
                         n.jsx("div",{className:"card-title",children:"Requests by Type"}),
                         n.jsx("div",{style:{color:"var(--text)"},children:types.length?types.map(function(t){return n.jsx(Dr,{label:t.type,value:t.n+" request"+(t.n===1?"":"s")+" · "+t.days+"d",pct:Math.round(t.n/maxT*100),color:tmeta(t.type).v},t.type)}):
                             n.jsx("div",{style:{fontSize:12,color:"var(--text3)",padding:"4px 0"},children:"No requests to break down yet."})})]})]}),
-            n.jsxs("div",{className:"card",children:[
+            n.jsxs("div",{id:"leave-requests-card",className:"card"+(requestTarget?" leave-requests-highlight":""),children:[
                   n.jsx(Us,{title:"Leave Requests",subtitle:rows.length?"Showing "+(leaveStart+1)+"-"+Math.min(leaveStart+lps,rows.length)+" of "+rows.length+" matching requests ("+L.length+" total)":""}),
                   n.jsxs("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:14},children:[
                         n.jsx("div",{style:{display:"flex",gap:8,flexWrap:"wrap"},children:["All","Pending","Approved","Rejected"].map(function(s){return n.jsxs("div",{className:"chip"+(flt===s?" active":""),onClick:function(){sflt(s)},children:[s," ",
@@ -545,9 +552,7 @@
                               n.jsx("button",{type:"button",disabled:leavePage<=1,"aria-label":"Previous page",onClick:function(){sexp(null);slp(leavePage-1)},style:{height:36,minWidth:64,color:"var(--text2)",background:"var(--bg2)",border:"1px solid var(--border2)",borderRadius:10,padding:"0 12px",font:"inherit",fontWeight:600,cursor:leavePage<=1?"not-allowed":"pointer",opacity:leavePage<=1?0.45:1},children:"Prev"}),
                               n.jsx("span",{"aria-current":"page",style:{display:"inline-flex",alignItems:"center",justifyContent:"center",minWidth:40,height:36,boxSizing:"border-box",padding:"0 12px",borderRadius:10,background:"#315eea",color:"#fff",fontSize:13,fontWeight:700},children:leavePage}),
                               n.jsx("button",{type:"button",disabled:leavePage>=leavePageCount,"aria-label":"Next page",onClick:function(){sexp(null);slp(leavePage+1)},style:{height:36,minWidth:64,color:"var(--text2)",background:"var(--bg2)",border:"1px solid var(--border2)",borderRadius:10,padding:"0 12px",font:"inherit",fontWeight:600,cursor:leavePage>=leavePageCount?"not-allowed":"pointer",opacity:leavePage>=leavePageCount?0.45:1},children:"Next"})]})}):null]}),
-            /* Missed punch / Regularize — the same panel as Check In / Out:
-               flagged days, my requests (every kind), the approval queue. */
-            n.jsx("div",{className:"card",style:{marginTop:16},"data-hrms-regz-card":"1",children:n.jsx("div",{ref:regRef})}),cor.length?
+                        cor.length?
             /* Deliberately NOT a <table>: hrms-perms.js locates the Leave
                action column by scanning every <table> on this route, so a
                second one here would risk it gating the wrong cells. */

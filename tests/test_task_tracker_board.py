@@ -99,3 +99,49 @@ class TaskTrackerBoardTests(TestCase):
         self.assertEqual(self.dev.delete(f'/api/tasks/{t.id}/comments/{ev.id}').status_code, 409)
         # Anonymous callers are refused.
         self.assertIn(Client().delete(f'/api/tasks/{t.id}/comments/{ev.id}').status_code, (401, 403))
+
+
+class TaskTrackerEmployeeVisibilityTests(TestCase):
+    """A caller with the plain 'Employee' role sees only their own perspective:
+    tasks assigned to them, created by them, or naming them as reviewer — never
+    other employees' tasks or email addresses. Super Admin / HR / Team Lead
+    (any other role) keep the full board and the company-wide assignee picker."""
+
+    def setUp(self):
+        emp_role, _ = Role.objects.get_or_create(name='Employee')
+        grant(emp_role, 'employee.view', 'task.edit')
+        lead_role, _ = Role.objects.get_or_create(name='Team Lead')
+        grant(lead_role, 'employee.view', 'task.create', 'task.edit')
+        AppUser.objects.create(email='emp@co.com', full_name='Emp One', role_ref=emp_role, status='active')
+        AppUser.objects.create(email='other@co.com', full_name='Other Person', role_ref=emp_role, status='active')
+        AppUser.objects.create(email='tl@co.com', full_name='Team Lead', role_ref=lead_role, status='active')
+        self.emp = Client(HTTP_X_USER_EMAIL='emp@co.com')
+        self.tl = Client(HTTP_X_USER_EMAIL='tl@co.com')
+        self.mine = EmployeeTask.objects.create(title='Mine', assignee_email='emp@co.com', assignee='Emp One')
+        self.theirs = EmployeeTask.objects.create(title='Theirs', assignee_email='other@co.com', assignee='Other Person')
+        self.opened = EmployeeTask.objects.create(title='I opened this', created_by='emp@co.com')
+        self.reviewing = EmployeeTask.objects.create(title='I review this', assignee_email='other@co.com',
+                                                     reviewer_email='emp@co.com')
+
+    def test_employee_sees_only_tasks_involving_them(self):
+        res = self.emp.get('/api/tasks')
+        self.assertEqual(res.status_code, 200)
+        rows = res.json()
+        self.assertEqual({r['id'] for r in rows},
+                         {self.mine.id, self.opened.id, self.reviewing.id})
+        # No row is another employee's task (their perspective only).
+        self.assertNotIn(self.theirs.id, {r['id'] for r in rows})
+
+    def test_other_roles_keep_the_full_board(self):
+        ids = {r['id'] for r in self.tl.get('/api/tasks').json()}
+        self.assertEqual(ids, {self.mine.id, self.theirs.id, self.opened.id, self.reviewing.id})
+
+    def test_employee_assignee_picker_never_shows_other_mail_ids(self):
+        # Searching another person's name/email returns nothing to an Employee...
+        self.assertEqual(self.emp.get('/api/tasks/assignees?q=other').json(), [])
+        # ...their own account is still found (self-assign on accept/submit).
+        rows = self.emp.get('/api/tasks/assignees?q=emp').json()
+        self.assertEqual([r['email'] for r in rows], ['emp@co.com'])
+        # A Team Lead's picker stays company-wide.
+        rows = self.tl.get('/api/tasks/assignees?q=other').json()
+        self.assertEqual([r['email'] for r in rows], ['other@co.com'])

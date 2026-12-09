@@ -49,11 +49,76 @@
 (function () {
   'use strict';
 
+  // The submissions screen is called "Work Submissions" for both recruiter roles
+  // (all roles).
+  function submissionsLabel() {
+    var r = '';
+    try { r = String(localStorage.getItem('hrms_role_name') || '').trim(); } catch (_) {}
+    return 'Work Submissions';
+  }
+
+  // Recruiter (India) does not use Work Authorization, I-94 or DL / State ID (US items):
+  // they are left out of the form, table, filters, detail panel and submission text.
+  function isIndiaRecruiter() {
+    try { return String(localStorage.getItem('hrms_role_name') || '').trim() === 'Recruiter (India)'; } catch (_) { return false; }
+  }
+  function isUsaRecruiter() {
+    try { return String(localStorage.getItem('hrms_role_name') || '').trim() === 'Recruiter (USA)'; } catch (_) { return false; }
+  }
+  var INDIA_HIDDEN_COLS = { workAuthorization: 1, i94: 1, dlStateId: 1 };
+  var INDIA_HIDDEN_PREDEF = { hasWorkAuth: 1, noWorkAuth: 1, hasI94: 1, missingI94: 1 };
+  // Region (USA / India): shown to Super Admin, HR and every other role that is not a
+  // regional recruiter. The server only sends the field to those roles, too.
+  function seesAllRegions() {
+    var r = '';
+    try { r = String(localStorage.getItem('hrms_role_name') || '').trim(); } catch (_) {}
+    return r !== 'Recruiter (India)' && r !== 'Recruiter (USA)';
+  }
+  function regionLabel(v) { return v === 'usa' ? 'USA' : v === 'india' ? 'India' : 'Unassigned'; }
+  var REGION_PREDEF = { regUsa: 1, regIndia: 1, regNone: 1 };
+  // Work Submissions: every submission records the candidate's contact / email; Recruiter (India)
+  // records them instead of the vendor details, Recruiter (USA) records them alongside the vendor ones.
+  var INDIA_HIDDEN_SUB_COLS = { sno: 1, visa: 1, vendorPrimeVendor: 1, vendorPersonName: 1, vendorEmail: 1, vendorContact: 1, implementationPartner: 1 };
+  function colHidden(key) {
+    if (key === 'region') return !seesAllRegions();
+    if (isIndiaRecruiter() && INDIA_HIDDEN_SUB_COLS[key]) return true;
+    return isIndiaRecruiter() && !!INDIA_HIDDEN_COLS[key];
+  }
+  // Insert a newly-added default column (Region) right after Location in saved column prefs.
+  function placeAfterLocation(cols, dc) {
+    var li = -1;
+    for (var i = 0; i < cols.length; i++) if (cols[i].key === 'location') { li = i; break; }
+    if (dc.key === 'region' && li >= 0) cols.splice(li + 1, 0, dc); else cols.push(dc);
+  }
+
   var ROUTES = { '/recruit/bench-sales': 'sales', '/recruit/bench-submissions': 'submissions' };
   var ID = {
     root: 'hrms-bs-root', style: 'hrms-bs-style', modal: 'hrms-bs-modal', drawer: 'hrms-bs-drawer',
     coldrawer: 'hrms-bs-coldrawer', fdrawer: 'hrms-bs-fdrawer', menu: 'hrms-bs-menu',
   };
+
+  // Type of Work: the same choices as a job's Job Type on the Job Board (its Master Data list
+  // is used when available).
+  var WORK_TYPES = ['Full-time', 'Part-time', 'Contract', 'Internship', 'Temporary', 'Freelance'];
+  // 1099 (independent contractor) is a US engagement type: offered on the USA / admin form, not the India one.
+  function workTypeChoices(indiaForm) {
+    var list = WORK_TYPES.slice();
+    if (!indiaForm && list.indexOf('1099') === -1) list.push('1099');
+    return list;
+  }
+  var workTypesLoaded = false;
+  function loadWorkTypes() {
+    if (workTypesLoaded) return;
+    workTypesLoaded = true;
+    api('/master-data').then(function (sets) {
+      (sets || []).forEach(function (m) {
+        if (m && m.key === 'job_types' && Array.isArray(m.options) && m.options.length) {
+          var vals = m.options.map(function (o) { return typeof o === 'string' ? o : (o.value || o.label); }).filter(Boolean);
+          if (vals.length) WORK_TYPES = vals;
+        }
+      });
+    }).catch(function () { workTypesLoaded = false; });
+  }
 
   var SUBMISSION_STATUSES = ['Submitted', 'Interview Scheduled', 'Offered', 'Placed', 'Rejected', 'On Hold'];
 
@@ -83,7 +148,9 @@
      show/hide column set persisted to localStorage under its own key so the
      two modules' column preferences never collide. */
   var DEFAULT_SUB_COLS = [
-    ['name', 'Name'], ['clientName', 'Client Name'], ['vendorPrimeVendor', 'Vendor / Prime Vendor'],
+    ['name', 'Candidate Name'], ['recruiterName', 'Recruiter Name'], ['clientName', 'Client Name'],
+    ['workType', 'Type of Work'], ['visa', 'Visa'], ['location', 'Location'], ['region', 'Region'], ['candidateContact', 'Candidate Contact'],
+    ['candidateEmail', 'Candidate Email'], ['vendorPrimeVendor', 'Vendor / Prime Vendor'],
     ['rate', 'Rate'], ['status', 'Submission Status'], ['followUpVendor', 'Follow up — Vendor'],
     ['interviewSchedule', 'Interview Schedule'],
   ];
@@ -91,23 +158,46 @@
     ['vendorPersonName', 'Vendor person Name/Client'], ['vendorEmail', 'Vendor Email'],
     ['vendorContact', 'Vendor Contact'], ['implementationPartner', 'Implementation Partner'],
     ['roleResponsibilities', 'Role & Responsibilities'], ['createdBy', 'Created By'],
+    ['technology', 'Technology'], ['submissionDate', 'Submission Date'], ['sno', 'S.No'],
   ];
   var ALL_SUB_COLS = DEFAULT_SUB_COLS.concat(OPTIONAL_SUB_COLS);
   var LS_SUB_COLS = 'hrms_bss_submission_columns_v1';
+
+  /* Recruiter (USA): the table, its Manage Columns list and the exports follow the team's tracking sheet
+     (S.No, Submission Date, Candidate Name, Technology, Vendor Company, Vendor Name, Vendor Mail Id,
+     Vendor Contact, Client, Location, Rate, Interview Update, Final Update). Anything else the
+     submission form records comes after those, in the order the form asks for it. */
+  var USA_SUB_ORDER = ['sno', 'submissionDate', 'name', 'technology', 'vendorPrimeVendor', 'vendorPersonName', 'vendorEmail',
+    'vendorContact', 'clientName', 'location', 'candidateContact', 'candidateEmail', 'rate', 'interviewSchedule', 'status',
+    'workType', 'visa', 'recruiterName', 'followUpVendor', 'implementationPartner',
+    'roleResponsibilities'];
+  var USA_SUB_LABELS = {
+    sno: 'S.No', submissionDate: 'Submission Date', name: 'Candidate Name', technology: 'Technology',
+    vendorPrimeVendor: 'Vendor Company', vendorPersonName: 'Vendor Name', vendorEmail: 'Vendor Mail Id',
+    vendorContact: 'Vendor Contact', clientName: 'Client', location: 'Location', rate: 'Rate',
+    interviewSchedule: 'Interview Update', status: 'Final Update'
+  };
+  // The USA layout keeps its own saved column choices so it never mixes with the other roles'.
+  function lsSubKey() { return isUsaRecruiter() ? 'hrms_bss_submission_columns_usa_v2' : (isIndiaRecruiter() ? 'hrms_bss_submission_columns_india_v1' : LS_SUB_COLS); }
+  // Recruiter (India): the same two new columns, in front of the existing ones.
+  var INDIA_SUB_ORDER = ['submissionDate', 'name', 'technology', 'recruiterName', 'clientName', 'workType', 'location', 'candidateContact',
+    'candidateEmail', 'rate', 'status', 'followUpVendor', 'interviewSchedule'];
 
   // Pre-defined quick filters offered in the Edit Filters drawer.
   var SUB_PREDEF = [
     ['all', 'All Submissions'], ['active', 'Active (not Placed/Rejected)'],
     ['placed', 'Placed'], ['rejected', 'Rejected'],
     ['interviewSoon', 'Interview in next 7 days'], ['followupOverdue', 'Follow-up Overdue'],
+    ['regUsa', 'USA only'], ['regIndia', 'India only'], ['regNone', 'Unassigned (no region)'],
   ];
 
   /* Bench Sales — same Manage-Columns/Filters/Export pattern as Bench
      Submissions above, its own column catalog and localStorage key so the
      two never collide. */
   var DEFAULT_SALES_COLS = [
+    // No separate Priority column: the coloured tick beside the name shows it.
     ['name', 'Name'], ['techStack', 'Tech Stack'], ['experience', 'Experience'],
-    ['workAuthorization', 'Work Authorization'], ['resume', 'Resume'],
+    ['location', 'Location'], ['region', 'Region'], ['workAuthorization', 'Work Authorization'], ['resume', 'Resume'],
     ['email', 'Mail Id'], ['contactNo', 'Contact No'],
   ];
   var OPTIONAL_SALES_COLS = [
@@ -120,12 +210,27 @@
 
   // Reuses the Onboarding candidate grid's work-authorization vocabulary
   // (hrms-onboarding.js's AUTH_TYPES) so the two modules agree on values.
-  var WORK_AUTH_TYPES = ['F1', 'H1B', 'GC EAD', 'US Citizen', 'H4 EAD', 'Other'];
+  // Technology dropdown on the submission form, grouped by field. "Other" lets the recruiter type their own.
+  var TECH_GROUPS = [
+    ['Programming & Backend', ['Java', 'Java / Spring Boot', '.NET / C#', 'Python', 'Python / Django', 'Node.js', 'PHP', 'Ruby on Rails', 'Go (Golang)', 'C / C++', 'Scala', 'Microservices']],
+    ['Frontend & Full Stack', ['React', 'Angular', 'Vue.js', 'JavaScript / TypeScript', 'Full Stack — Java', 'Full Stack — Python', 'Full Stack — MERN / MEAN', 'Full Stack — .NET', 'UI / UX Design']],
+    ['Mobile', ['iOS (Swift)', 'Android (Kotlin / Java)', 'React Native', 'Flutter']],
+    ['Data, AI & Analytics', ['Data Engineer', 'Data Analyst', 'Data Scientist', 'Machine Learning / AI', 'Big Data (Hadoop / Spark)', 'ETL / Informatica', 'Power BI', 'Tableau', 'Snowflake', 'Databricks']],
+    ['Cloud & DevOps', ['AWS', 'Azure', 'Google Cloud (GCP)', 'DevOps', 'Kubernetes / Docker', 'Site Reliability (SRE)', 'Cloud Architect']],
+    ['Databases', ['SQL / Database Developer', 'Database Administrator (DBA)', 'Oracle DBA', 'PostgreSQL', 'MongoDB']],
+    ['Enterprise, ERP & CRM', ['SAP', 'SAP ABAP', 'SAP FICO', 'SAP HANA', 'Salesforce', 'ServiceNow', 'Workday', 'Oracle EBS / Fusion', 'PeopleSoft', 'Dynamics 365']],
+    ['QA & Testing', ['QA Manual Testing', 'QA Automation (Selenium)', 'Performance Testing', 'SDET']],
+    ['Security, Network & Infrastructure', ['Cyber Security', 'Cloud Security', 'Network Engineer', 'Systems / Infrastructure Engineer', 'Mainframe']],
+    ['Business & Management', ['Business Analyst', 'Project Manager', 'Scrum Master', 'Product Owner', 'Technical Writer']]
+  ];
+  var WORK_AUTH_TYPES = ['F1', 'H1B', 'GC', 'GC EAD', 'US Citizen', 'H4 EAD', 'Other'];
 
   var SALES_PREDEF = [
     ['all', 'All Consultants'], ['hasResume', 'Has Resume'], ['missingResume', 'Missing Resume'],
     ['hasWorkAuth', 'Has Work Authorization'], ['noWorkAuth', 'No Work Authorization'],
     ['hasI94', 'Has I-94'], ['missingI94', 'Missing I-94'],
+    ['priHigh', 'High Priority'], ['priMedium', 'Medium Priority'], ['priLow', 'Low Priority'],
+    ['regUsa', 'USA only'], ['regIndia', 'India only'], ['regNone', 'Unassigned (no region)'],
   ];
 
   // Frontend slug -> backend file-field slug (api/views.py's
@@ -155,14 +260,14 @@
   var state = {
     page: null,
     sub: {
-      rows: [], loaded: false, loading: false, error: '', search: '', status: '', drawerId: null,
+      rows: [], loaded: false, loading: false, error: '', search: '', status: '', drawerId: null, pgNo: 1, pgSize: 25,
       cols: null,                 // Manage Columns — {key,on}[] in display order, lazy-loaded
       clientFilter: null,         // Edit Filters -> Client Name selection (null = all)
       predef: 'all',              // Edit Filters -> pre-defined quick filter
       customFilters: [],          // Edit Filters -> custom "contains" rules: [{key,val}]
     },
     sales: {
-      rows: [], loaded: false, loading: false, error: '', search: '', drawerId: null,
+      rows: [], loaded: false, loading: false, error: '', search: '', drawerId: null, pgNo: 1, pgSize: 25,
       cols: null,                 // Manage Columns — {key,on}[] in display order, lazy-loaded
       authFilter: null,           // Edit Filters -> Work Authorization selection (null = all)
       predef: 'all',              // Edit Filters -> pre-defined quick filter
@@ -184,6 +289,13 @@
   function sessionEmail() {
     try { return (JSON.parse(localStorage.getItem('hrms_session') || '{}').email) || ''; }
     catch (_) { return ''; }
+  }
+  // Name of the signed-in user (a new submission is stamped with them server-side).
+  function sessionName() {
+    try {
+      var u = JSON.parse(localStorage.getItem('hrms_session') || '{}');
+      return u.fullName || u.full_name || u.name || u.email || '';
+    } catch (_) { return ''; }
   }
   function can(code) { return window.__hrmsCan ? window.__hrmsCan(code) : true; }
 
@@ -231,6 +343,63 @@
   function badge(text, kind) {
     return '<span class="bss-badge ' + (kind || 'neutral') + '">' + esc(text) + '</span>';
   }
+  // Priority chip: High = red, Medium = yellow, Low = gray.
+  function priorityBadge(p) {
+    p = String(p || 'Medium');
+    return '<span class="bss-badge pri-' + esc(p.toLowerCase()) + '">' + esc(p) + '</span>';
+  }
+  var PRIORITIES = ['High', 'Medium', 'Low'];
+  function priorityPickerHtml(val) {
+    val = PRIORITIES.indexOf(val) >= 0 ? val : 'Medium';
+    return '<div class="bss-pri" id="bsam-pri">' +
+      '<input type="hidden" id="bsam-priority" value="' + esc(val) + '">' +
+      '<button type="button" class="bss-sel bss-pri-btn" id="bsam-pri-btn" aria-haspopup="listbox" aria-expanded="false">' +
+        '<span class="bss-dot ' + val.toLowerCase() + '"></span><span class="bss-pri-lbl">' + esc(val) + '</span><span class="bss-pri-car">&#9662;</span></button>' +
+      '<div class="bss-pri-menu" role="listbox">' +
+        PRIORITIES.map(function (p) {
+          return '<div class="bss-pri-opt" role="option" data-v="' + p + '" aria-selected="' + (p === val) + '">' +
+            '<span class="bss-pri-tick">' + (p === val ? '&#10003;' : '') + '</span><span class="bss-dot ' + p.toLowerCase() + '"></span>' + p + '</div>';
+        }).join('') + '</div></div>';
+  }
+  // Wires the dropdown inside `root`: click / keyboard to choose, outside click or Esc to close.
+  function wirePriorityPicker(root) {
+    var box = root.querySelector('#bsam-pri'); if (!box) return;
+    var hid = box.querySelector('#bsam-priority'), btn = box.querySelector('#bsam-pri-btn');
+    var opts = [].slice.call(box.querySelectorAll('.bss-pri-opt')), act = -1;
+    function setOpen(on) {
+      box.classList.toggle('open', on); btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+      if (on) { act = Math.max(0, PRIORITIES.indexOf(hid.value)); mark(); }
+    }
+    function mark() { opts.forEach(function (o, i) { o.classList.toggle('act', i === act); }); }
+    function choose(v) {
+      hid.value = v;
+      btn.querySelector('.bss-dot').className = 'bss-dot ' + v.toLowerCase();
+      btn.querySelector('.bss-pri-lbl').textContent = v;
+      opts.forEach(function (o) {
+        var on = o.getAttribute('data-v') === v;
+        o.setAttribute('aria-selected', on ? 'true' : 'false');
+        o.querySelector('.bss-pri-tick').innerHTML = on ? '&#10003;' : '';
+      });
+      setOpen(false);
+    }
+    btn.addEventListener('click', function () { setOpen(!box.classList.contains('open')); });
+    opts.forEach(function (o) { o.addEventListener('click', function () { choose(o.getAttribute('data-v')); }); });
+    btn.addEventListener('keydown', function (e) {
+      var open = box.classList.contains('open');
+      if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!open) { setOpen(true); return; }
+        act = (act + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length; mark();
+      } else if ((e.key === 'Enter' || e.key === ' ') && open) {
+        e.preventDefault(); choose(opts[act].getAttribute('data-v'));
+      }
+    });
+    document.addEventListener('mousedown', function off(e) {
+      if (!box.isConnected) { document.removeEventListener('mousedown', off); return; }
+      if (!box.contains(e.target)) setOpen(false);
+    });
+  }
   function statusKind(s) {
     s = String(s || '').toLowerCase();
     if (s === 'placed' || s === 'offered') return 'ok';
@@ -243,6 +412,7 @@
   function coDate(iso) { return window.HRMSCompany ? window.HRMSCompany.date(iso, { time: false }) : iso; }
   function coDateTime(iso) { return window.HRMSCompany ? window.HRMSCompany.date(iso, { time: true }) : iso; }
   function fmtDate(s) { return s ? coDate(String(s).slice(0, 10)) : '—'; }
+  function todayIso() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function fmtDateTime(s) { return s ? coDateTime(String(s).replace('T', ' ').slice(0, 16)) : '—'; }
 
   /* Downloads a Bench Sales document (resume/DL/I-94) via fetch rather than a
@@ -312,6 +482,7 @@
       'position:sticky;top:0;z-index:2;background:var(--bg2,#141b26)}',
       '.bss-table td{padding:11px 14px;border-bottom:1px solid var(--border2,#1d2634);white-space:nowrap;text-align:center}',
       '#bs-table-wrap .bss-table th,#bs-table-wrap .bss-table td{text-align:left}',
+      '#bss-table-wrap .bss-sub-table th,#bss-table-wrap .bss-sub-table td{box-sizing:border-box;text-align:left!important;vertical-align:middle}',
       /* Tech Stack tends to run long (many comma-separated skills) — give it
          roughly double the width of a normal column, but still clip with an
          ellipsis rather than wrapping/stretching the table; the full value
@@ -327,6 +498,32 @@
       '.bss-badge.warn{background:rgba(245,158,11,.15);color:#f59e0b}',
       '.bss-badge.err{background:rgba(239,68,68,.15);color:#ef4444}',
       '.bss-badge.neutral{background:var(--bg3,#1c2433);color:var(--muted,#8a9bb8)}',
+      '.bss-badge.pri-high{background:rgba(239,68,68,.18);color:#ef4444}',
+      '.bss-badge.pri-medium{background:rgba(234,179,8,.2);color:#eab308}',
+      '.bss-badge.pri-low{background:rgba(148,163,184,.2);color:#94a3b8}',
+      /* Priority dropdown: coloured dot per level (High red, Medium yellow, Low gray) */
+      /* Priority tick shown right after the candidate name in the Staffing table */
+      '.bss-tick{display:inline-flex;vertical-align:-2px;margin-left:7px;position:relative;cursor:default}',
+      /* instant hover label: "High priority" / "Medium priority" / "Low priority" */
+      '.bss-tick::after{content:attr(data-tip);position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);z-index:60;',
+      'padding:4px 9px;border-radius:7px;background:var(--bg2,#141b26);border:1px solid currentColor;box-shadow:0 6px 18px rgba(0,0,0,.4);',
+      'font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden}',
+      '.bss-tick:hover::after{opacity:1;visibility:visible}',
+      '.bss-tick svg{width:17px;height:17px;display:block}',
+      '.bss-tick.high{color:#ef4444}.bss-tick.medium{color:#eab308}.bss-tick.low{color:#94a3b8}',
+      '.bss-dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}',
+      '.bss-dot.high{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.18)}',
+      '.bss-dot.medium{background:#eab308;box-shadow:0 0 0 3px rgba(234,179,8,.2)}',
+      '.bss-dot.low{background:#94a3b8;box-shadow:0 0 0 3px rgba(148,163,184,.2)}',
+      '.bss-pri{position:relative}',
+      '.bss-pri-btn{display:flex;align-items:center;gap:9px;text-align:left;cursor:pointer;min-height:36px}',
+      '.bss-pri-btn .bss-pri-car{margin-left:auto;opacity:.6;font-size:10px}',
+      '.bss-pri-menu{display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;padding:4px;',
+      'background:var(--bg2,#141b26);border:1px solid var(--border,#2a3446);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45)}',
+      '.bss-pri.open .bss-pri-menu{display:block}',
+      '.bss-pri-opt{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13px;color:var(--text,#e6edf7)}',
+      '.bss-pri-opt:hover,.bss-pri-opt.act{background:rgba(255,255,255,.07)}',
+      '.bss-pri-tick{width:14px;flex:none;color:var(--accent,#4f8ef7);font-size:12px}',
       '.bss-count{color:var(--muted,#8a9bb8);font-size:12px}',
       /* overlay + drawer/modal, mirrors .ob-ov / .ob-dw */
       '.bss-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9998;display:flex;justify-content:flex-end}',
@@ -338,6 +535,21 @@
       '.bss-dw-b{padding:22px;overflow-y:auto;flex:1}',
       '.bss-f{display:grid;grid-template-columns:1fr 1fr;gap:14px}',
       '.bss-f .full{grid-column:1/-1}',
+      '.bss-f>.bss-sec{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent,#4f8ef7);padding:10px 0 6px;border-bottom:1px solid var(--border2,#1d2634);margin-top:4px}',
+      '.bss-f>.bss-sec:first-child{margin-top:0;padding-top:0}',
+      '.bss-f>div{min-width:0}',
+      '.bss-f .bss-in,.bss-f .bss-sel{height:38px;padding:0 10px}',
+      '.bss-f input[type="file"]{width:100%!important;min-width:0!important;height:38px!important;padding:4px 8px!important;box-sizing:border-box!important;line-height:28px!important;overflow:hidden}',
+      '.bss-f input[type="file"]::file-selector-button{height:28px;margin-right:8px;border:1px solid var(--border,#2a3446);border-radius:6px;background:var(--bg3,#1c2433);color:var(--text,#e6edf7);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}',
+      '#bsam-resume,#bsam-i94,#bsam-dl,#bsam-certs,#bsam-certns{display:block;width:100%!important;max-width:100%!important}',
+      '#bsam-certlist-wrap,#bsam-certnlist-wrap{min-width:0}',
+      '.bss-f .bss-ta{padding:8px 10px}',
+      /* the Location picker is built by hrms-location-picker.js with its own look: match the other fields */
+      '.bss-f .hlp-box{background:var(--bg2,#141b26);border:1px solid var(--border,#2a3446);border-radius:8px;min-height:38px;padding:3px 8px;gap:5px}',
+      '.bss-f .hlp-box.open{border-color:var(--accent,#4f8ef7);box-shadow:none}',
+      '.bss-f .hlp-chip{font-size:11.5px;padding:2px 5px 2px 9px}',
+      '.bss-f .hlp-search{font-size:13px;padding:2px}',
+      '@media (max-width:560px){.bss-f{grid-template-columns:1fr}}',
       '.bss-lb{display:block;font-size:12px;color:var(--muted,#8a9bb8);margin-bottom:5px;font-weight:600}',
       '.bss-lb .req{color:#ef4444}',
       '.bss-row2{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border2,#1d2634);gap:12px}',
@@ -405,7 +617,15 @@
       '.bss-toolbar>.bss-btn,.bss-toolbar>div>.bss-btn{flex:1 1 auto;width:100%;text-align:center}',
       '.bss-toolbar>div{flex:1 1 auto}}',
       '@media (max-width:420px){#' + ID.root + '{padding:12px 10px}}',
-      '@media (max-width:768px){.bss-wrap{max-height:calc(100vh - 340px)}}',
+      '.bss-pg{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 8px;font-size:12.5px;color:var(--muted,#8a9bb8)}.bss-pgsp{flex:1}',
+      '.bss-pg button{min-width:30px;height:30px;padding:0 8px;background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:8px;color:var(--text,#e6edf7);font:inherit;font-size:12px;font-weight:600;cursor:pointer}',
+      '.bss-pg button:hover:not(:disabled){border-color:var(--accent,#4f8ef7);color:var(--accent,#4f8ef7)}.bss-pg button:disabled{opacity:.4;cursor:not-allowed}',
+      '.bss-pg button.cur{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff}',
+      '.bss-pg select{background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:8px;color:var(--text,#e6edf7);font:inherit;font-size:12px;padding:5px 6px}',
+      '@media (max-width:768px){.bss-wrap{max-height:calc(100vh - 340px)}',
+      /* clear the floating AI-assistant button and the chat bar so they never sit on the last rows / pager */
+      '#' + ID.root + '{padding-bottom:140px}',
+      '.bss-pg{justify-content:center}.bss-pgsp{display:none}}',
       '@media print{.sidebar,.topbar,.bss-toolbar{display:none!important}',
       '#' + ID.root + '{overflow:visible!important;padding:0!important;color:#000!important}',
       '.bss-wrap{border-color:#ccc!important;background:#fff!important;color:#000!important;max-height:none!important;overflow:visible!important}',
@@ -437,7 +657,7 @@
         .filter(function (c) { return c && c.key && known[c.key] && !seen[c.key] && (seen[c.key] = 1); })
         .map(function (c) { return { key: c.key, on: c.on !== false }; });
       defaultSalesColState().forEach(function (dc) {
-        if (!cols.some(function (c) { return c.key === dc.key; })) cols.push(dc);
+        if (!cols.some(function (c) { return c.key === dc.key; })) placeAfterLocation(cols, dc);
       });
     } else {
       cols = defaultSalesColState();
@@ -446,7 +666,7 @@
   }
   function saveSalesColPrefs() { try { localStorage.setItem(LS_SALES_COLS, JSON.stringify(state.sales.cols)); } catch (_) {} }
   function ensureSalesCols() { if (!state.sales.cols || !state.sales.cols.length) loadSalesColPrefs(); }
-  function shownSalesCols() { ensureSalesCols(); return state.sales.cols.filter(function (c) { return c.on; }); }
+  function shownSalesCols() { ensureSalesCols(); return state.sales.cols.filter(function (c) { return c.on && !colHidden(c.key); }); }
 
   /* ── Bench Sales — filtering helpers (Edit Filters drawer: Work
      Authorization + pre-defined + custom "contains", combined with the
@@ -464,6 +684,7 @@
     if (key === 'resume') return row.resumeHasFile ? 'Uploaded' : '';
     if (key === 'dlStateId') return row.dlStateIdHasFile ? 'Uploaded' : '';
     if (key === 'i94') return row.i94HasFile ? 'Uploaded' : '';
+    if (key === 'region') return regionLabel(row.region);
     if (key === 'certificates') return certNames(row).join(', ');
     if (key === 'certifications') return (row.certificationFiles || []).map(function (c) { return c.fileName; }).join(', ');
     var v = row[key];
@@ -477,6 +698,12 @@
       case 'noWorkAuth': return !r.workAuthorization;
       case 'hasI94': return !!r.i94HasFile;
       case 'missingI94': return !r.i94HasFile;
+      case 'priHigh': return (r.priority || 'Medium') === 'High';
+      case 'priMedium': return (r.priority || 'Medium') === 'Medium';
+      case 'priLow': return (r.priority || 'Medium') === 'Low';
+      case 'regUsa': return r.region === 'usa';
+      case 'regIndia': return r.region === 'india';
+      case 'regNone': return !r.region;
       default: return true;
     }
   }
@@ -509,7 +736,7 @@
   function filteredSalesRows() {
     var q = state.sales.search.trim().toLowerCase();
     return state.sales.rows.filter(function (r) {
-      if (q && ![r.name, r.techStack, r.email, r.contactNo, r.passportNo].concat(certNames(r))
+      if (q && ![r.name, r.techStack, r.location, r.email, r.contactNo, r.passportNo].concat(certNames(r))
         .some(function (v) { return String(v || '').toLowerCase().indexOf(q) !== -1; })) return false;
       if (state.sales.authFilter && state.sales.authFilter.indexOf(String(r.workAuthorization || '')) === -1) return false;
       if (state.sales.predef !== 'all' && !matchSalesPredef(r)) return false;
@@ -535,7 +762,15 @@
         '" data-dlname="' + esc(c.fileName || '') + '" title="Download ' + esc(c.fileName || 'certificate') + '">⬇ ' + esc(c.fileName || 'certificate') + '</button>';
     }).join(' ');
   }
+  // Check mark coloured by priority: High red, Medium yellow, Low gray.
+  function priorityTick(p) {
+    p = PRIORITIES.indexOf(p) >= 0 ? p : 'Medium';
+    return '<span class="bss-tick ' + p.toLowerCase() + '" data-tip="' + p + ' priority" aria-label="Priority: ' + p + '">' +
+      '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M3.5 10.5l4.2 4.2L16.5 5.5"/></svg></span>';
+  }
   function salesCell(row, key) {
+    if (key === 'name') return esc(row.name || '—') + priorityTick(row.priority);
     if (key === 'resume' || key === 'dlStateId' || key === 'i94') return fileCell(row, key);
     if (key === 'certificates') return certsCell(row);
     if (key === 'certifications') {
@@ -547,7 +782,49 @@
       }).join(' ');
     }
     if (key === 'workAuthorization') return row.workAuthorization ? badge(row.workAuthorization, 'neutral') : '—';
+    if (key === 'priority') return priorityBadge(row.priority);
+    if (key === 'region') return badge(regionLabel(row.region), 'neutral');
     return esc(row[key] || '—');
+  }
+
+  /* ── pagination (shared by Bench Sales and Bench Work Submissions) ───────── */
+  var PAGE_SIZES = [10, 25, 50, 100];
+  function pageSlice(st, rows) {
+    var pages = Math.max(1, Math.ceil(rows.length / st.pgSize));
+    if (st.pgNo > pages) st.pgNo = pages;
+    if (st.pgNo < 1) st.pgNo = 1;
+    var start = (st.pgNo - 1) * st.pgSize;
+    return { rows: rows.slice(start, start + st.pgSize), start: start, pages: pages, total: rows.length };
+  }
+  function pagerHtml(st, sl, kind) {
+    if (sl.total <= PAGE_SIZES[0]) return '';
+    var p = st.pgNo, nums = [];
+    var lo = Math.max(1, p - 2), hi = Math.min(sl.pages, lo + 4); lo = Math.max(1, hi - 4);
+    for (var i = lo; i <= hi; i++) nums.push(i);
+    return '<div class="bss-pg" data-pgk="' + kind + '"><span>' + (sl.start + 1) + '&ndash;' + (sl.start + sl.rows.length) + ' of ' + sl.total + '</span><span class="bss-pgsp"></span>' +
+      '<button type="button" data-pg="first"' + (p <= 1 ? ' disabled' : '') + '>&laquo;</button>' +
+      '<button type="button" data-pg="prev"' + (p <= 1 ? ' disabled' : '') + '>&lsaquo;</button>' +
+      nums.map(function (n) { return '<button type="button" data-pg="' + n + '"' + (n === p ? ' class="cur"' : '') + '>' + n + '</button>'; }).join('') +
+      '<button type="button" data-pg="next"' + (p >= sl.pages ? ' disabled' : '') + '>&rsaquo;</button>' +
+      '<button type="button" data-pg="last"' + (p >= sl.pages ? ' disabled' : '') + '>&raquo;</button>' +
+      '<select class="bss-psize">' + PAGE_SIZES.map(function (z) { return '<option' + (z === st.pgSize ? ' selected' : '') + '>' + z + '</option>'; }).join('') + '</select><span>per page</span></div>';
+  }
+  // Returns true when the click/change was a pager control (and re-renders the table).
+  function handlePager(e, st, pagesFn, refresh) {
+    var t = e.target;
+    if (!t || !t.closest) return false;
+    if (e.type === 'change') {
+      if (!t.classList.contains('bss-psize')) return false;
+      st.pgSize = Number(t.value) || 25; st.pgNo = 1; refresh(true); return true;
+    }
+    var b = t.closest('[data-pg]');
+    if (!b || b.disabled) return !!b;
+    var v = b.getAttribute('data-pg'), pages = pagesFn();
+    st.pgNo = v === 'first' ? 1 : v === 'last' ? pages : v === 'prev' ? st.pgNo - 1 : v === 'next' ? st.pgNo + 1 : Number(v);
+    refresh(true);
+    var w = b.closest('.bss-pg'); var host = w && w.parentNode;
+    if (host && host.scrollIntoView) host.scrollIntoView({ block: 'start' });
+    return true;
   }
 
   function buildSalesTableHtml() {
@@ -566,14 +843,15 @@
     var head = cols.map(function (c) {
       return '<th' + (c.key === 'techStack' ? ' class="bss-col-tech"' : '') + '>' + esc(salesColLabel(c.key)) + '</th>';
     }).join('');
-    var body = rows.map(function (r) {
+    var sl = pageSlice(state.sales, rows);
+    var body = sl.rows.map(function (r) {
       return '<tr class="bss-tr" data-id="' + r.id + '">' +
         cols.map(function (c) {
           return '<td' + (c.key === 'techStack' ? ' class="bss-col-tech"' : '') + '>' + salesCell(r, c.key) + '</td>';
         }).join('') +
       '</tr>';
     }).join('');
-    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>' + pagerHtml(state.sales, sl, 'sales');
   }
 
   function renderSales() {
@@ -616,7 +894,11 @@
     // Delegated on root, which persists across updateSalesTable()'s partial
     // refresh. File-download buttons stop propagation so a click on one
     // downloads the file instead of also opening the row's detail drawer.
+    root.addEventListener('change', function (e) {
+      handlePager(e, state.sales, null, updateSalesTable);
+    });
     root.addEventListener('click', function (e) {
+      if (handlePager(e, state.sales, function () { return pageSlice(state.sales, filteredSalesRows()).pages; }, updateSalesTable)) return;
       var dc = e.target && e.target.closest ? e.target.closest('[data-dlcertid]') : null;
       if (dc) { e.stopPropagation(); downloadCertificateFile(Number(dc.getAttribute('data-dlcertid')), Number(dc.getAttribute('data-certid')), dc.getAttribute('data-dlname')); return; }
       var dl = e.target && e.target.closest ? e.target.closest('[data-dlslug]') : null;
@@ -627,7 +909,8 @@
     });
   }
 
-  function updateSalesTable() {
+  function updateSalesTable(keepPage) {
+    if (!keepPage) state.sales.pgNo = 1;
     var wrap = document.getElementById('bs-table-wrap');
     if (wrap) wrap.innerHTML = buildSalesTableHtml();
     var countEl = document.querySelector('.bss-count');
@@ -645,7 +928,7 @@
     ensureSalesCols();
     closeSalesColumnsDrawer();
     // Work on a copy — nothing is committed until the user hits Save.
-    var working = state.sales.cols.map(function (c) { return { key: c.key, on: c.on }; });
+    var working = state.sales.cols.filter(function (c) { return !colHidden(c.key); }).map(function (c) { return { key: c.key, on: c.on }; });
 
     var ov = document.createElement('div');
     ov.id = ID.coldrawer;
@@ -732,10 +1015,10 @@
       '<div class="bss-dw bss-cd" role="dialog" aria-label="Edit Filters">' +
         '<div class="bss-dw-h"><h3>Edit Filters</h3><button class="bss-x" id="bs-fd-x" title="Close">×</button></div>' +
         '<div class="bss-fd-body">' +
-          '<div class="bss-fd-sec" style="margin-top:0">Work Authorization</div>' +
-          '<div class="bss-fd-bu" id="bs-fd-bu"></div>' +
+          '<div class="bss-fd-sec" style="margin-top:0' + (isIndiaRecruiter() ? ';display:none' : '') + '">Work Authorization</div>' +
+          '<div class="bss-fd-bu" id="bs-fd-bu"' + (isIndiaRecruiter() ? ' style="display:none"' : '') + '></div>' +
           '<div class="bss-fd-sec">Pre-Defined Filters</div>' +
-          '<div class="bss-fd-pd">' + SALES_PREDEF.map(function (p) {
+          '<div class="bss-fd-pd">' + SALES_PREDEF.filter(function (p) { return !(isIndiaRecruiter() && INDIA_HIDDEN_PREDEF[p[0]]) && !(REGION_PREDEF[p[0]] && !seesAllRegions()); }).map(function (p) {
             return '<label><input type="radio" name="bs-fd-predef" value="' + p[0] + '"' + (p[0] === predef ? ' checked' : '') + '>' + esc(p[1]) + '</label>';
           }).join('') + '</div>' +
           '<div class="bss-fd-sec">Custom Filters</div>' +
@@ -775,7 +1058,7 @@
     var cfList = ov.querySelector('#bs-fd-cf');
     function drawCf() {
       cfList.innerHTML = customs.map(function (c, i) {
-        return '<div class="bss-fd-cf"><select data-cfk="' + i + '">' + ALL_SALES_COLS.map(function (cc) {
+        return '<div class="bss-fd-cf"><select data-cfk="' + i + '">' + ALL_SALES_COLS.filter(function (cc) { return !colHidden(cc[0]); }).map(function (cc) {
           return '<option value="' + cc[0] + '"' + (cc[0] === c.key ? ' selected' : '') + '>' + esc(cc[1]) + '</option>';
         }).join('') + '</select>' +
         '<input data-cfv="' + i + '" placeholder="contains…" value="' + esc(c.val) + '">' +
@@ -873,18 +1156,20 @@
       line('Name', row.name),
       line('Tech Stack', row.techStack),
       line('Total Experience', row.experience),
+      line('Priority', row.priority || 'Medium'),
+      line('Location', row.location),
       line('Certifications', (row.certificationFiles || []).map(function (c) { return c.fileName; }).join(', ')),
       line('Certificates', certNames(row).join(', ')),
-      line('Work Authorization', row.workAuthorization),
+      isIndiaRecruiter() ? '' : line('Work Authorization', row.workAuthorization),
       line('Email', row.email),
       line('Contact No', row.contactNo),
       line('Date of Birth', row.dateOfBirth),
       line('Passport No', row.passportNo),
       line('Resume', row.resumeHasFile ? 'Attached' : 'Not attached'),
-      line('DL / State ID', row.dlStateIdHasFile ? 'Attached' : 'Not attached'),
-      line('I-94', row.i94HasFile ? 'Attached' : 'Not attached'),
+      isIndiaRecruiter() ? '' : line('DL / State ID', row.dlStateIdHasFile ? 'Attached' : 'Not attached'),
+      isIndiaRecruiter() ? '' : line('I-94', row.i94HasFile ? 'Attached' : 'Not attached'),
       '========================================',
-    ].join('\n');
+    ].filter(function (l) { return l !== ''; }).join('\n');
   }
   function closeSubmissionFormat() {
     var ov = document.getElementById('hrms-bs-subfmt');
@@ -951,20 +1236,22 @@
     ov.innerHTML =
       '<div class="bss-dw">' +
         '<div class="bss-dw-h"><h3>' + esc(row.name) + '</h3>' +
-          (row.workAuthorization ? badge(row.workAuthorization, 'neutral') : '') +
+          (row.workAuthorization && !isIndiaRecruiter() ? badge(row.workAuthorization, 'neutral') : '') +
           '<button class="bss-x" id="bsd-x">×</button></div>' +
         '<div class="bss-dw-b">' +
           row2('Tech Stack', row.techStack) +
           row2('Experience', row.experience) +
+          row2('Priority', row.priority || 'Medium') +
+          row2('Location', row.location) +
           salesCertsRow2(row) +
           row2('Mail Id', row.email) +
           row2('Contact No', row.contactNo) +
           row2('Date of Birth', row.dateOfBirth) +
           row2('Passport No', row.passportNo) +
-          row2('Work Authorization', row.workAuthorization) +
+          (isIndiaRecruiter() ? '' : row2('Work Authorization', row.workAuthorization)) +
           salesFileRow2(row, 'Resume', 'resume') +
-          salesFileRow2(row, 'DL (Optional)/State ID', 'dlStateId') +
-          salesFileRow2(row, 'I-94', 'i94') +
+          (isIndiaRecruiter() ? '' : salesFileRow2(row, 'DL (Optional)/State ID', 'dlStateId')) +
+          (isIndiaRecruiter() ? '' : salesFileRow2(row, 'I-94', 'i94')) +
           row2('Created By', row.createdBy) +
           '<div class="bss-act">' +
             '<button class="bss-btn" id="bsd-subfmt">📄 Submission Format</button>' +
@@ -1097,43 +1384,55 @@
         '<input class="bss-in" id="' + g.inputId + '" type="file" accept="' + DOC_ACCEPT + '" multiple>' +
         '<div style="font-size:11px;color:var(--muted,#8a9bb8);margin-top:4px">PDF or Word (DOC/DOCX), up to ' + MAX_UPLOAD_MB + ' MB each — <span id="' + g.countId + '">0 of ' + MAX_CERTIFICATES_PER_PROFILE + ' used</span>.</div>';
     }
-    function certsField() {
-      return '<div class="full">' +
+    function certsField(full) {
+      return '<div' + (full ? ' class="full"' : '') + '>' +
         '<label class="bss-lb">Certificates</label>' + certPicker(CERT_GROUPS[0]) +
       '</div>';
     }
     // Certifications: its own Choose Files picker, same as Certificates.
-    function certificationsField() {
-      return '<div class="full">' +
+    function certificationsField(full) {
+      return '<div' + (full ? ' class="full"' : '') + '>' +
         '<label class="bss-lb">Certifications</label>' + certPicker(CERT_GROUPS[1]) +
       '</div>';
     }
+
+    function secHead(t) { return '<div class="full bss-sec">' + esc(t) + '</div>'; }
+    var authField = '<div><label class="bss-lb">Work Authorization <span class="req">*</span></label><select class="bss-sel" id="bsam-auth"><option value="">Select…</option>' +
+      WORK_AUTH_TYPES.map(function (a) {
+        return '<option' + (authSel === a ? ' selected' : '') + '>' + a + '</option>';
+      }).join('') + '</select>' +
+      // "Other" reveals a free-text box; the typed value is what gets
+      // saved as workAuthorization (max 40 chars, the column's width).
+      '<input class="bss-in" id="bsam-auth-other" type="text" maxlength="40" placeholder="Specify work authorization" ' +
+        'value="' + esc(authOther) + '" style="margin-top:6px' + (authSel === 'Other' ? '' : ';display:none') + '">' +
+    '</div>';
+    var priorityField = '<div><label class="bss-lb">Priority</label>' + priorityPickerHtml(row.priority || 'Medium') + '</div>';
+    // Location is half-width beside Priority for USA; Recruiter (India) has no other field to pair it with, so it takes the row.
+    var locationField = '<div' + (isIndiaRecruiter() ? ' class="full"' : '') + '><label class="bss-lb">Location</label><div id="bsam-loc-host"></div><input type="hidden" id="bsam-location" value="' + esc(row.location || '') + '"></div>';
 
     ov.innerHTML =
       '<div class="bss-dw" style="width:min(680px,100%);height:auto;max-height:90vh;border-radius:14px;border:1px solid var(--border,#2a3446)">' +
         '<div class="bss-dw-h"><h3>' + (isEdit ? 'Edit Profile' : 'New Profile') + '</h3><button class="bss-x" id="bsam-x">×</button></div>' +
         '<div class="bss-dw-b"><div class="bss-f">' +
+          secHead('Personal') +
           field('bsam-name', 'Name', 'text', row.name, true) +
-          field('bsam-tech', 'Tech Stack', 'text', row.techStack, true) +
-          field('bsam-exp', 'Experience', 'text', row.experience, true) +
-          '<div><label class="bss-lb">Work Authorization <span class="req">*</span></label><select class="bss-sel" id="bsam-auth"><option value="">Select…</option>' +
-            WORK_AUTH_TYPES.map(function (a) {
-              return '<option' + (authSel === a ? ' selected' : '') + '>' + a + '</option>';
-            }).join('') + '</select>' +
-            // "Other" reveals a free-text box; the typed value is what gets
-            // saved as workAuthorization (max 40 chars, the column's width).
-            '<input class="bss-in" id="bsam-auth-other" type="text" maxlength="40" placeholder="Specify work authorization" ' +
-              'value="' + esc(authOther) + '" style="margin-top:6px' + (authSel === 'Other' ? '' : ';display:none') + '">' +
-          '</div>' +
           field('bsam-email', 'Mail Id', 'email', row.email, true) +
           field('bsam-contact', 'Contact No', 'text', row.contactNo, true) +
           field('bsam-dob', 'Date of Birth', 'date', row.dateOfBirth, true) +
-          field('bsam-passport', 'Passport No', 'text', row.passportNo, true) +
+          (isIndiaRecruiter() ? '' : authField) +
+          field('bsam-passport', 'Passport No', 'text', row.passportNo, !isIndiaRecruiter()) +   /* optional for Recruiter (India) */
+          (isIndiaRecruiter() ? priorityField : '') +
+          secHead('Professional') +
+          field('bsam-tech', 'Tech Stack', 'text', row.techStack, true) +
+          field('bsam-exp', 'Experience', 'text', row.experience, true) +
+          (isIndiaRecruiter() ? '' : priorityField) +
+          locationField +
+          secHead('Documents') +
           fileField('bsam-resume', 'Resume', row.resumeFileName, true, 'resume', 'resume') +
-          fileField('bsam-dl', 'DL (Optional)/State ID', row.dlStateIdFileName, false, 'dlStateId', 'dl-state-id') +
-          fileField('bsam-i94', 'I-94', row.i94FileName, true, 'i94', 'i94') +
-          certsField() +
-          certificationsField() +
+          (isIndiaRecruiter() ? '' : fileField('bsam-i94', 'I-94', row.i94FileName, true, 'i94', 'i94') +
+            fileField('bsam-dl', 'DL (Optional)/State ID', row.dlStateIdFileName, false, 'dlStateId', 'dl-state-id')) +
+          certsField(true) +
+          certificationsField(true) +
         '</div>' +
         '<div class="bss-act"><button class="bss-btn primary" id="bsam-save">' + (isEdit ? 'Save Changes' : 'Create Profile') + '</button>' +
         '<button class="bss-btn" id="bsam-cancel">Cancel</button></div>' +
@@ -1165,6 +1464,7 @@
       }
     });
     ['bsam-resume', 'bsam-dl', 'bsam-i94'].forEach(function (id) {
+      if (!ov.querySelector('#' + id)) return;     // I-94 is not on the Recruiter (India) form
       renderFileStatus(id);
       ov.querySelector('#' + id).addEventListener('change', function () { renderFileStatus(id); });
     });
@@ -1210,11 +1510,23 @@
         renderCertList();
       });
     });
-    ov.querySelector('#bsam-auth').addEventListener('change', function () {
+    wirePriorityPicker(ov);
+    if (ov.querySelector('#bsam-auth')) ov.querySelector('#bsam-auth').addEventListener('change', function () {
       var other = ov.querySelector('#bsam-auth-other');
       other.style.display = this.value === 'Other' ? '' : 'none';
       if (this.value === 'Other') other.focus();
     });
+    // Searchable multi-select (US states for the US recruiter, India cities for India, both for admins).
+    if (window.HRMSLocations) {
+      var locHidden = ov.querySelector('#bsam-location');
+      window.HRMSLocations.mount(ov.querySelector('#bsam-loc-host'), {
+        options: window.HRMSLocations.options(), values: locHidden.value, input: locHidden,
+        placeholder: window.HRMSLocations.region() === 'usa' ? 'Search states…' : 'Search locations…'
+      });
+    } else {
+      ov.querySelector('#bsam-loc-host').innerHTML = '<input class="bss-in" id="bsam-loc-fallback" value="' + esc(row.location || '') + '">';
+      ov.querySelector('#bsam-loc-fallback').addEventListener('input', function (ev) { ov.querySelector('#bsam-location').value = ev.target.value; });
+    }
     ov.querySelector('#bsam-x').addEventListener('click', closeOverlay);
     ov.querySelector('#bsam-cancel').addEventListener('click', closeOverlay);
 
@@ -1225,12 +1537,13 @@
         ['bsam-name', 'Name'], ['bsam-tech', 'Tech Stack'], ['bsam-exp', 'Experience'],
         ['bsam-auth', 'Work Authorization'], ['bsam-email', 'Mail Id'], ['bsam-contact', 'Contact No'],
         ['bsam-dob', 'Date of Birth'], ['bsam-passport', 'Passport No'],
-      ];
+      ].filter(function (q) { return !!ov.querySelector('#' + q[0]) && !(q[0] === 'bsam-passport' && isIndiaRecruiter()); });
       for (var r = 0; r < required.length; r++) {
         if (!v(required[r][0])) { e.textContent = required[r][1] + ' is required.'; return; }
       }
-      var auth = v('bsam-auth');
-      if (auth === 'Other') {
+      // India: the field is not on the form - an existing value is kept untouched.
+      var auth = ov.querySelector('#bsam-auth') ? v('bsam-auth') : (row.workAuthorization || '');
+      if (ov.querySelector('#bsam-auth') && auth === 'Other') {
         auth = v('bsam-auth-other');
         if (!auth) { e.textContent = 'Please specify the work authorization.'; return; }
       }
@@ -1242,7 +1555,7 @@
         { id: 'bsam-resume', prefix: 'resume', slug: 'resume', label: 'Resume', required: true },
         { id: 'bsam-dl', prefix: 'dlStateId', slug: 'dl-state-id', label: 'DL (Optional)/State ID', required: false },
         { id: 'bsam-i94', prefix: 'i94', slug: 'i94', label: 'I-94', required: true },
-      ];
+      ].filter(function (fi) { return !!ov.querySelector('#' + fi.id); });
       for (var i = 0; i < fileInputs.length; i++) {
         var inp = ov.querySelector('#' + fileInputs[i].id);
         var f = inp && inp.files && inp.files[0];
@@ -1269,7 +1582,7 @@
       var payload = {
         name: v('bsam-name'), techStack: v('bsam-tech'), experience: v('bsam-exp'),
         workAuthorization: auth, email: v('bsam-email'), contactNo: v('bsam-contact'),
-        dateOfBirth: v('bsam-dob') || null, passportNo: v('bsam-passport'),
+        dateOfBirth: v('bsam-dob') || null, passportNo: v('bsam-passport'), location: v('bsam-location'), priority: v('bsam-priority'),
       };
       // Text fields go first as JSON; then every file is sent on its own as
       // multipart (POST .../upload). One JSON body carrying all the PDFs as
@@ -1336,14 +1649,28 @@
     for (var i = 0; i < ALL_SUB_COLS.length; i++) if (ALL_SUB_COLS[i][0] === key) return ALL_SUB_COLS[i];
     return [key, key];
   }
-  function subColLabel(key) { return subColByKey(key)[1]; }
+  function subColLabel(key) {
+    if (isUsaRecruiter() && USA_SUB_LABELS[key]) return USA_SUB_LABELS[key];
+    return subColByKey(key)[1];
+  }
   function defaultSubColState() {
+    if (isIndiaRecruiter()) {
+      var inOrderI = {};
+      var listI = INDIA_SUB_ORDER.map(function (k) { inOrderI[k] = 1; return { key: k, on: true }; });
+      return listI.concat(ALL_SUB_COLS.filter(function (c) { return !inOrderI[c[0]]; }).map(function (c) { return { key: c[0], on: false }; }));
+    }
+    if (isUsaRecruiter()) {
+      var inOrder = {};
+      var list = USA_SUB_ORDER.map(function (k) { inOrder[k] = 1; return { key: k, on: true }; });
+      // every other column stays available in Manage Columns, switched off
+      return list.concat(ALL_SUB_COLS.filter(function (c) { return !inOrder[c[0]]; }).map(function (c) { return { key: c[0], on: false }; }));
+    }
     return DEFAULT_SUB_COLS.map(function (c) { return { key: c[0], on: true }; })
       .concat(OPTIONAL_SUB_COLS.map(function (c) { return { key: c[0], on: false }; }));
   }
   function loadSubColPrefs() {
     var saved = null;
-    try { saved = JSON.parse(localStorage.getItem(LS_SUB_COLS) || 'null'); } catch (_) {}
+    try { saved = JSON.parse(localStorage.getItem(lsSubKey()) || 'null'); } catch (_) {}
     var known = {}; ALL_SUB_COLS.forEach(function (c) { known[c[0]] = 1; });
     var cols;
     if (Array.isArray(saved) && saved.length) {
@@ -1352,16 +1679,16 @@
         .filter(function (c) { return c && c.key && known[c.key] && !seen[c.key] && (seen[c.key] = 1); })
         .map(function (c) { return { key: c.key, on: c.on !== false }; });
       defaultSubColState().forEach(function (dc) {
-        if (!cols.some(function (c) { return c.key === dc.key; })) cols.push(dc);
+        if (!cols.some(function (c) { return c.key === dc.key; })) placeAfterLocation(cols, dc);
       });
     } else {
       cols = defaultSubColState();
     }
     state.sub.cols = cols;
   }
-  function saveSubColPrefs() { try { localStorage.setItem(LS_SUB_COLS, JSON.stringify(state.sub.cols)); } catch (_) {} }
+  function saveSubColPrefs() { try { localStorage.setItem(lsSubKey(), JSON.stringify(state.sub.cols)); } catch (_) {} }
   function ensureSubCols() { if (!state.sub.cols || !state.sub.cols.length) loadSubColPrefs(); }
-  function shownSubCols() { ensureSubCols(); return state.sub.cols.filter(function (c) { return c.on; }); }
+  function shownSubCols() { ensureSubCols(); return state.sub.cols.filter(function (c) { return c.on && !colHidden(c.key); }); }
 
   var ICON_COLUMNS = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
     'stroke-width="1.8" style="vertical-align:-2px;margin-right:6px"><rect x="3" y="4" width="5.5" height="16" rx="1"/>' +
@@ -1398,9 +1725,12 @@
     });
     return out.sort();
   }
-  function subCellRaw(row, key) {
+  function subCellRaw(row, key, idx) {
+    if (key === 'sno') return idx == null ? '' : String(idx + 1);
+    if (key === 'submissionDate') return fmtDate(row.submissionDate);
     if (key === 'followUpVendor') return fmtDate(row.followUpVendor);
     if (key === 'interviewSchedule') return fmtDateTime(row.interviewSchedule);
+    if (key === 'region') return regionLabel(row.region);
     var v = row[key];
     return v == null ? '' : String(v);
   }
@@ -1410,6 +1740,9 @@
       case 'active': return s !== 'placed' && s !== 'rejected';
       case 'placed': return s === 'placed';
       case 'rejected': return s === 'rejected';
+      case 'regUsa': return r.region === 'usa';
+      case 'regIndia': return r.region === 'india';
+      case 'regNone': return !r.region;
       case 'interviewSoon': {
         var d = daysTo(r.interviewSchedule);
         return d != null && d >= 0 && d <= 7;
@@ -1431,6 +1764,7 @@
 
   /* ── Bench Submissions ────────────────────────────────────────────────── */
   function loadSubmissions() {
+    loadWorkTypes();
     state.sub.loading = true;
     state.sub.error = '';
     renderSubmissions();
@@ -1452,7 +1786,7 @@
     var st = state.sub.status;
     return state.sub.rows.filter(function (r) {
       if (st && r.status !== st) return false;
-      if (q && ![r.name, r.clientName, r.vendorPrimeVendor, r.vendorPersonName, r.implementationPartner]
+      if (q && ![r.name, r.recruiterName, r.location, r.clientName, r.vendorPrimeVendor, r.vendorPersonName, r.implementationPartner, r.candidateEmail, r.candidateContact, r.workType, r.visa, r.technology]
         .some(function (v) { return String(v || '').toLowerCase().indexOf(q) !== -1; })) return false;
       if (state.sub.clientFilter && state.sub.clientFilter.indexOf(String(r.clientName || '')) === -1) return false;
       if (state.sub.predef !== 'all' && !matchSubPredef(r)) return false;
@@ -1464,10 +1798,13 @@
     });
   }
 
-  function subCell(row, key) {
+  function subCell(row, key, idx) {
+    if (key === 'sno') return String((idx || 0) + 1);
+    if (key === 'submissionDate') return fmtDate(row.submissionDate);
     if (key === 'status') return badge(row.status, statusKind(row.status));
     if (key === 'followUpVendor') return fmtDate(row.followUpVendor);
     if (key === 'interviewSchedule') return fmtDateTime(row.interviewSchedule);
+    if (key === 'region') return badge(regionLabel(row.region), 'neutral');
     return esc(row[key] || '—');
   }
 
@@ -1485,9 +1822,10 @@
       return '<div class="bss-empty2"><div class="big">📋</div>Select at least one column in Manage Columns.</div>';
     }
     var head = cols.map(function (c) { return '<th>' + esc(subColLabel(c.key)) + '</th>'; }).join('');
-    var body = rows.map(function (r) {
+    var sl = pageSlice(state.sub, rows);
+    var body = sl.rows.map(function (r, ri) {
       return '<tr class="bss-tr" data-id="' + r.id + '">' +
-        cols.map(function (c) { return '<td>' + subCell(r, c.key) + '</td>'; }).join('') +
+        cols.map(function (c) { return '<td>' + subCell(r, c.key, sl.start + ri) + '</td>'; }).join('') +
       '</tr>';
     }).join('');
     return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
@@ -1500,7 +1838,7 @@
 
     var afc = activeSubFilterCount();
     root.innerHTML =
-      '<div class="bs-h"><h2>Bench Work Submissions</h2></div>' +
+      '<div class="bs-h"><h2>' + submissionsLabel() + '</h2></div>' +
       '<div class="bs-sub">Consultant profiles submitted to clients through a vendor, tracked through to interview and placement.</div>' +
       '<div class="bss-toolbar">' +
         '<input class="bss-in bss-search" id="bss-search" placeholder="Search name, client, vendor…" value="' + esc(state.sub.search) + '">' +
@@ -1520,7 +1858,7 @@
       '<div id="bss-table-wrap">' + buildTableHtml() + '</div>';
 
     var tt = document.querySelector('.topbar-title');
-    if (tt) tt.textContent = 'Bench Work Submissions';
+    if (tt) tt.textContent = submissionsLabel();
 
     var searchEl = root.querySelector('#bss-search');
     if (searchEl) searchEl.addEventListener('input', function (e) {
@@ -1542,14 +1880,19 @@
     if (newBtn) newBtn.addEventListener('click', function () { openSubmissionModal(null); });
 
     // Delegated on root, which persists across updateTable()'s partial refresh.
+    root.addEventListener('change', function (e) {
+      handlePager(e, state.sub, null, updateTable);
+    });
     root.addEventListener('click', function (e) {
+      if (handlePager(e, state.sub, function () { return pageSlice(state.sub, filteredRows()).pages; }, updateTable)) return;
       var tr = e.target && e.target.closest ? e.target.closest('.bss-tr') : null;
       if (!tr) return;
       openDrawer(Number(tr.getAttribute('data-id')));
     });
   }
 
-  function updateTable() {
+  function updateTable(keepPage) {
+    if (!keepPage) state.sub.pgNo = 1;
     var wrap = document.getElementById('bss-table-wrap');
     if (wrap) wrap.innerHTML = buildTableHtml();
     var countEl = document.querySelector('.bss-count');
@@ -1576,7 +1919,7 @@
     ensureSubCols();
     closeColumnsDrawer();
     // Work on a copy — nothing is committed until the user hits Save.
-    var working = state.sub.cols.map(function (c) { return { key: c.key, on: c.on }; });
+    var working = state.sub.cols.filter(function (c) { return !colHidden(c.key); }).map(function (c) { return { key: c.key, on: c.on }; });
 
     var ov = document.createElement('div');
     ov.id = ID.coldrawer;
@@ -1665,7 +2008,7 @@
           '<div class="bss-fd-sec" style="margin-top:0">Client Name</div>' +
           '<div class="bss-fd-bu" id="bss-fd-bu"></div>' +
           '<div class="bss-fd-sec">Pre-Defined Filters</div>' +
-          '<div class="bss-fd-pd">' + SUB_PREDEF.map(function (p) {
+          '<div class="bss-fd-pd">' + SUB_PREDEF.filter(function (p) { return !(REGION_PREDEF[p[0]] && !seesAllRegions()); }).map(function (p) {
             return '<label><input type="radio" name="bss-fd-predef" value="' + p[0] + '"' + (p[0] === predef ? ' checked' : '') + '>' + esc(p[1]) + '</label>';
           }).join('') + '</div>' +
           '<div class="bss-fd-sec">Custom Filters</div>' +
@@ -1705,8 +2048,8 @@
     var cfList = ov.querySelector('#bss-fd-cf');
     function drawCf() {
       cfList.innerHTML = customs.map(function (c, i) {
-        return '<div class="bss-fd-cf"><select data-cfk="' + i + '">' + ALL_SUB_COLS.map(function (cc) {
-          return '<option value="' + cc[0] + '"' + (cc[0] === c.key ? ' selected' : '') + '>' + esc(cc[1]) + '</option>';
+        return '<div class="bss-fd-cf"><select data-cfk="' + i + '">' + ALL_SUB_COLS.filter(function (cc) { return !colHidden(cc[0]); }).map(function (cc) {
+          return '<option value="' + cc[0] + '"' + (cc[0] === c.key ? ' selected' : '') + '>' + esc(subColLabel(cc[0])) + '</option>';
         }).join('') + '</select>' +
         '<input data-cfv="' + i + '" placeholder="contains…" value="' + esc(c.val) + '">' +
         '<button class="bss-fd-cfx" data-cfd="' + i + '" title="Remove">×</button></div>';
@@ -1742,8 +2085,8 @@
     var cols = shownSubCols();
     return {
       head: cols.map(function (c) { return subColLabel(c.key); }),
-      body: filteredRows().map(function (r) {
-        return cols.map(function (c) { return subCellRaw(r, c.key); });
+      body: filteredRows().map(function (r, ri) {
+        return cols.map(function (c) { return subCellRaw(r, c.key, ri); });
       }),
     };
   }
@@ -1783,7 +2126,7 @@
     var files = [
       { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>' },
       { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
-      { name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Bench Work Submissions" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+      { name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Work Submissions" sheetId="1" r:id="rId1"/></sheets></workbook>' },
       { name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>' },
       { name: 'xl/worksheets/sheet1.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + sr + '</sheetData></worksheet>' },
     ];
@@ -1854,12 +2197,20 @@
         '<div class="bss-dw-h"><h3>' + esc(row.name) + '</h3>' + badge(row.status, statusKind(row.status)) +
           '<button class="bss-x" id="bsd-x">×</button></div>' +
         '<div class="bss-dw-b">' +
+          row2('Submission Date', fmtDate(row.submissionDate)) + row2('Technology', row.technology) +
+          row2('Recruiter Name', row.recruiterName) +
           row2('Client Name', row.clientName) +
-          row2('Vendor / Prime Vendor', row.vendorPrimeVendor) +
-          row2('Vendor person Name/Client', row.vendorPersonName) +
-          row2('Vendor Email', row.vendorEmail) +
-          row2('Vendor Contact', row.vendorContact) +
-          row2('Implementation Partner', row.implementationPartner) +
+          row2('Location', row.location) +
+          row2('Candidate Contact', row.candidateContact) +
+          row2('Candidate Email', row.candidateEmail) +
+          (isIndiaRecruiter() ? '' :
+            row2('Vendor / Prime Vendor', row.vendorPrimeVendor) +
+            row2('Vendor person Name/Client', row.vendorPersonName) +
+            row2('Vendor Email', row.vendorEmail) +
+            row2('Vendor Contact', row.vendorContact) +
+            row2('Implementation Partner', row.implementationPartner)) +
+          row2('Type of Work', row.workType) +
+          (isIndiaRecruiter() ? '' : row2('Visa', row.visa)) +
           row2('Rate', row.rate) +
           row2('Role & Responsibilities', row.roleResponsibilities) +
           row2('Follow up — Vendor', fmtDate(row.followUpVendor)) +
@@ -1906,6 +2257,11 @@
     closeOverlay();
     var isEdit = !!row;
     row = row || {};
+    // India submissions carry the candidate's contact/email instead of vendor details
+    // (an admin editing a row that belongs to the India team gets the same form).
+    var indiaForm = isIndiaRecruiter() || row.region === 'india';
+    // Visa uses the Work Authorization choices; a saved value outside the list is a custom "Other".
+    var visaSel = !row.visa ? '' : (WORK_AUTH_TYPES.indexOf(row.visa) !== -1 ? row.visa : 'Other');
     var ov = document.createElement('div');
     ov.id = ID.modal;
     ov.className = 'bss-ov';
@@ -1922,24 +2278,50 @@
         '</div>';
     }
 
+    // Labels follow the USA tracking sheet for Recruiter (USA); other roles keep the existing names.
+    function L(key, dflt) { return isUsaRecruiter() && USA_SUB_LABELS[key] ? USA_SUB_LABELS[key] : dflt; }
+    function secHead(t) { return '<div class="full bss-sec">' + esc(t) + '</div>'; }
+    var workTypeField = '<div><label class="bss-lb">Type of Work <span class="req">*</span></label><select class="bss-sel" id="bsm-worktype"><option value="">Select Type of Work</option>' +
+      (row.workType && workTypeChoices(indiaForm).indexOf(row.workType) === -1 ? [row.workType] : []).concat(workTypeChoices(indiaForm)).map(function (t) {
+        return '<option' + (row.workType === t ? ' selected' : '') + '>' + esc(t) + '</option>';
+      }).join('') + '</select></div>';
+    var techField = '<div class="full"><label class="bss-lb">Technology <span class="req">*</span></label><div id="bsm-tech-host"></div>' +
+      '<input type="hidden" id="bsm-tech" value="' + esc(row.technology || '') + '"></div>';
+    var visaField = indiaForm ? '' :
+      '<div><label class="bss-lb">Visa <span class="req">*</span></label><select class="bss-sel" id="bsm-visa"><option value="">Select Visa</option>' +
+        WORK_AUTH_TYPES.map(function (a) { return '<option' + (visaSel === a ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select>' +
+        '<input class="bss-in" id="bsm-visa-other" type="text" maxlength="40" placeholder="Specify visa" value="' + esc(visaSel === 'Other' ? row.visa : '') + '" style="margin-top:6px;' + (visaSel === 'Other' ? '' : 'display:none') + '"></div>';
+
     ov.innerHTML =
       '<div class="bss-dw" style="width:min(680px,100%);height:auto;max-height:90vh;border-radius:14px;border:1px solid var(--border,#2a3446)">' +
         '<div class="bss-dw-h"><h3>' + (isEdit ? 'Edit Submission' : 'New Submission') + '</h3><button class="bss-x" id="bsm-x">×</button></div>' +
         '<div class="bss-dw-b"><div class="bss-f">' +
-          field('bsm-name', 'Name', 'text', row.name, true) +
-          field('bsm-client', 'Client Name', 'text', row.clientName, true) +
-          field('bsm-vendor', 'Vendor / Prime Vendor', 'text', row.vendorPrimeVendor, true) +
-          field('bsm-vperson', 'Vendor person Name/Client', 'text', row.vendorPersonName, true) +
-          field('bsm-vemail', 'Vendor Email', 'email', row.vendorEmail, true) +
-          field('bsm-vcontact', 'Vendor contact', 'text', row.vendorContact, true) +
-          field('bsm-impl', 'Implementation Partner', 'text', row.implementationPartner, true) +
-          field('bsm-rate', 'Rate', 'text', row.rate, true) +
-          '<div><label class="bss-lb">Submission Status <span class="req">*</span></label><select class="bss-sel" id="bsm-status">' +
+          secHead('Candidate') +
+          field('bsm-sdate', 'Submission Date', 'date', row.submissionDate || todayIso()) +
+          field('bsm-name', 'Candidate Name', 'text', row.name, true) +
+          techField +
+          field('bsm-ccontact', 'Candidate Contact', 'text', row.candidateContact, false) +
+          field('bsm-cemail', 'Candidate Email', 'email', row.candidateEmail, true) +
+          (indiaForm ? field('bsm-client', 'Client Name', 'text', row.clientName, false) + workTypeField : visaField + workTypeField) +
+          (indiaForm ? '' :
+            secHead('Vendor') +
+            field('bsm-vendor', L('vendorPrimeVendor', 'Vendor / Prime Vendor'), 'text', row.vendorPrimeVendor, true) +
+            field('bsm-vperson', L('vendorPersonName', 'Vendor person Name/Client'), 'text', row.vendorPersonName, true) +
+            field('bsm-vemail', L('vendorEmail', 'Vendor Email'), 'email', row.vendorEmail, true) +
+            field('bsm-vcontact', L('vendorContact', 'Vendor contact'), 'text', row.vendorContact, true) +
+            field('bsm-impl', 'Implementation Partner', 'text', row.implementationPartner, true) +
+            field('bsm-rate', 'Rate', 'text', row.rate, true)) +
+          secHead('Submission') +
+          (indiaForm ? '' : field('bsm-client', L('clientName', 'Client Name'), 'text', row.clientName, false)) +
+          '<div><label class="bss-lb">Location</label><div id="bsm-loc-host"></div><input type="hidden" id="bsm-location" value="' + esc(row.location || '') + '"></div>' +
+          (indiaForm ? field('bsm-rate', 'Rate', 'text', row.rate, true) : '') +
+          '<div><label class="bss-lb">Recruiter Name</label><input class="bss-in" id="bsm-recruiter" type="text" placeholder="Recruiter name" value="' + esc(row.recruiterName || sessionName()) + '"></div>' +
+          '<div><label class="bss-lb">' + esc(L('status', 'Submission Status')) + ' <span class="req">*</span></label><select class="bss-sel" id="bsm-status">' +
             SUBMISSION_STATUSES.map(function (s) {
               return '<option' + ((row.status || 'Submitted') === s ? ' selected' : '') + '>' + s + '</option>';
             }).join('') + '</select></div>' +
+          field('bsm-interview', isUsaRecruiter() ? 'Interview Update' : 'Interview Schedule (Follow up to candidate)', 'datetime-local', row.interviewSchedule) +
           field('bsm-followup', 'Follow up - Vendor', 'date', row.followUpVendor) +
-          field('bsm-interview', 'Interview Schedule (Follow up to candidate)', 'datetime-local', row.interviewSchedule) +
           field('bsm-role', 'Role & Responsibilities', 'textarea', row.roleResponsibilities, false, true) +
         '</div>' +
         '<div class="bss-act"><button class="bss-btn primary" id="bsm-save">' + (isEdit ? 'Save Changes' : 'Create Submission') + '</button>' +
@@ -1949,33 +2331,82 @@
     document.body.appendChild(ov);
 
     ov.addEventListener('click', function (e) { if (e.target === ov) closeOverlay(); });
+    // Technology: searchable multi-select (several allowed; a typed-in technology can be added too).
+    if (ov.querySelector('#bsm-tech-host')) {
+      var techHidden = ov.querySelector('#bsm-tech');
+      if (window.HRMSLocations) {
+        window.HRMSLocations.mount(ov.querySelector('#bsm-tech-host'), {
+          options: TECH_GROUPS.reduce(function (all, g) { return all.concat(g[1]); }, []), values: techHidden.value, input: techHidden,
+          placeholder: 'Search and select technologies…', allowCustom: true, noun: 'technology'
+        });
+      } else {
+        ov.querySelector('#bsm-tech-host').innerHTML = '<input class="bss-in" type="text" placeholder="Technologies, separated by commas" value="' + esc(techHidden.value) + '">';
+        ov.querySelector('#bsm-tech-host input').addEventListener('input', function () { techHidden.value = this.value; });
+      }
+    }
+    // Searchable multi-select (US states for the US recruiter, India cities for India, both for admins).
+    if (window.HRMSLocations) {
+      var locHidden = ov.querySelector('#bsm-location');
+      window.HRMSLocations.mount(ov.querySelector('#bsm-loc-host'), {
+        options: window.HRMSLocations.options(), values: locHidden.value, input: locHidden,
+        placeholder: window.HRMSLocations.region() === 'usa' ? 'Search states…' : 'Search locations…'
+      });
+    } else {
+      ov.querySelector('#bsm-loc-host').innerHTML = '<input class="bss-in" id="bsm-loc-fallback" value="' + esc(row.location || '') + '">';
+      ov.querySelector('#bsm-loc-fallback').addEventListener('input', function (ev) { ov.querySelector('#bsm-location').value = ev.target.value; });
+    }
+    if (ov.querySelector('#bsm-visa')) ov.querySelector('#bsm-visa').addEventListener('change', function () {
+      var o = ov.querySelector('#bsm-visa-other'); o.style.display = this.value === 'Other' ? '' : 'none';
+      if (this.value === 'Other') o.focus();
+    });
     ov.querySelector('#bsm-x').addEventListener('click', closeOverlay);
     ov.querySelector('#bsm-cancel').addEventListener('click', closeOverlay);
 
     ov.querySelector('#bsm-save').addEventListener('click', function () {
       var e = ov.querySelector('#bsm-e');
       var v = function (id) { return ov.querySelector('#' + id).value.trim(); };
-      var required = [
-        ['bsm-name', 'Name'], ['bsm-client', 'Client Name'], ['bsm-vendor', 'Vendor / Prime Vendor'],
+      var required = indiaForm ? [
+        ['bsm-name', 'Candidate Name'], ['bsm-tech', 'Technology'],
+        ['bsm-cemail', 'Candidate Email'], ['bsm-worktype', 'Type of Work'], ['bsm-rate', 'Rate'],
+      ] : [
+        ['bsm-name', 'Candidate Name'], ['bsm-tech', 'Technology'],
+        ['bsm-cemail', 'Candidate Email'], ['bsm-vendor', 'Vendor / Prime Vendor'],
         ['bsm-vperson', 'Vendor person Name/Client'], ['bsm-vemail', 'Vendor Email'],
-        ['bsm-vcontact', 'Vendor contact'], ['bsm-impl', 'Implementation Partner'], ['bsm-rate', 'Rate'],
+        ['bsm-vcontact', 'Vendor contact'], ['bsm-impl', 'Implementation Partner'], ['bsm-worktype', 'Type of Work'], ['bsm-rate', 'Rate'],
       ];
       for (var i = 0; i < required.length; i++) {
         if (!v(required[i][0])) { e.textContent = required[i][1] + ' is required.'; return; }
       }
-      if (!isValidEmail(v('bsm-vemail'))) {
+      var techVal = v('bsm-tech');
+      if (!techVal) { e.textContent = 'Technology is required.'; return; }
+      var visaVal = '';
+      if (!indiaForm) {
+        visaVal = v('bsm-visa') === 'Other' ? v('bsm-visa-other') : v('bsm-visa');
+        if (!visaVal) { e.textContent = (v('bsm-visa') === 'Other' ? 'Please specify the visa' : 'Visa is required') + '.'; return; }
+      }
+      if (!isValidEmail(v('bsm-cemail'))) {
+        e.textContent = 'Candidate Email must be a valid email address (e.g. name@example.com).'; return;
+      }
+      if (!indiaForm && !isValidEmail(v('bsm-vemail'))) {
         e.textContent = 'Vendor Email must be a valid email address (e.g. name@example.com).'; return;
       }
       var btn = ov.querySelector('#bsm-save');
       btn.disabled = true;
       e.textContent = '';
       var payload = {
-        name: v('bsm-name'), clientName: v('bsm-client'), vendorPrimeVendor: v('bsm-vendor'),
-        vendorPersonName: v('bsm-vperson'), vendorEmail: v('bsm-vemail'), vendorContact: v('bsm-vcontact'),
-        implementationPartner: v('bsm-impl'), rate: v('bsm-rate'), status: v('bsm-status'),
+        name: v('bsm-name'), clientName: v('bsm-client'),
+        workType: v('bsm-worktype'), rate: v('bsm-rate'), status: v('bsm-status'),
         followUpVendor: v('bsm-followup') || null, interviewSchedule: v('bsm-interview') || null,
-        roleResponsibilities: v('bsm-role'),
+        roleResponsibilities: v('bsm-role'), location: v('bsm-location'), recruiterName: v('bsm-recruiter'),
       };
+      payload.candidateContact = v('bsm-ccontact'); payload.candidateEmail = v('bsm-cemail');
+      if (!indiaForm) {
+        payload.visa = visaVal;
+        payload.vendorPrimeVendor = v('bsm-vendor'); payload.vendorPersonName = v('bsm-vperson');
+        payload.vendorEmail = v('bsm-vemail'); payload.vendorContact = v('bsm-vcontact');
+        payload.implementationPartner = v('bsm-impl');
+      }
+      payload.technology = techVal; payload.submissionDate = v('bsm-sdate') || null;
       var req = isEdit
         ? api('/recruit/bench-submissions/' + row.id, { method: 'PUT', body: payload })
         : api('/recruit/bench-submissions', { method: 'POST', body: payload });
@@ -2015,7 +2446,7 @@
     submissions.className = 'nav-item';
     submissions.id = 'hrms-bench-submissions-link';
     submissions.href = '/recruit/bench-submissions';
-    submissions.innerHTML = '<span class="nav-icon">' + ICON_SUBMIT + '</span>Bench Work Submissions';
+    submissions.innerHTML = '<span class="nav-icon">' + ICON_SUBMIT + '</span>' + submissionsLabel();
     jobBoard.parentNode.insertBefore(submissions, jobBoard.nextSibling);
 
     var sales = document.createElement('a');
@@ -2175,7 +2606,7 @@
       // React can write its own title ("Recruit") a few milliseconds after our
       // render set this page's name, and which one sticks is a race. Put ours
       // back on every check for as long as it is wrong.
-      var ownTitle = page === 'submissions' ? 'Bench Work Submissions' : 'Bench Sales';
+      var ownTitle = page === 'submissions' ? submissionsLabel() : 'Bench Sales';
       var ttOwn = document.querySelector('.topbar-title');
       if (ttOwn && ttOwn.textContent !== ownTitle) ttOwn.textContent = ownTitle;
       updateActiveNav();
