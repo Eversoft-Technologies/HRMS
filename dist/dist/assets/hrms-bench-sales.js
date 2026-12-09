@@ -50,11 +50,11 @@
   'use strict';
 
   // The submissions screen is called "Work Submissions" for both recruiter roles
-  // (India and USA); every other role keeps the existing "Bench Work Submissions".
+  // (all roles).
   function submissionsLabel() {
     var r = '';
     try { r = String(localStorage.getItem('hrms_role_name') || '').trim(); } catch (_) {}
-    return (r === 'Recruiter (India)' || r === 'Recruiter (USA)') ? 'Work Submissions' : 'Bench Work Submissions';
+    return 'Work Submissions';
   }
 
   // Recruiter (India) does not use Work Authorization, I-94 or DL / State ID (US items):
@@ -482,6 +482,7 @@
       'position:sticky;top:0;z-index:2;background:var(--bg2,#141b26)}',
       '.bss-table td{padding:11px 14px;border-bottom:1px solid var(--border2,#1d2634);white-space:nowrap;text-align:center}',
       '#bs-table-wrap .bss-table th,#bs-table-wrap .bss-table td{text-align:left}',
+      '#bss-table-wrap .bss-sub-table th,#bss-table-wrap .bss-sub-table td{box-sizing:border-box;text-align:left!important;vertical-align:middle}',
       /* Tech Stack tends to run long (many comma-separated skills) — give it
          roughly double the width of a normal column, but still clip with an
          ellipsis rather than wrapping/stretching the table; the full value
@@ -1827,7 +1828,7 @@
         cols.map(function (c) { return '<td>' + subCell(r, c.key, sl.start + ri) + '</td>'; }).join('') +
       '</tr>';
     }).join('');
-    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>' + pagerHtml(state.sub, sl, 'sub');
+    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
   function renderSubmissions() {
@@ -2125,7 +2126,7 @@
     var files = [
       { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>' },
       { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
-      { name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Bench Work Submissions" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+      { name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Work Submissions" sheetId="1" r:id="rId1"/></sheets></workbook>' },
       { name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>' },
       { name: 'xl/worksheets/sheet1.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + sr + '</sheetData></worksheet>' },
     ];

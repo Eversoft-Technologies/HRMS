@@ -15,7 +15,7 @@ from django.test import TestCase, Client
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 django.setup()
 
-from api.models import AppUser, GeoFence, Shift, ShiftAssignment
+from api.models import AppUser, GeoFence, Shift, ShiftAssignment, UserProfile
 
 
 class AttendanceAdminApiTests(TestCase):
@@ -114,6 +114,22 @@ class AttendanceAdminApiTests(TestCase):
         self.assertEqual(assignment.effective_from, date(2026, 2, 1))
         self.assertEqual(assignment.effective_to, date(2026, 2, 28))
         self.assertEqual(assignment.timezone, 'IST')
+
+    def test_updating_employee_name_from_assignment_editor(self):
+        person = 'person@example.com'
+        AppUser.objects.create(email=person, full_name='Old Name', password='x')
+
+        resp = self.client.put(
+            f'/api/users/{person}',
+            data=json.dumps({'name': 'New Employee Name'}),
+            content_type='application/json',
+            HTTP_X_USER_EMAIL=self.admin,
+        )
+        self.assertEqual(resp.status_code, 200, resp.content[:300])
+        self.assertEqual(AppUser.objects.get(email=person).full_name, 'New Employee Name')
+        profile = UserProfile.objects.get(email=person)
+        self.assertEqual(profile.first_name, 'New')
+        self.assertEqual(profile.last_name, 'Employee Name')
 
     def test_an_assigned_shift_wins_over_the_default(self):
         """The whole point of assignment: it must drive late/overtime maths."""

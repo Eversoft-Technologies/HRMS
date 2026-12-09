@@ -706,7 +706,7 @@
         return '<tr><td style="font-size:12.5px;font-weight:500">' + esc(p.name) +
             (p.description ? '<div style="font-size:11px;color:var(--text3)">' + esc(p.description) + '</div>' : '') + '</td>' +
           '<td><code class="hrms-rbac-code">' + esc(p.code) + '</code></td>' +
-          '<td>' + (p.group ? '<span class="badge purple">' + esc(p.group) + '</span>' : '<span style="color:var(--text3)">— ungrouped —</span>') + '</td>' +
+          '<td>' + (p.group ? '<span class="badge purple"><span class="hrms-rbac-badge-label">' + esc(p.group) + '</span></span>' : '<span style="color:var(--text3)">— ungrouped —</span>') + '</td>' +
           '<td style="font-size:11px;color:var(--text3)">' + esc(p.module || '—') + '</td>' +
           '<td>' + statusBadge(p.isActive) + '</td>' +
           '<td><div class="hrms-rbac-actions">' +
@@ -1135,9 +1135,20 @@
       '.hrms-rbac-groups-table th:nth-child(2),.hrms-rbac-groups-table th:nth-child(3),.hrms-rbac-groups-table th:nth-child(4),.hrms-rbac-groups-table td:nth-child(2),.hrms-rbac-groups-table td:nth-child(3),.hrms-rbac-groups-table td:nth-child(4){text-align:center;}' +
       '.hrms-rbac-groups-table td:nth-child(2) .badge,.hrms-rbac-groups-table td:nth-child(3) .badge,.hrms-rbac-groups-table td:nth-child(4) .badge{display:inline-flex;align-items:center;justify-content:center;width:96px;}' +
       '.hrms-rbac-groups-table .hrms-rbac-actions{gap:10px;flex-wrap:nowrap;}' +
+      '.hrms-rbac-permissions-table{table-layout:fixed;min-width:1200px;}' +
+      '.hrms-rbac-permissions-table th:nth-child(1),.hrms-rbac-permissions-table td:nth-child(1){width:21%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(2),.hrms-rbac-permissions-table td:nth-child(2){width:22%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(3),.hrms-rbac-permissions-table td:nth-child(3){width:18%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(4),.hrms-rbac-permissions-table td:nth-child(4){width:10%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(5),.hrms-rbac-permissions-table td:nth-child(5){width:12%;}' +
+      '.hrms-rbac-permissions-table th:nth-child(6),.hrms-rbac-permissions-table td:nth-child(6){width:17%;}' +
       '.hrms-rbac-permissions-table th:nth-child(2),.hrms-rbac-permissions-table th:nth-child(3),.hrms-rbac-permissions-table th:nth-child(4),.hrms-rbac-permissions-table th:nth-child(5),.hrms-rbac-permissions-table td:nth-child(2),.hrms-rbac-permissions-table td:nth-child(3),.hrms-rbac-permissions-table td:nth-child(4),.hrms-rbac-permissions-table td:nth-child(5){text-align:center;}' +
-      '.hrms-rbac-permissions-table td:nth-child(3) .badge,.hrms-rbac-permissions-table td:nth-child(5) .badge{display:inline-flex;align-items:center;justify-content:center;width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
-      '.hrms-rbac-permissions-table .hrms-rbac-actions{gap:10px;flex-wrap:nowrap;}' +
+      '.hrms-rbac-permissions-table td:nth-child(2) .hrms-rbac-code{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:220px;height:26px;padding:1px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;}' +
+      '.hrms-rbac-permissions-table td:nth-child(5) .badge{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:96px;height:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;}' +
+      '.hrms-rbac-permissions-table td:nth-child(3) .badge{display:inline-flex;align-items:center;justify-content:flex-start;box-sizing:border-box;width:180px;height:26px;gap:5px;padding:0 8px;overflow:hidden;white-space:nowrap;vertical-align:middle;}' +
+      '.hrms-rbac-permissions-table .hrms-rbac-badge-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+      '.hrms-rbac-permissions-table .hrms-rbac-actions{gap:6px;flex-wrap:nowrap;}' +
+      '.hrms-rbac-permissions-table .hrms-rbac-actions .btn-sm{padding-left:8px;padding-right:8px;}' +
       '.hrms-rbac-del{color:var(--danger)!important;}' +
       '.hrms-rbac-av{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent2,#7c5cfc),var(--accent));color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;}' +
       '.hrms-rbac-form{margin-bottom:14px;}' +
