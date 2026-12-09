@@ -165,7 +165,7 @@
       '@media (max-width:640px){.ptax-regimes{grid-template-columns:1fr}.ptax-num{width:100px}}',
       '.ptax-reg{border:1px solid var(--border2);border-radius:10px;padding:14px;background:var(--bg2);transition:box-shadow .2s ease,border-color .2s ease}',
       '.ptax-reg.on{border-color:var(--border2);box-shadow:none}',
-      '.ptax-reg.on:hover{box-shadow:0 10px 26px rgba(0,0,0,.28);border-color:var(--border2)}',
+      '.ptax-reg.on:hover{box-shadow:0 10px 26px rgba(0,0,0,.28);border-color:color-mix(in srgb,var(--accent) 20%,var(--border2))!important}',
       '.ptax-reg h4{margin:0 0 4px;font-size:14px}',
       '.ptax-reg .big{font-size:22px;font-weight:700;margin:6px 0 2px}',
       '.ptax-reg .lower{color:var(--success);font-size:11.5px;font-weight:700}',
