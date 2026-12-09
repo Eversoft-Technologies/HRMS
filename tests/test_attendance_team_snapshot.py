@@ -87,12 +87,17 @@ class TeamSnapshotTests(TestCase):
         order = [r['status'] for r in self._get()]
         self.assertEqual(order, sorted(order, key=lambda s: {'In Office': 0, 'Remote': 1, 'In Break': 2, 'Offline': 3, 'Absent': 4}.get(s, 9)))
 
-    def test_yesterdays_session_that_is_not_a_night_shift_is_offline(self):
+    def test_yesterdays_day_shift_session_keeps_running_until_the_next_window_opens(self):
+        # Nothing checks anyone out by itself: a day-shift session left open
+        # past midnight is still "In Office" (overtime keeps counting) …
         EmployeeAttendance.objects.filter(email='user0@example.com').update(
             shift_id=Shift.objects.get(name='Day').id)
-        views._team_snapshot_reset()
-        rows = {r['email']: r for r in self._get()}
-        self.assertEqual(rows['user0@example.com']['status'], 'Offline')
+        today = local_now().date()
+        for hour, expected in ((0, 'In Office'), (2, 'In Office'), (7, 'Offline')):   # window opens 05:00
+            views._team_snapshot_reset()
+            with patch('api.views.local_now', return_value=datetime.combine(today, datetime.min.time()) + timedelta(hours=hour)):
+                rows = {r['email']: r for r in self._get()}
+            self.assertEqual(rows['user0@example.com']['status'], expected, hour)
 
     def test_a_change_shows_up_within_a_second_not_a_poll_interval(self):
         before = {r['email']: r['status'] for r in self._get()}

@@ -1,0 +1,1836 @@
+/* ============================================================================
+   Phones and small tablets.
+   The page was a desktop layout squeezed into one column: nearly 11,000px
+   tall on a phone, every card full width and full height, no way to reach the
+   menu. This block makes it a phone layout:
+     - a menu button in the header that opens the links and "Book a demo";
+     - smaller headings, text and section spacing;
+     - cards two across where they are short (modules, stats, role lists) and
+       compact rows where they are wordy (roles, features, steps);
+     - the dashboard preview trimmed so nothing in it is cut off.
+   ============================================================================ */
+.navbtn {
+  display: none;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+  padding: 0;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+}
+.navbtn i {
+  display: block;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--teal-d);
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.2s;
+}
+.navbtn[aria-expanded='true'] i:nth-child(1) {
+  transform: translateY(6px) rotate(45deg);
+}
+.navbtn[aria-expanded='true'] i:nth-child(2) {
+  opacity: 0;
+}
+.navbtn[aria-expanded='true'] i:nth-child(3) {
+  transform: translateY(-6px) rotate(-45deg);
+}
+.mnav {
+  display: none;
+}
+@media (max-width: 1020px) {
+  .navbtn {
+    display: grid;
+  }
+  header .header-cta {
+    margin-left: 0;
+  }
+  header .hbook + .header-cta {
+    margin-left: 0;
+  }
+  .mnav:not([hidden]) {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    max-height: calc(100vh - 70px);
+    overflow: auto;
+    display: grid;
+    gap: 2px;
+    padding: 10px 18px 18px;
+    background: #fff;
+    border-top: 1px solid var(--line);
+    box-shadow: 0 24px 40px -24px rgba(20, 96, 170, 0.45);
+    animation: mnav 0.25s var(--ease);
+  }
+  .mnav a {
+    padding: 13px 6px;
+    font-family: var(--head);
+    font-weight: 600;
+    font-size: 15.5px;
+    color: var(--ink);
+    border-bottom: 1px solid var(--line);
+  }
+  .mnav a:active {
+    color: var(--teal-d);
+  }
+  .mnav .btn {
+    justify-content: center;
+    margin-top: 12px;
+    height: 48px;
+  }
+}
+@keyframes mnav {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@media (max-width: 620px) {
+  header .wrap {
+    height: 64px;
+    gap: 10px;
+  }
+  header.scrolled .wrap {
+    height: 58px;
+  }
+  .brand {
+    font-size: 18px;
+    gap: 8px;
+    font-weight: 800;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .brand img {
+    width: 36px;
+    height: 36px;
+  }
+  /* the company name leads; Sign in is a small outlined button beside the menu */
+  /* Sign in keeps its gradient on phones; it just never wraps onto two lines */
+  header .btn.g.header-cta {
+    margin-left: auto;
+    flex: none;
+    white-space: nowrap;
+    padding: 10px 18px;
+    font-size: 13.5px;
+    line-height: 1.2;
+  }
+  .navbtn {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* hero */
+  .hero .wrap {
+    padding-block: 34px 84px;
+    gap: 30px;
+  }
+  .kick {
+    font-size: 11.5px;
+    letter-spacing: 1.6px;
+  }
+  .hero h1 {
+    font-size: 33px;
+    letter-spacing: -1.2px;
+    margin: 14px 0 14px;
+  }
+  .sub {
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .ctas {
+    margin-top: 18px;
+  }
+  /* the hero button is a quiet outlined one on phones: Sign in already sits in the header */
+  .ctas .btn.w {
+    width: auto;
+    padding: 11px 20px;
+    font-size: 14px;
+    background: transparent;
+    color: #fff;
+    border: 1.5px solid rgba(255, 255, 255, 0.7);
+    box-shadow: none;
+  }
+  .ctas .btn.w svg {
+    width: 15px;
+    height: 15px;
+  }
+  .chips {
+    gap: 7px;
+    margin-top: 18px;
+  }
+  .chips span {
+    font-size: 12px;
+    padding: 6px 11px;
+  }
+
+  /* dashboard preview: nothing clipped, one height for every role */
+  .app .bar {
+    height: 30px;
+  }
+  .app .bar span {
+    font-size: 9.5px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 74%;
+  }
+  .pvx .vw {
+    height: 416px;
+    padding: 10px;
+    gap: 8px;
+    align-content: space-between;
+  }
+  .pvx .tb {
+    padding: 0 10px;
+  }
+  .pvx .srch {
+    width: 88px;
+  }
+  .pvx .dn {
+    gap: 7px;
+  }
+  .pvx .dn svg {
+    width: 48px;
+    height: 48px;
+  }
+  .pvx .dn li {
+    font-size: 8px;
+    gap: 4px;
+  }
+  .pvx .lc {
+    height: 70px;
+  }
+  .pvx h6 {
+    font-size: 8px;
+    letter-spacing: 0.3px;
+  }
+  .pvx .kt b {
+    font-size: 16px;
+  }
+  .pvx table {
+    font-size: 8.5px;
+  }
+  .pvx td {
+    padding: 6px 3px;
+  }
+  .pvx th {
+    padding: 4px 3px;
+  }
+  .pvx .tabs {
+    gap: 9px;
+    font-size: 8.5px;
+  }
+  .pvx .ph small {
+    display: none;
+  }
+  .pvx .clock {
+    font-size: 24px;
+  }
+  .tag {
+    left: -6px;
+    bottom: -16px;
+    font-size: 10.5px;
+    padding: 7px 11px;
+  }
+  .pvnav {
+    right: -4px;
+    bottom: -17px;
+    padding: 5px 6px;
+    gap: 6px;
+  }
+  .pvnav .ar {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* stats */
+  .stats {
+    margin-top: -46px;
+  }
+  .stats .box {
+    border-radius: 16px;
+  }
+  .stats .s {
+    padding: 16px 16px;
+  }
+  .stats .s:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--line);
+  }
+  .stats b {
+    font-size: 28px;
+  }
+  .stats span {
+    font-size: 12.5px;
+    line-height: 1.35;
+    display: block;
+  }
+
+  /* sections */
+  .band {
+    padding: 54px 0;
+  }
+  .eyebrow {
+    font-size: 11.5px;
+    letter-spacing: 1.6px;
+  }
+  .h2,
+  .h2.rv {
+    font-size: 27px;
+    letter-spacing: -0.8px;
+    margin: 6px 0 10px;
+  }
+  .lead {
+    font-size: 14.5px;
+    line-height: 1.55;
+  }
+
+  /* modules: two across */
+  .mods {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 26px;
+  }
+  .mod {
+    height: 186px;
+    border-radius: 16px;
+  }
+  .mod .im,
+  .mod::after,
+  .mod::before {
+    border-radius: 16px;
+  }
+  .mod .ic {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    top: 10px;
+    left: 10px;
+    transform: none;
+  }
+  .mod .ic svg {
+    width: 17px;
+    height: 17px;
+  }
+  .mod .t {
+    left: 11px;
+    right: 11px;
+    bottom: 11px;
+    transform: none;
+  }
+  .mod .t b {
+    font-size: 15.5px;
+  }
+  .mod .t span {
+    font-size: 11.5px;
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+  .mod .t em {
+    display: none;
+  }
+  .plus {
+    gap: 7px;
+    margin-top: 20px;
+  }
+  .plus span {
+    font-size: 12px;
+    padding: 7px 12px;
+  }
+
+  /* why HRMS */
+  .about .wrap {
+    gap: 26px;
+  }
+  .pic {
+    height: 270px;
+  }
+  .pic .p1 {
+    inset: 0 56px 44px 0;
+    border-radius: 18px;
+  }
+  .pic .p2 {
+    border-radius: 18px;
+    border-width: 6px;
+  }
+  .pic .yrs {
+    left: 14px;
+    bottom: 20px;
+    padding: 11px 14px;
+    border-radius: 14px;
+  }
+  .pic .yrs b {
+    font-size: 24px;
+  }
+  .pic .yrs span {
+    font-size: 11px;
+  }
+  .vm {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .vmc {
+    padding: 14px 14px;
+  }
+  .vmc b {
+    font-size: 14.5px;
+  }
+  .vmc span {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  /* for your role: icon beside the title, list two across */
+  .svc {
+    gap: 12px;
+    margin-top: 26px;
+  }
+  .sv {
+    padding: 16px 16px 14px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 12px;
+    align-items: center;
+    border-radius: 16px;
+  }
+  .sv .icw {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    margin: 0;
+    transform: none;
+  }
+  .sv .icw svg {
+    width: 20px;
+    height: 20px;
+  }
+  .sv b {
+    font-size: 16px;
+    margin: 0;
+    transform: none;
+  }
+  .sv > span:not(.icw) {
+    grid-column: 1 / -1;
+    font-size: 13.5px;
+    line-height: 1.5;
+    margin-top: 10px;
+    transform: none;
+  }
+  .sv ul {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px 10px;
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+  .sv li {
+    font-size: 12.5px;
+    gap: 6px;
+    line-height: 1.3;
+  }
+  .sv li::before {
+    width: 16px;
+    height: 16px;
+    font-size: 10px;
+  }
+  .inds {
+    gap: 7px;
+    margin-top: 20px;
+  }
+  .inds span {
+    font-size: 12px;
+    padding: 7px 12px;
+  }
+
+  /* features */
+  .fts {
+    gap: 12px;
+    margin-top: 26px;
+  }
+  .ft {
+    padding: 16px;
+    border-radius: 16px;
+    column-gap: 12px;
+    row-gap: 4px;
+  }
+  .ft .icw {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+  .ft .icw svg {
+    width: 20px;
+    height: 20px;
+  }
+  .ft b {
+    font-size: 15.5px;
+  }
+  .ft > span:not(.icw) {
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+
+  /* steps: number on the left, text on the right */
+  .steps {
+    gap: 16px;
+    margin-top: 26px;
+    text-align: left;
+  }
+  .st {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 14px;
+    text-align: left;
+    align-items: start;
+  }
+  .st .n {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    grid-row: 1 / span 2;
+    font-size: 16px;
+    border-width: 2.5px;
+  }
+  .st b {
+    font-size: 16px;
+    margin: 2px 0 3px;
+  }
+  .st span {
+    grid-column: 2;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+
+  /* closing band */
+  .para {
+    padding: 70px 0;
+  }
+  .para h2 {
+    font-size: 28px;
+    letter-spacing: -0.8px;
+  }
+  .para p {
+    font-size: 14.5px;
+    margin: 12px auto 22px;
+  }
+  .para .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .para .pbook {
+    margin: 10px 0 0;
+  }
+
+  /* logo strip */
+  .marq {
+    padding: 12px 0;
+  }
+  .marq div {
+    gap: 34px;
+  }
+  .marq span::before {
+    margin-right: 34px;
+  }
+  .marq .lg img {
+    height: 22px;
+  }
+  .marq .lg.tall img {
+    height: 28px;
+  }
+
+  /* footer: offices side by side */
+  footer {
+    padding: 40px 0 24px;
+    font-size: 13.5px;
+  }
+  footer .wrap {
+    grid-template-columns: 1fr 1fr;
+    gap: 22px 16px;
+  }
+  footer .wrap > div:first-child,
+  footer .wrap > div:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  footer h4 {
+    font-size: 11.5px;
+    margin-bottom: 8px;
+  }
+  footer .copy {
+    margin-top: 6px;
+    padding-top: 16px;
+    font-size: 12.5px;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .totop {
+    right: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    width: 40px;
+    height: 40px;
+    font-size: 17px;
+  }
+
+  /* pop-ups */
+  .modal {
+    padding: 12px;
+  }
+  .login {
+    padding: 30px 20px 24px;
+  }
+  .login h2 {
+    font-size: 24px;
+  }
+}
+@media (max-width: 480px) {
+  .brand {
+    font-size: 16.5px;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (max-width: 380px) {
+  .hero h1 {
+    font-size: 29px;
+  }
+  .h2,
+  .h2.rv {
+    font-size: 24px;
+  }
+  .mod {
+    height: 170px;
+  }
+  .mod .t span {
+    display: none;
+  }
+  .vm {
+    grid-template-columns: 1fr;
+  }
+  .sv ul {
+    grid-template-columns: 1fr;
+  }
+  header .header-cta {
+    padding: 8px 11px;
+  }
+}
+
+/* ---- phones: the dashboard preview is replaced by swipeable role cards ----
+   The desktop preview is a shrunken desktop screen, too small to read on a
+   phone. On phones it is hidden and each role gets one card instead, built
+   for the width of a phone: the role, its headline number, three facts and a
+   small picture. The cards slide sideways with the finger (the browser's own
+   snapping scroll), with dots underneath. Sample data, like the preview. */
+.mroles {
+  display: none;
+}
+@media (max-width: 620px) {
+  .hero .preview {
+    display: none;
+  }
+  /* the card row must not stretch the hero's single column to the width of all five cards */
+  .hero .wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero .wrap > * {
+    min-width: 0;
+  }
+  .mroles {
+    display: block;
+    margin: 2px -18px 0;
+    animation: up 0.8s 0.9s var(--ease) both;
+  }
+  .mr-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px 10px;
+    color: #fff;
+  }
+  .mr-hint b {
+    font-family: var(--head);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+  }
+  .mr-hint span {
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.85;
+  }
+  .mr-hint i {
+    display: inline-block;
+    font-style: normal;
+    animation: mrnudge 1.6s ease-in-out infinite;
+  }
+  @keyframes mrnudge {
+    50% {
+      transform: translateX(5px);
+    }
+  }
+  .mr-track {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    padding: 4px 18px 16px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mr-track::-webkit-scrollbar {
+    display: none;
+  }
+  .mr-card {
+    flex: 0 0 84%;
+    scroll-snap-align: center;
+    position: relative;
+    overflow: hidden;
+    background: #fff;
+    color: var(--ink);
+    border-radius: 20px;
+    padding: 18px 16px 16px;
+    box-shadow: 0 22px 40px -22px rgba(6, 40, 70, 0.7);
+    display: grid;
+    gap: 10px;
+    align-content: start;
+    min-height: 268px;
+  }
+  .mr-card::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 4px;
+    background: var(--c);
+  }
+  .mr-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mr-role {
+    font-family: var(--head);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--c);
+    padding: 4px 10px;
+    border-radius: 99px;
+    white-space: nowrap;
+  }
+  .mr-page {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mute);
+    white-space: nowrap;
+  }
+  .mr-big {
+    font-family: var(--head);
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -1px;
+    line-height: 1.1;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .mr-big small {
+    font-family: var(--body);
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--mute);
+  }
+  .mr-sub {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--mute);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: -4px;
+  }
+  .mr-ok {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+  }
+  .mr-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .mr-3 div {
+    background: var(--mint);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 9px 6px;
+    text-align: center;
+  }
+  .mr-3 b {
+    display: block;
+    font-family: var(--head);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .mr-3 small {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--mute);
+    white-space: nowrap;
+  }
+  .mr-cta {
+    align-self: end;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--c);
+    color: #fff;
+    font-family: var(--head);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .mr-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 7px;
+    height: 44px;
+    align-self: end;
+  }
+  .mr-bars i {
+    flex: 1;
+    border-radius: 5px 5px 2px 2px;
+    background: linear-gradient(180deg, var(--c), color-mix(in srgb, var(--c) 45%, #fff));
+  }
+  .mr-list {
+    list-style: none;
+    display: grid;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .mr-list li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    background: var(--mint);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 8px 10px;
+  }
+  .mr-list li > i {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: #fff;
+    font-style: normal;
+    font-size: 10px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+  }
+  .mr-list span {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+  }
+  .mr-list b {
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mr-list small {
+    font-size: 11px;
+    color: var(--mute);
+  }
+  .mr-list em {
+    font-style: normal;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 99px;
+    white-space: nowrap;
+  }
+  .mr-list em.o {
+    background: #fef3c7;
+    color: #b45309;
+  }
+  .mr-list em.g {
+    background: #dcfce7;
+    color: #15803d;
+  }
+  .mr-pipe {
+    display: grid;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .mr-pipe div {
+    display: grid;
+    grid-template-columns: 70px 1fr 26px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mute);
+  }
+  .mr-pipe i {
+    display: block;
+    height: 10px;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 50%, #fff));
+  }
+  .mr-pipe b {
+    font-family: var(--head);
+    font-size: 13px;
+    color: var(--ink);
+    text-align: right;
+  }
+  .mr-dots {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    padding-top: 2px;
+  }
+  .mr-dots button {
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border: 0;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.45);
+    transition:
+      width 0.25s var(--ease),
+      background 0.25s;
+  }
+  .mr-dots button.on {
+    width: 22px;
+    background: #fff;
+  }
+  .hero .wrap {
+    padding-bottom: 78px;
+  }
+}
+
+/* ---- phones: smaller type, softer casing ----
+   Every size here is a step down from the phone layout above, and the small
+   labels that were set in spaced capitals are now in normal case with no
+   extra letter-spacing. Desktop and tablet are untouched. */
+@media (max-width: 620px) {
+  body {
+    font-size: 13.5px;
+  }
+  .brand {
+    font-size: 16.5px;
+  }
+  .kick {
+    font-size: 11px;
+    letter-spacing: 0.4px;
+    text-transform: none;
+    font-weight: 600;
+  }
+  .hero h1 {
+    font-size: 29px;
+    letter-spacing: -1px;
+    line-height: 1.1;
+  }
+  .sub {
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .btn {
+    font-size: 13px;
+  }
+  .ctas .btn.w {
+    font-size: 13px;
+    padding: 10px 18px;
+  }
+  .chips span {
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+  .mr-hint b {
+    font-size: 13px;
+  }
+  .mr-hint span {
+    font-size: 11px;
+  }
+  .mr-role {
+    font-size: 10.5px;
+    padding: 3px 9px;
+  }
+  .mr-page {
+    font-size: 11px;
+  }
+  .mr-big {
+    font-size: 27px;
+  }
+  .mr-big small {
+    font-size: 12px;
+  }
+  .mr-sub {
+    font-size: 12px;
+  }
+  .mr-3 b {
+    font-size: 13.5px;
+  }
+  .mr-3 small {
+    font-size: 9.5px;
+  }
+  .mr-cta {
+    font-size: 12.5px;
+    height: 38px;
+  }
+  .mr-list b {
+    font-size: 12px;
+  }
+  .mr-list small {
+    font-size: 10px;
+  }
+  .mr-list em {
+    font-size: 9.5px;
+  }
+  .mr-pipe div {
+    font-size: 11px;
+    grid-template-columns: 64px 1fr 24px;
+  }
+  .mr-pipe b {
+    font-size: 12px;
+  }
+  .stats b {
+    font-size: 25px;
+  }
+  .stats span {
+    font-size: 11.5px;
+  }
+  .eyebrow {
+    font-size: 10.5px;
+    letter-spacing: 0.6px;
+    text-transform: none;
+    font-weight: 600;
+  }
+  .h2,
+  .h2.rv {
+    font-size: 24px;
+    letter-spacing: -0.6px;
+  }
+  .lead {
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .mod .t b {
+    font-size: 14px;
+  }
+  .mod .t span {
+    font-size: 10.5px;
+  }
+  .plus span,
+  .inds span {
+    font-size: 11px;
+    padding: 6px 11px;
+  }
+  .pic .yrs b {
+    font-size: 21px;
+  }
+  .pic .yrs span {
+    font-size: 10px;
+  }
+  .vmc b {
+    font-size: 13.5px;
+  }
+  .vmc span {
+    font-size: 12px;
+  }
+  .sv b {
+    font-size: 14.5px;
+  }
+  .sv > span:not(.icw) {
+    font-size: 12.5px;
+  }
+  .sv li {
+    font-size: 11.5px;
+  }
+  .ft b {
+    font-size: 14.5px;
+  }
+  .ft > span:not(.icw) {
+    font-size: 12.5px;
+  }
+  .st b {
+    font-size: 14.5px;
+  }
+  .st span {
+    font-size: 12.5px;
+  }
+  .st .n {
+    font-size: 15px;
+  }
+  .para h2 {
+    font-size: 24px;
+  }
+  .para p {
+    font-size: 13.5px;
+  }
+  .marq {
+    font-size: 12.5px;
+    letter-spacing: 0.3px;
+    text-transform: none;
+    font-weight: 700;
+  }
+  footer {
+    font-size: 12.5px;
+  }
+  footer h4 {
+    font-size: 11px;
+    letter-spacing: 0.3px;
+    text-transform: none;
+    font-weight: 700;
+  }
+  footer .copy {
+    font-size: 11.5px;
+  }
+  .mnav a {
+    font-size: 14.5px;
+  }
+  .login h2 {
+    font-size: 22px;
+  }
+  .login .lsub {
+    font-size: 13.5px;
+  }
+  .f label {
+    font-size: 12.5px;
+  }
+  .f input,
+  .f select {
+    font-size: 14px;
+  }
+  .rolebtn {
+    font-size: 14px;
+  }
+  .ropt b {
+    font-size: 12.5px;
+  }
+  .login .btn.g {
+    font-size: 14.5px;
+  }
+  .gbtn {
+    font-size: 14px;
+  }
+  .bdone h2 {
+    font-size: 22px;
+  }
+  .bdone p {
+    font-size: 13.5px;
+  }
+}
+
+/* ---- phones: "For your role" and "Inside HRMS" redesigned ----
+   For your role: four stacked cards become one card with a row of role tabs
+   above it, so you pick a role and see only that role. Inside HRMS: six wide
+   cards become a two-across grid of tiles; a tile's text is cut to a few
+   lines and opens in full when tapped. Desktop and tablet are unchanged. */
+.rtabs {
+  display: none;
+}
+@media (max-width: 620px) {
+  .rtabs {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    margin: 22px -18px 0;
+    padding: 2px 18px 4px;
+    scrollbar-width: none;
+    justify-content: flex-start;
+  }
+  .rtabs::-webkit-scrollbar {
+    display: none;
+  }
+  .rtabs button {
+    flex: none;
+    height: 36px;
+    padding: 0 15px;
+    border-radius: 99px;
+    border: 1.5px solid var(--line);
+    background: #fff;
+    color: var(--mute);
+    font-family: var(--head);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background 0.2s,
+      color 0.2s,
+      border-color 0.2s;
+  }
+  .rtabs button.on {
+    background: var(--grad);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 10px 18px -10px rgba(20, 96, 170, 0.6);
+  }
+  .svc {
+    margin-top: 12px;
+  }
+  .svc .sv {
+    display: none;
+  }
+  .svc .sv.show {
+    display: grid;
+    opacity: 1;
+    transform: none;
+    filter: none;
+    animation: rtab 0.35s var(--ease);
+  }
+  @keyframes rtab {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  .svc .sv.show {
+    padding: 20px 18px 18px;
+    text-align: left;
+  }
+  .svc .sv .icw {
+    width: 46px;
+    height: 46px;
+  }
+  .svc .sv.show b {
+    font-size: 17px;
+  }
+  .svc .sv.show > span:not(.icw) {
+    font-size: 13px;
+  }
+  .svc .sv.show li {
+    font-size: 12.5px;
+  }
+  .svc .sv:hover {
+    transform: none;
+  }
+
+  #inside .fts {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 22px;
+  }
+  #inside .ft {
+    display: block;
+    padding: 14px 13px 13px;
+    border-radius: 16px;
+    cursor: pointer;
+    position: relative;
+  }
+  #inside .ft .icw {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    margin: 0 0 10px;
+  }
+  #inside .ft .icw svg {
+    width: 18px;
+    height: 18px;
+  }
+  #inside .ft b {
+    display: block;
+    font-size: 13.5px;
+    line-height: 1.25;
+    margin-bottom: 5px;
+    transform: none;
+  }
+  #inside .ft > span:not(.icw) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+  #inside .ft.open > span:not(.icw) {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+  #inside .ft::after {
+    content: '+';
+    position: absolute;
+    right: 11px;
+    top: 11px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--mint);
+    color: var(--teal-d);
+    font-size: 14px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    line-height: 1;
+  }
+  #inside .ft.open::after {
+    content: '\2212';
+  }
+  #inside .ft.open {
+    grid-column: 1 / -1;
+    border-color: color-mix(in srgb, var(--teal) 45%, var(--line));
+  }
+  #inside .ft:hover {
+    transform: none;
+  }
+}
+
+/* ---- phones: both sections compact, everything visible ----
+   Replaces the tabs and tap-to-open tiles: all four roles and all six
+   features are on the page, in full, in small two-across cards. */
+@media (max-width: 620px) {
+  .rtabs {
+    display: none !important;
+  }
+  .svc {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .svc .sv,
+  .svc .sv.show {
+    display: block;
+    opacity: 1;
+    transform: none;
+    filter: none;
+    animation: none;
+    padding: 13px 12px 12px;
+    border-radius: 15px;
+    text-align: left;
+  }
+  .svc .sv .icw {
+    display: inline-grid;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    margin: 0 0 8px;
+  }
+  .svc .sv .icw svg {
+    width: 15px;
+    height: 15px;
+  }
+  .svc .sv b,
+  .svc .sv.show b {
+    display: block;
+    font-size: 13px;
+    line-height: 1.25;
+    margin: 0 0 4px;
+    transform: none;
+  }
+  .svc .sv > span:not(.icw),
+  .svc .sv.show > span:not(.icw) {
+    display: block;
+    font-size: 11px;
+    line-height: 1.45;
+    margin: 0;
+    transform: none;
+  }
+  .svc .sv ul {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  .svc .sv li,
+  .svc .sv.show li {
+    font-size: 10.5px;
+    gap: 5px;
+    line-height: 1.3;
+  }
+  .svc .sv li::before {
+    width: 13px;
+    height: 13px;
+    font-size: 8px;
+  }
+  .inds {
+    margin-top: 14px;
+  }
+
+  #inside .fts {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  #inside .ft,
+  #inside .ft.open {
+    display: block;
+    grid-column: auto;
+    padding: 13px 12px 12px;
+    border-radius: 15px;
+    cursor: default;
+    border-color: var(--line);
+  }
+  #inside .ft::after {
+    display: none !important;
+  }
+  #inside .ft .icw {
+    display: inline-grid;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    margin: 0 0 8px;
+  }
+  #inside .ft .icw svg {
+    width: 15px;
+    height: 15px;
+  }
+  #inside .ft b {
+    font-size: 12.5px;
+    line-height: 1.25;
+    margin-bottom: 4px;
+  }
+  #inside .ft > span:not(.icw),
+  #inside .ft.open > span:not(.icw) {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+    font-size: 10.5px;
+    line-height: 1.45;
+  }
+}
+@media (max-width: 340px) {
+  .svc,
+  #inside .fts {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- phones: the hero role cards, smaller ---- */
+@media (max-width: 620px) {
+  .mr-track {
+    gap: 10px;
+    padding: 2px 18px 12px;
+  }
+  .mr-card {
+    flex: 0 0 74%;
+    min-height: 0;
+    padding: 12px 12px 11px;
+    gap: 7px;
+    border-radius: 16px;
+  }
+  .mr-card::before {
+    height: 3px;
+  }
+  .mr-top {
+    gap: 6px;
+  }
+  .mr-role {
+    font-size: 10px;
+    padding: 3px 8px;
+  }
+  .mr-page {
+    font-size: 10.5px;
+  }
+  .mr-big {
+    font-size: 22px;
+    letter-spacing: -0.6px;
+  }
+  .mr-big small {
+    font-size: 11px;
+  }
+  .mr-sub {
+    font-size: 11px;
+    margin-top: -3px;
+  }
+  .mr-ok {
+    width: 7px;
+    height: 7px;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+  }
+  .mr-3 {
+    gap: 6px;
+    margin-top: 0;
+  }
+  .mr-3 div {
+    padding: 6px 4px;
+    border-radius: 10px;
+  }
+  .mr-3 b {
+    font-size: 12.5px;
+  }
+  .mr-3 small {
+    font-size: 9px;
+  }
+  .mr-cta {
+    height: 32px;
+    border-radius: 10px;
+    font-size: 12px;
+  }
+  .mr-bars {
+    height: 30px;
+    gap: 5px;
+  }
+  .mr-list {
+    gap: 6px;
+    margin-top: 0;
+  }
+  .mr-list li {
+    padding: 6px 8px;
+    gap: 7px;
+    border-radius: 10px;
+  }
+  .mr-list li > i {
+    width: 24px;
+    height: 24px;
+    font-size: 9px;
+  }
+  .mr-list b {
+    font-size: 11.5px;
+  }
+  .mr-list small {
+    font-size: 9.5px;
+  }
+  .mr-list em {
+    font-size: 9px;
+    padding: 2px 7px;
+  }
+  .mr-pipe {
+    gap: 6px;
+    margin-top: 0;
+  }
+  .mr-pipe div {
+    font-size: 10.5px;
+    grid-template-columns: 58px 1fr 22px;
+    gap: 6px;
+  }
+  .mr-pipe i {
+    height: 8px;
+  }
+  .mr-pipe b {
+    font-size: 11.5px;
+  }
+  .mr-hint {
+    padding: 0 20px 8px;
+  }
+  .hero .wrap {
+    padding-bottom: 64px;
+  }
+}
+
+/* phones: "For your role" keeps only the description; the tick lists are hidden */
+@media (max-width: 620px) {
+  .svc .sv ul {
+    display: none !important;
+  }
+}
+
+/* ---- phones: "Inside HRMS" as a slim list ----
+   Six boxed tiles become six rows: a small icon on the left, the title and
+   its full description on the right, thin lines between. No card borders,
+   shadows or extra padding, so it takes about half the height. */
+@media (max-width: 620px) {
+  #inside.band {
+    padding: 40px 0;
+  }
+  #inside .fts {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-top: 16px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 2px 14px;
+  }
+  #inside .ft,
+  #inside .ft.open {
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    column-gap: 11px;
+    row-gap: 2px;
+    align-items: start;
+    padding: 11px 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    border-bottom: 1px solid var(--line);
+  }
+  #inside .ft:last-child {
+    border-bottom: 0;
+  }
+  #inside .ft .icw {
+    grid-row: 1 / span 2;
+    display: grid;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    margin: 0;
+  }
+  #inside .ft .icw svg {
+    width: 15px;
+    height: 15px;
+  }
+  #inside .ft b {
+    font-size: 12.5px;
+    margin: 0;
+    align-self: center;
+  }
+  #inside .ft > span:not(.icw),
+  #inside .ft.open > span:not(.icw) {
+    grid-column: 2;
+    font-size: 10.5px;
+    line-height: 1.45;
+  }
+  #inside .ft:hover {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+/* ---- phones: "Inside HRMS", tighter still ---- */
+@media (max-width: 620px) {
+  #inside.band {
+    padding: 28px 0 30px;
+  }
+  #inside .eyebrow {
+    font-size: 10px;
+  }
+  #inside .h2 {
+    font-size: 20px;
+    line-height: 1.15;
+    margin: 4px auto 6px;
+  }
+  #inside .lead {
+    font-size: 11.5px;
+    line-height: 1.45;
+    margin: 0 auto;
+  }
+  #inside .fts {
+    margin-top: 12px;
+    border-radius: 13px;
+    padding: 0 11px;
+  }
+  #inside .ft,
+  #inside .ft.open {
+    grid-template-columns: 24px 1fr;
+    column-gap: 9px;
+    row-gap: 1px;
+    padding: 8px 0;
+  }
+  #inside .ft .icw {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+  }
+  #inside .ft .icw svg {
+    width: 12px;
+    height: 12px;
+  }
+  #inside .ft b {
+    font-size: 11.5px;
+    line-height: 1.2;
+  }
+  #inside .ft > span:not(.icw),
+  #inside .ft.open > span:not(.icw) {
+    font-size: 9.5px;
+    line-height: 1.4;
+  }
+}
+
+/* ---- phones: "How it works" as a slim timeline ----
+   Three centred steps with big number circles become three compact rows on a
+   thin vertical line: a small numbered dot, the step title and its text. */
+@media (max-width: 620px) {
+  #careers.band {
+    padding: 28px 0 30px;
+  }
+  #careers .eyebrow {
+    font-size: 10px;
+  }
+  #careers .h2 {
+    font-size: 20px;
+    line-height: 1.15;
+    margin: 4px auto 6px;
+  }
+  #careers .lead {
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  .steps {
+    margin-top: 16px;
+    gap: 0;
+    position: relative;
+    text-align: left;
+  }
+  .steps::before {
+    display: block;
+    content: '';
+    position: absolute;
+    left: 13px;
+    right: auto;
+    top: 16px;
+    bottom: 16px;
+    width: 2px;
+    height: auto;
+    background: linear-gradient(180deg, var(--teal), var(--green));
+    opacity: 0.35;
+    border-radius: 2px;
+  }
+  .steps .line {
+    display: none;
+  }
+  .st {
+    grid-template-columns: 28px 1fr;
+    column-gap: 12px;
+    row-gap: 1px;
+    align-items: start;
+    padding: 0 0 14px;
+    position: relative;
+  }
+  .st:last-child {
+    padding-bottom: 0;
+  }
+  .st .n {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+    border-width: 2px;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+  .st.now .n {
+    transform: scale(1.05);
+    box-shadow: 0 0 0 5px rgba(31, 147, 242, 0.14);
+  }
+  .st b {
+    font-size: 12.5px;
+    margin: 2px 0 0;
+    line-height: 1.2;
+  }
+  .st span {
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+}
+
+/* ---- phones: the role slides, new design ----
+   Slim glass slides that sit in the hero's own colours instead of white
+   cards: a role tag and page name, one big number, one line of context and
+   three facts in a row. The small charts, list rows, bars and buttons are
+   dropped, so each slide is about half the height. Swiping, the dots and the
+   automatic advance work as before. */
+@media (max-width: 620px) {
+  .mr-track {
+    gap: 10px;
+    padding: 2px 18px 10px;
+  }
+  .mr-card {
+    flex: 0 0 78%;
+    min-height: 0;
+    padding: 12px 14px 12px;
+    gap: 5px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 14px 28px -18px rgba(3, 30, 60, 0.7);
+    color: #fff;
+  }
+  .mr-card::before {
+    display: none;
+  }
+  .mr-role {
+    background: #fff;
+    color: var(--c);
+    font-size: 10px;
+    padding: 3px 9px;
+  }
+  .mr-page {
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 10.5px;
+  }
+  .mr-big {
+    color: #fff;
+    font-size: 24px;
+    letter-spacing: -0.7px;
+  }
+  .mr-big small {
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 11px;
+  }
+  .mr-sub {
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 10.5px;
+    margin-top: -2px;
+  }
+  .mr-3 {
+    gap: 0;
+    margin-top: 3px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.25);
+  }
+  .mr-3 div {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0 4px;
+    text-align: left;
+  }
+  .mr-3 div + div {
+    border-left: 1px solid rgba(255, 255, 255, 0.25);
+    padding-left: 10px;
+  }
+  .mr-3 b {
+    color: #fff;
+    font-size: 13px;
+  }
+  .mr-3 small {
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 9px;
+  }
+  .mr-cta,
+  .mr-bars,
+  .mr-list,
+  .mr-pipe {
+    display: none;
+  }
+  .mr-hint {
+    padding: 0 20px 7px;
+  }
+  .mr-dots {
+    padding-top: 0;
+  }
+  .hero .wrap {
+    padding-bottom: 58px;
+  }
+}
+
+/* the slides are solid, so the photo and grid lines behind the hero never show through the text */
+@media (max-width: 620px) {
+  .mr-card {
+    background: #0a2540;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-top: 3px solid var(--c);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: 0 16px 30px -16px rgba(2, 24, 52, 0.85);
+  }
+}

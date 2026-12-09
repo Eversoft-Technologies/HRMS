@@ -107,6 +107,35 @@ class ForgottenCheckoutTests(TestCase):
             r = self.check_in()
         self.assertEqual((r.status_code, r.json()['code']), (409, 'ALREADY_CHECKED_IN'))
 
+    def test_day_shift_session_is_not_closed_at_shift_end_or_midnight(self):
+        """The Working / Overtime clock keeps going on a day shift too: nothing
+        checks the employee out at 18:00 or at 00:00, only the button does."""
+        day = Shift.objects.create(name='Day', start_time=time(9, 0), end_time=time(18, 0), grace_minutes=15,
+                                   break_minutes=0, is_night_shift=False, overtime_after_minutes=540)
+        ShiftAssignment.objects.filter(email=self.email).update(shift=day)
+        with at(datetime(2026, 11, 2, 9, 0)):
+            self.assertEqual(self.check_in().status_code, 201)
+        for when in (datetime(2026, 11, 2, 18, 30), datetime(2026, 11, 3, 0, 10), datetime(2026, 11, 3, 2, 0)):
+            with at(when):
+                d = self.c.get('/api/attendance/today', {'email': self.email}).json()
+            self.assertTrue(d['checkedIn'], when)
+            self.assertEqual(d['date'], '2026-11-02')
+            self.assertIsNone(d['checkOut'])
+        with at(datetime(2026, 11, 3, 0, 10)):                      # cannot start a second session either
+            r = self.check_in()
+        self.assertEqual((r.status_code, r.json()['code']), (409, 'ALREADY_CHECKED_IN'))
+        with at(datetime(2026, 11, 3, 1, 0)):                       # 16 h in, all of it counted
+            r = self.check_out()
+        self.assertEqual(r.status_code, 200, r.content)
+        row = self.mon()
+        self.assertEqual(row.worked_minutes, 16 * 60)
+        self.assertEqual(row.check_out, datetime(2026, 11, 3, 1, 0))
+        # The time past the 9 h threshold is filed as overtime for approval
+        # (after the policy's daily cap; payable overtime follows the approval).
+        from api.models import OvertimeRecord
+        rec = OvertimeRecord.objects.get(email=self.email, date=MON)
+        self.assertEqual(rec.overtime_minutes + rec.capped_minutes, 7 * 60)
+
     def test_forgotten_day_shift_is_refused_next_morning(self):
         day = Shift.objects.create(name='Day', start_time=time(9, 0), end_time=time(18, 0), grace_minutes=15,
                                    break_minutes=60, is_night_shift=False, overtime_after_minutes=540)

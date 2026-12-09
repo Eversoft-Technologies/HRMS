@@ -23,11 +23,12 @@
 
   var BTN_ID = 'hrms-att-admin-btn';
   var OVERLAY_ID = 'hrms-att-admin-overlay';
-  var state = { tab: 'live_map', fences: [], shifts: [], assignments: [], reviews: [],
+  var state = { tab: 'live_map', editingShiftId: null, fences: [], shifts: [], assignments: [], reviews: [],
                 arrangements: [], roster: [], homes: [], mapFeed: { fences: [], employees: [] },
                 departurePolicy: { enabled: true, timeout_minutes: 10, warning_seconds: 10, warning_sound: true, recheckin_requires_approval: true },
                 mapMode: 'markers', mapFilter: 'all', deptFilter: 'all', basemap: 'auto',
-                searchQuery: '', asgSearch: '', asgPage: 1, asgPageSize: 10, busy: false, errors: {} };
+                searchQuery: '', asgSearch: '', asgPage: 1, asgPageSize: 10, busy: false, errors: {},
+                editingFenceId: null, editingAssignmentId: null };
 
   /* ── basemap providers & geocoding ───────────────────────────────────── */
   var BASEMAPS = {
@@ -1522,6 +1523,12 @@
       'letter-spacing:.5px;color:var(--haa-muted);text-align:left;padding:9px 12px}',
       '.haa-back .haa-tbl td{padding:9px 12px;border-top:1px solid var(--haa-line2);font-size:13px;',
       'color:var(--haa-text2)}',
+      '.haa-back #haa-asg-tbl{table-layout:fixed;min-width:980px}',
+      '.haa-back #haa-asg-tbl td{vertical-align:middle}',
+      '.haa-back #haa-asg-tbl tr.haa-asg-edit-row td{vertical-align:top}',
+      '.haa-back #haa-asg-tbl .haa-asg-edit-in{height:40px}',
+      '.haa-back #haa-asg-tbl .haa-asg-actions{display:flex;justify-content:flex-end;gap:6px;white-space:nowrap}',
+      '.haa-back #haa-asg-tbl .haa-asg-actions .haa-btn{padding:6px 6px}',
       /* ── form controls ──────────────────────────────────────────────── */
       '.haa-back .haa-in{padding:8px 10px;border:1px solid var(--haa-in-line);border-radius:7px;',
       'font-size:13px;font-family:inherit;box-sizing:border-box;width:100%;',
@@ -1749,7 +1756,8 @@
       '</div>' +
       '<div id="haa-picker"></div>' +
       '<div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
-      '<button class="haa-btn" id="haa-f-add">Add location</button>' +
+      '<button class="haa-btn" id="haa-f-add">' + (state.editingFenceId != null ? 'Update location' : 'Add location') + '</button>' +
+      '<button class="haa-btn sec" id="haa-f-cancel" style="' + (state.editingFenceId != null ? '' : 'display:none;') + '">Cancel edit</button>' +
       '<button class="haa-btn sec" id="haa-f-here">Use my current position</button>' +
       '<span style="font-size:12px;color:var(--haa-muted);">Place the centre precisely — a coordinate rounded to one ' +
       'decimal place is 11&nbsp;km out.</span>' +
@@ -2068,7 +2076,7 @@
         '<input type="checkbox" data-night-shift="' + s.id + '"' + (night ? ' checked' : '') + '> Night shift</label></td>' +
         '<td>' + esc(s.graceMinutes != null ? s.graceMinutes : s.grace_minutes) + ' min</td>' +
         '<td>' + Math.round((s.overtimeAfterMinutes != null ? s.overtimeAfterMinutes : s.overtime_after_minutes || 540) / 60) + ' h</td>' +
-        '<td style="text-align:right"><button class="haa-btn dgr" data-del-shift="' + s.id + '">Delete</button></td></tr>';
+        '<td style="text-align:right"><button class="haa-btn" data-edit-shift="' + s.id + '">Edit</button> <button class="haa-btn dgr" data-del-shift="' + s.id + '" style="margin-left:6px">Delete</button></td></tr>';
     }).join('');
     var opts = state.shifts.map(function (s) {
       return '<option value="' + s.id + '">' + esc(s.name) + '</option>';
@@ -2087,7 +2095,9 @@
       var status = from > todayIso ? '<span class="haa-pill" style="background:var(--haa-info-bg);color:var(--haa-info-fg)">Upcoming</span>'
         : (!to || to >= todayIso) ? '<span class="haa-pill" style="background:var(--haa-ok-bg,#dcfce7);color:var(--haa-ok-fg,#166534)">Current</span>'
         : '<span class="haa-pill" style="background:var(--haa-chip);color:var(--haa-text2)">Ended</span>';
+      var employeeName = nameOf[a.email] || a.email;
       if ((!to || to >= todayIso) && from <= todayIso) shiftOf[a.email] = sh ? sh.name : (a.shiftName || '');
+      var editing = String(state.editingAssignmentId) === String(a.id);
       var timing = '—';
       if (sh) {
         var tSt = String(sh.startTime || sh.start_time || '').slice(0, 5);
@@ -2100,12 +2110,28 @@
             (conv.dayDiff >= 1 ? ' <span style="font-size:11px;color:var(--haa-faint)">(next day)</span>' : '');
         }
       }
-      return '<tr data-search="' + esc(((nameOf[a.email] || '') + ' ' + (a.email || '')).toLowerCase()) + '">' +
-        '<td>' + esc(nameOf[a.email] || a.email) + (nameOf[a.email] ? '<div style="font-size:11px;color:var(--haa-faint)">' + esc(a.email) + '</div>' : '') + ' ' + status + '</td><td>' + esc(sh ? sh.name : (a.shiftName || '—')) + '</td>' +
+      if (editing) {
+        var inlineShiftOptions = state.shifts.map(function (shift) {
+          return '<option value="' + shift.id + '"' + (String(shift.id) === String(a.shiftId || a.shift) ? ' selected' : '') + '>' + esc(shift.name) + '</option>';
+        }).join('');
+        var inlineTimezoneOptions = SHIFT_TIMEZONES.map(function (tz) {
+          return '<option value="' + tz[0] + '"' + (String(tz[0]) === String(a.timezone || 'IST') ? ' selected' : '') + '>' + esc(tz[1]) + '</option>';
+        }).join('');
+        return '<tr class="haa-asg-edit-row" data-assignment-row="' + a.id + '" data-search="' + esc(((employeeName || '') + ' ' + (a.email || '')).toLowerCase()) + '">' +
+          '<td><input class="haa-in haa-asg-edit-in" data-inline-asg-name="' + a.id + '" value="' + esc(employeeName) + '">' + (nameOf[a.email] ? '<div style="font-size:11px;color:var(--haa-faint)">' + esc(a.email) + '</div>' : '') + ' ' + status + '</td>' +
+          '<td><select class="haa-in haa-asg-edit-in" data-inline-asg-shift="' + a.id + '">' + inlineShiftOptions + '</select></td>' +
+          '<td><select class="haa-in haa-asg-edit-in" data-inline-asg-tz="' + a.id + '">' + inlineTimezoneOptions + '</select><div style="font-size:11px;color:var(--haa-faint);margin-top:4px">' + timing + '</div></td>' +
+          '<td><input class="haa-in haa-asg-edit-in" type="date" data-inline-asg-from="' + a.id + '" value="' + esc(from) + '"></td>' +
+          '<td><input class="haa-in haa-asg-edit-in" type="date" data-inline-asg-to="' + a.id + '" value="' + esc(to) + '"></td>' +
+          '<td><div class="haa-asg-actions"><button class="haa-btn" data-save-asg="' + a.id + '">Save</button><button class="haa-btn sec" data-cancel-asg="' + a.id + '">Cancel</button></div></td>' +
+          '</tr>';
+      }
+      return '<tr data-assignment-row="' + a.id + '" data-search="' + esc(((employeeName || '') + ' ' + (a.email || '')).toLowerCase()) + '">' +
+        '<td>' + esc(employeeName) + (nameOf[a.email] ? '<div style="font-size:11px;color:var(--haa-faint)">' + esc(a.email) + '</div>' : '') + ' ' + status + '</td><td>' + esc(sh ? sh.name : (a.shiftName || '—')) + '</td>' +
         '<td>' + timing + '</td>' +
         '<td>' + esc(a.effectiveFrom || a.effective_from || '') + '</td>' +
         '<td>' + esc(a.effectiveTo || a.effective_to || 'open-ended') + '</td>' +
-        '<td style="text-align:right"><button class="haa-btn" data-edit-asg="' + a.id + '">Edit</button> <button class="haa-btn dgr" data-del-asg="' + a.id + '">Remove</button></td>'
+        '<td style="text-align:right"><div style="display:inline-flex;gap:8px;align-items:center"><button class="haa-btn" data-edit-asg="' + a.id + '">Edit</button><button class="haa-btn dgr" data-del-asg="' + a.id + '">Remove</button></div></td>'
     }).join('');
     return errorBanner('shifts') +
       '<div class="haa-card"><div style="font-weight:700;margin-bottom:12px;font-size:14px;">Create a shift</div>' +
@@ -2113,7 +2139,7 @@
       '<div><label class="haa-lbl">Name</label><input class="haa-in" id="haa-s-name" placeholder="Morning Shift"></div>' +
       '<div><label class="haa-lbl">Start</label><input class="haa-in" id="haa-s-start" type="time" value="09:00"></div>' +
       '<div><label class="haa-lbl">End</label><input class="haa-in" id="haa-s-end" type="time" value="18:00"></div>' +
-      '<div><label class="haa-lbl">Grace (min)</label><input class="haa-in" id="haa-s-grace" value="15"></div>' +
+      '<div><label class="haa-lbl">Grace (min)</label><input class="haa-in" id="haa-s-grace" type="number" min="0" max="240" step="1" value="15"></div>' +
       '<div><label class="haa-lbl">Overtime after (h)</label><input class="haa-in" id="haa-s-ot" value="9"></div>' +
       '</div>' +
       '<label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;cursor:pointer">' +
@@ -2132,12 +2158,12 @@
       '</select></div>' +
       '<div><label class="haa-lbl">Effective from</label><input class="haa-in" id="haa-a-from" type="date"></div>' +
       '<div><label class="haa-lbl">Until (optional)</label><input class="haa-in" id="haa-a-to" type="date"></div>' +
-      '</div><div style="margin-top:12px"><button class="haa-btn" id="haa-a-add"' +
+      '</div><div style="margin-top:12px;display:flex;gap:8px;align-items:center"><button class="haa-btn" id="haa-a-add"' +
       (state.shifts.length ? '' : ' disabled') + '>Assign</button></div></div>' +
       (state.assignments.length
         ? '<input class="haa-in" id="haa-asg-search" type="text" placeholder="Search employee…" ' +
           'autocomplete="off" style="max-width:280px;margin-bottom:10px" value="' + esc(state.asgSearch || '') + '">' +
-          '<table class="haa-tbl" id="haa-asg-tbl"><thead><tr><th>Employee</th><th>Shift</th><th>Timing</th><th>From</th><th>Until</th><th></th></tr></thead><tbody>' +
+          '<table class="haa-tbl" id="haa-asg-tbl"><colgroup><col><col><col><col><col><col></colgroup><thead><tr><th>Employee</th><th>Shift</th><th>Timing</th><th>From</th><th>Until</th><th></th></tr></thead><tbody>' +
           asg + '<tr id="haa-asg-empty-row" style="display:none"><td colspan="6" class="haa-empty"></td></tr>' +
           '</tbody></table>' +
           '<div id="haa-asg-pager"></div>'
@@ -2376,6 +2402,7 @@
   function bindAsgPager(body) {
     var tbl = body.querySelector('#haa-asg-tbl');
     if (!tbl) return;
+    setAsgColumnWidths(tbl);
     var searchEl = body.querySelector('#haa-asg-search');
     if (searchEl) {
       searchEl.addEventListener('input', function () {
@@ -2385,6 +2412,120 @@
       });
     }
     applyAsgPager(body);
+  }
+
+  function setAsgColumnWidths(table) {
+    var columns = table.querySelectorAll('colgroup col');
+    var widths = state.editingAssignmentId != null
+      ? ['17.6%', '17.6%', '17.6%', '17.6%', '17.6%', '12%']
+      : ['22%', '15%', '19%', '14%', '14%', '16%'];
+    for (var i = 0; i < columns.length; i++) columns[i].style.width = widths[i];
+  }
+
+  function bindAssignmentRowEvents(row) {
+    var editButton = row.querySelector('[data-edit-asg]');
+    if (editButton) editButton.onclick = function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var id = editButton.getAttribute('data-edit-asg');
+      var assignment = state.assignments.find(function (item) { return String(item.id) === String(id); });
+      if (!assignment) return toast('Could not find that shift assignment. Refresh and try again.', true);
+      var previousId = state.editingAssignmentId;
+      state.editingAssignmentId = assignment.id;
+      if (previousId != null && String(previousId) !== String(id)) replaceAssignmentRow(previousId);
+      replaceAssignmentRow(id, true);
+    };
+
+    var cancelButton = row.querySelector('[data-cancel-asg]');
+    if (cancelButton) cancelButton.onclick = function (e) {
+      e.preventDefault();
+      var id = cancelButton.getAttribute('data-cancel-asg');
+      state.editingAssignmentId = null;
+      replaceAssignmentRow(id, true);
+    };
+
+    var saveButton = row.querySelector('[data-save-asg]');
+    if (!saveButton) return;
+    saveButton.onclick = function (e) {
+      e.preventDefault();
+      var id = saveButton.getAttribute('data-save-asg');
+      var assignment = state.assignments.find(function (item) { return String(item.id) === String(id); });
+      if (!assignment) return toast('Could not find that shift assignment. Refresh and try again.', true);
+      var nameInput = row.querySelector('[data-inline-asg-name="' + id + '"]');
+      var shiftSelect = row.querySelector('[data-inline-asg-shift="' + id + '"]');
+      var timezoneSelect = row.querySelector('[data-inline-asg-tz="' + id + '"]');
+      var fromInput = row.querySelector('[data-inline-asg-from="' + id + '"]');
+      var toInput = row.querySelector('[data-inline-asg-to="' + id + '"]');
+      var shiftId = parseInt(shiftSelect.value, 10);
+      var employeeName = nameInput.value.trim();
+      var from = fromInput.value;
+      var to = toInput.value;
+      if (!employeeName) return toast('Employee name is required', true);
+      if (!from || !shiftId) return toast('Shift and start date are required', true);
+      if (to && to < from) return toast('The end date cannot be before the start date', true);
+      saveButton.disabled = true;
+      saveButton.textContent = 'Saving…';
+      var rosterEntry = state.roster.find(function (employee) {
+        return employee.email === assignment.email;
+      });
+      var originalEmployeeName = rosterEntry && rosterEntry.name ? rosterEntry.name : assignment.email;
+      var nameChanged = employeeName !== originalEmployeeName;
+      var employeeNameSaved = false;
+      var saveName = nameChanged
+        ? api('/api/users/' + encodeURIComponent(assignment.email), {
+            method: 'PUT',
+            body: JSON.stringify({ name: employeeName })
+          }).then(function () { employeeNameSaved = true; })
+        : Promise.resolve();
+      saveName.then(function () {
+        return api('/api/shift-assignments/' + encodeURIComponent(id), {
+          method: 'PUT',
+          body: JSON.stringify({
+            email: assignment.email, shift: shiftId, shiftId: shiftId,
+            effectiveFrom: from, effective_from: from,
+            effectiveTo: to || null, effective_to: to || null,
+            timezone: timezoneSelect.value || 'IST'
+          })
+        });
+      }).then(function () {
+        state.editingAssignmentId = null;
+        toast('Shift assignment updated');
+        loadAll();
+      }).catch(function (error) {
+        saveButton.disabled = false;
+        saveButton.textContent = 'Save';
+        if (employeeNameSaved) {
+          loadAll().then(function () {
+            toast('Employee name updated, but shift assignment could not be saved: ' + error.message, true);
+          });
+        } else {
+          toast(error.message, true);
+        }
+      });
+    };
+  }
+
+  function replaceAssignmentRow(id, focusEditor) {
+    var overlay = document.getElementById(OVERLAY_ID);
+    var body = overlay && overlay.querySelector('.haa-body');
+    var currentRow = body && body.querySelector('#haa-asg-tbl [data-assignment-row="' + id + '"]');
+    if (!currentRow) return;
+    var temp = document.createElement('div');
+    temp.innerHTML = shiftsHtml();
+    var replacement = temp.querySelector('[data-assignment-row="' + id + '"]');
+    if (!replacement) return;
+    currentRow.parentNode.replaceChild(replacement, currentRow);
+    var table = body.querySelector('#haa-asg-tbl');
+    if (table) setAsgColumnWidths(table);
+    bindAssignmentRowEvents(replacement);
+    applyAsgPager(body);
+    if (focusEditor) {
+      var focusTarget = replacement.querySelector('[data-inline-asg-name], [data-edit-asg]');
+      if (focusTarget) {
+        if (replacement.scrollIntoView) replacement.scrollIntoView({ block: 'nearest' });
+        try { focusTarget.focus({ preventScroll: true }); } catch (_) { focusTarget.focus(); }
+      }
+    }
   }
 
   function employeePicker() {
@@ -2995,7 +3136,10 @@
       var latEl = body.querySelector('#haa-f-lat'), lngEl = body.querySelector('#haa-f-lng');
       // Seed from an existing fence so a second office starts near the first,
       // not in the middle of the country.
-      var seed = state.fences[0];
+      var editingFence = state.editingFenceId == null ? null : state.fences.find(function (f) {
+        return String(f.id) === String(state.editingFenceId);
+      });
+      var seed = editingFence || state.fences[0];
       state.picker = createPicker(host, {
         lat: seed ? seed.latitude : null,
         lng: seed ? seed.longitude : null,
@@ -3012,26 +3156,92 @@
       if (radEl) radEl.oninput = function () {
         state.picker.setRadius(parseInt(radEl.value, 10) || 0);
       };
+
+      function fillFenceForm(fence) {
+        body.querySelector('#haa-f-name').value = fence.name || '';
+        body.querySelector('#haa-f-rad').value = fence.radiusMeters || fence.radius_meters || 200;
+        body.querySelector('#haa-f-lat').value = fence.latitude != null ? fence.latitude : '';
+        body.querySelector('#haa-f-lng').value = fence.longitude != null ? fence.longitude : '';
+        state.picker.setCentre(fence.latitude, fence.longitude, 17);
+        state.picker.setRadius(fence.radiusMeters || fence.radius_meters || 200);
+        body.querySelector('#haa-f-add').textContent = 'Update location';
+        body.querySelector('#haa-f-cancel').style.display = '';
+      }
+
+      function clearFenceForm() {
+        state.editingFenceId = null;
+        body.querySelector('#haa-f-name').value = '';
+        body.querySelector('#haa-f-rad').value = '200';
+        body.querySelector('#haa-f-add').textContent = 'Add location';
+        body.querySelector('#haa-f-cancel').style.display = 'none';
+        state.picker.setRadius(200);
+        if (seed) {
+          state.picker.setCentre(seed.latitude, seed.longitude, 17);
+        } else {
+          body.querySelector('#haa-f-lat').value = '';
+          body.querySelector('#haa-f-lng').value = '';
+        }
+      }
+
+      if (editingFence) fillFenceForm(editingFence);
+
+      [latEl, lngEl].forEach(function (coordEl) {
+        if (!coordEl) return;
+        coordEl.onchange = function () {
+          var latRaw = val('haa-f-lat'), lngRaw = val('haa-f-lng');
+          var lat = Number(latRaw), lng = Number(lngRaw);
+          if (latRaw && lngRaw && isFinite(lat) && isFinite(lng) &&
+              lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+            state.picker.setCentre(lat, lng, 17);
+          }
+        };
+      });
+
+      var cancelEdit = body.querySelector('#haa-f-cancel');
+      if (cancelEdit) cancelEdit.onclick = clearFenceForm;
+
+      body.querySelectorAll('[data-edit-fence]').forEach(function (button) {
+        button.onclick = function () {
+          var id = button.getAttribute('data-edit-fence');
+          var fence = state.fences.find(function (f) { return String(f.id) === String(id); });
+          if (!fence) return toast('Could not find that office location. Refresh and try again.', true);
+          state.editingFenceId = fence.id;
+          fillFenceForm(fence);
+        };
+      });
     }
 
     var add = body.querySelector('#haa-f-add');
     if (add) add.onclick = function () {
       var name = val('haa-f-name');
-      var c = state.picker ? state.picker.getCentre() : null;
-      var lat = c ? c.lat : parseFloat(val('haa-f-lat'));
-      var lng = c ? c.lng : parseFloat(val('haa-f-lng'));
-      var rad = parseInt(val('haa-f-rad'), 10) || 200;
+      var latRaw = val('haa-f-lat'), lngRaw = val('haa-f-lng'), radRaw = val('haa-f-rad');
+      var lat = Number(latRaw), lng = Number(lngRaw), rad = Number(radRaw);
       if (!name) return toast('Give the location a name', true);
-      if (!isFinite(lat) || !isFinite(lng)) return toast('Place the centre on the map first', true);
-      api('/api/attendance/geofences', {
-        method: 'POST',
+      if (!latRaw || !lngRaw || !isFinite(lat) || !isFinite(lng) ||
+          lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        return toast('Enter valid coordinates or place the centre on the map', true);
+      }
+      if (!/^\d+$/.test(radRaw) || rad < 20) return toast('Radius must be a whole number of at least 20 metres', true);
+
+      var editingId = state.editingFenceId;
+      add.disabled = true;
+      add.textContent = editingId == null ? 'Adding…' : 'Updating…';
+      api(editingId == null ? '/api/attendance/geofences' : '/api/attendance/geofences/' + encodeURIComponent(editingId), {
+        method: editingId == null ? 'POST' : 'PUT',
         body: JSON.stringify({
           name: name,
           latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)),
           radiusMeters: rad, radius_meters: rad
         })
-      }).then(function () { toast('Location added'); loadAll(); })
-        .catch(function (e) { toast(e.message, true); });
+      }).then(function () {
+        state.editingFenceId = null;
+        toast(editingId == null ? 'Location added' : 'Location updated');
+        loadAll();
+      }).catch(function (e) {
+        add.disabled = false;
+        add.textContent = state.editingFenceId == null ? 'Add location' : 'Update location';
+        toast(e.message, true);
+      });
     };
 
     var here = body.querySelector('#haa-f-here');
@@ -3068,23 +3278,45 @@
       });
     };
 
+    body.querySelectorAll('[data-edit-shift]').forEach(function (btn) {
+      btn.onclick = function () {
+        var id = Number(btn.getAttribute('data-edit-shift'));
+        var shift = state.shifts.find(function (s) { return Number(s.id) === id; });
+        if (!shift) return;
+        state.editingShiftId = id;
+        var set = function (id, value) { var el = body.querySelector('#' + id); if (el) el.value = value == null ? '' : value; };
+        set('haa-s-name', shift.name);
+        set('haa-s-start', String(shift.startTime || shift.start_time || '09:00').slice(0, 5));
+        set('haa-s-end', String(shift.endTime || shift.end_time || '18:00').slice(0, 5));
+        set('haa-s-grace', shift.graceMinutes != null ? shift.graceMinutes : (shift.grace_minutes != null ? shift.grace_minutes : 15));
+        set('haa-s-ot', (shift.overtimeAfterMinutes != null ? shift.overtimeAfterMinutes : shift.overtime_after_minutes || 540) / 60);
+        var night = body.querySelector('#haa-s-night');
+        if (night) night.checked = !!(shift.isNightShift != null ? shift.isNightShift : shift.is_night_shift);
+        var add = body.querySelector('#haa-s-add');
+        if (add) add.textContent = 'Update shift';
+        var nameInput = body.querySelector('#haa-s-name');
+        if (nameInput) { nameInput.scrollIntoView({ block: 'center' }); nameInput.focus(); }
+      };
+    });
+
     var sAdd = body.querySelector('#haa-s-add');
     if (sAdd) sAdd.onclick = function () {
       var name = val('haa-s-name');
       if (!name) return toast('Shift name is required', true);
       var otH = parseFloat(val('haa-s-ot')); if (isNaN(otH)) otH = 9;
-      api('/api/shifts', {
-        method: 'POST',
+      var editingId = state.editingShiftId;
+      api(editingId ? '/api/shifts/' + editingId : '/api/shifts', {
+        method: editingId ? 'PUT' : 'POST',
         body: JSON.stringify({
           name: name,
           startTime: val('haa-s-start') || '09:00', start_time: val('haa-s-start') || '09:00',
           endTime: val('haa-s-end') || '18:00', end_time: val('haa-s-end') || '18:00',
-          graceMinutes: parseInt(val('haa-s-grace'), 10) || 15,
-          grace_minutes: parseInt(val('haa-s-grace'), 10) || 15,
+          graceMinutes: Math.max(0, Math.min(240, parseInt(val('haa-s-grace'), 10) || 0)),
+          grace_minutes: Math.max(0, Math.min(240, parseInt(val('haa-s-grace'), 10) || 0)),
           overtimeAfterMinutes: Math.round(otH * 60), overtime_after_minutes: Math.round(otH * 60),
           isNightShift: !!(body.querySelector('#haa-s-night') || {}).checked
         })
-      }).then(function () { toast('Shift created'); loadAll(); })
+      }).then(function () { toast(editingId ? 'Shift updated' : 'Shift created'); state.editingShiftId = null; sAdd.textContent = 'Create shift'; loadAll(); })
         .catch(function (e) { toast(e.message, true); });
     };
 
@@ -3113,12 +3345,17 @@
 
     bindAsgPager(body);
 
+    body.querySelectorAll('#haa-asg-tbl tr[data-assignment-row]').forEach(bindAssignmentRowEvents);
+
     var aAdd = body.querySelector('#haa-a-add');
     if (aAdd) aAdd.onclick = function () {
       var email = val('haa-a-email'), from = val('haa-a-from'), to = val('haa-a-to');
       var shiftId = parseInt(val('haa-a-shift'), 10);
       var tz = val('haa-a-tz') || 'IST';
       if (!email || !from || !shiftId) return toast('Employee, shift and start date are required', true);
+      if (to && to < from) return toast('The end date cannot be before the start date', true);
+      aAdd.disabled = true;
+      aAdd.textContent = 'Assigning…';
       api('/api/shift-assignments', {
         method: 'POST',
         body: JSON.stringify({
@@ -3127,8 +3364,14 @@
           effectiveTo: to || null, effective_to: to || null,
           timezone: tz
         })
-      }).then(function () { toast('Shift assigned'); loadAll(); })
-        .catch(function (e) { toast(e.message, true); });
+      }).then(function () {
+        toast('Shift assigned');
+        loadAll();
+      }).catch(function (e) {
+        aAdd.disabled = false;
+        aAdd.textContent = 'Assign';
+        toast(e.message, true);
+      });
     };
 
     function bindDelete(attr, url, label) {
@@ -3147,72 +3390,6 @@
     bindDelete('data-del-fence', '/api/attendance/geofences/', 'location');
     bindDelete('data-del-shift', '/api/shifts/', 'shift');
     bindDelete('data-del-asg', '/api/shift-assignments/', 'assignment');
-    bindEdit('data-edit-asg')
-    function bindEdit(attr) {
-    body.onclick = function (e) {
-        var el = e.target.closest('[' + attr + ']');
-        if (!el) return;
-        e.stopPropagation();
-        var id = el.getAttribute(attr);
-        
-        if (attr === 'data-edit-asg') {
-            var assignment = state.assignments.find(function (a) {
-                return a.id == id || a.id == parseInt(id, 10) || String(a.id) === String(id);
-            });
-            if (assignment) {
-                setRosterCombobox('haa-a-email', assignment.email);
-                document.getElementById('haa-a-shift').value = assignment.shiftId || assignment.shift;
-                document.getElementById('haa-a-from').value = assignment.effectiveFrom || '';
-                document.getElementById('haa-a-to').value = assignment.effectiveTo || '';
-                state.editingAssignmentId = assignment.id;
-            }
-        } else {
-            var fence = state.fences && state.fences.find(function (f) {
-                return f.id == id || f.id == parseInt(id, 10) || String(f.id) === String(id);
-            });
-            if (fence) {
-                state.editingFenceId = fence.id;
-                document.getElementById('haa-f-name').value = fence.name || '';
-                document.getElementById('haa-f-rad').value = fence.radiusMeters || fence.radius || '';
-                document.getElementById('haa-f-lat').value = fence.latitude || '';
-                document.getElementById('haa-f-lng').value = fence.longitude || '';
-            }
-        }
-    };
-}
-
-bindEdit('data-edit-fence');
-bindEdit('data-edit-asg');
-    function bindEdit(attr) {
-        var els = body.querySelectorAll('[' + attr + ']');
-        for (var i = 0; i < els.length; i++) {
-            (function (el) {
-                el.onclick = function (e) {
-                    e.stopPropagation();
-                    var id = el.getAttribute(attr);
-                    var fence = state.fences && state.fences.find(function(f) { 
-                        return f.id == id || f.id == parseInt(id, 10) || String(f.id) === String(id); 
-                    });
-                    
-                    if (fence) {
-                        // Store the editing ID so the save action knows we are updating
-                        state.editingFenceId = fence.id;
-                        
-                        document.getElementById('haa-f-name').value = fence.name || '';
-                        document.getElementById('haa-f-rad').value = fence.radiusMeters || fence.radius_meters || 200;
-                        document.getElementById('haa-f-lat').value = fence.latitude || '';
-                        document.getElementById('haa-f-lng').value = fence.longitude || '';
-                        
-                        // Change button text to indicate update mode
-                        var addBtn = document.getElementById('haa-f-add');
-                        if (addBtn) addBtn.textContent = 'Update Location';
-                    }
-                };
-            })(els[i]);
-        }
-    }
-    bindEdit('data-edit-fence');
-
     function decide(attr, decision) {
       var els = body.querySelectorAll('[' + attr + ']');
       for (var i = 0; i < els.length; i++) {

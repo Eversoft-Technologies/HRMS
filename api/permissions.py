@@ -35,19 +35,67 @@ def _norm(v):
     return str(v or '').strip().lower()
 
 
+def _token_email(request):
+    """Email proven by a valid signed Bearer token on this request, else ''.
+
+    The token is signed with the server's SECRET_KEY (issued at OTP login), so
+    unlike the X-User-Email header a client cannot make it up.
+    """
+    auth = request.META.get('HTTP_AUTHORIZATION', '') or ''
+    if not auth.startswith('Bearer '):
+        return ''
+    try:
+        import jwt
+        from django.conf import settings
+        payload = jwt.decode(auth.split(' ', 1)[1].strip(), settings.SECRET_KEY, algorithms=['HS256'])
+        return _norm(payload.get('email'))
+    except Exception:
+        return ''  # expired / forged / malformed -> treated as no token
+
+
+def _require_token():
+    from django.conf import settings
+    return bool(getattr(settings, 'HRMS_REQUIRE_TOKEN', False))
+
+
+def header_email(request):
+    """Caller email from the signed token, else from the legacy headers.
+
+    Shared by every view that used to read X-User-Email itself, so they all
+    follow the same rule as _get_caller (token wins; headers ignored when
+    HRMS_REQUIRE_TOKEN is on).
+    """
+    email = _token_email(request)
+    if email:
+        return email
+    if _require_token():
+        return ''
+    return _norm(request.META.get('HTTP_X_USER_EMAIL') or request.META.get('HTTP_X_ACTOR_EMAIL') or '')
+
+
 def _get_caller(request):
-    """Resolve the calling user from the X-User-Email header."""
-    email = _norm(
-        request.META.get('HTTP_X_USER_EMAIL')
-        or request.META.get('HTTP_X_ACTOR_EMAIL')
-        or ''
-    )
+    """Resolve the calling user.
+
+    1. A valid signed token wins. If the X-User-Email header names someone else
+       the header is ignored, so a client cannot act as another user.
+    2. Without a valid token the legacy X-User-Email header is used, unless
+       settings.HRMS_REQUIRE_TOKEN is on, in which case the caller is anonymous.
+    """
+    email = _token_email(request)
     if not email:
-        # Fallback: try to pull from request body (for non-GET requests)
-        try:
-            email = _norm(request.data.get('actorEmail') or '')
-        except Exception:
-            pass
+        if _require_token():
+            return None, None
+        email = _norm(
+            request.META.get('HTTP_X_USER_EMAIL')
+            or request.META.get('HTTP_X_ACTOR_EMAIL')
+            or ''
+        )
+        if not email:
+            # Fallback: try to pull from request body (for non-GET requests)
+            try:
+                email = _norm(request.data.get('actorEmail') or '')
+            except Exception:
+                pass
     if not email:
         return None, None
     return email, AppUser.objects.select_related('role_ref').filter(email=email).first()

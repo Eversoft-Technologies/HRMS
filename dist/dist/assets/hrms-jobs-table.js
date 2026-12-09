@@ -38,6 +38,20 @@
     { key: 'customFields', label: 'Custom Fields', fmt: function (v, job) { return summarizeCustom(job); } }
   ];
   var DEFAULT_HIDDEN = { description: 1, customFields: 1 };
+
+  // Region (USA / India). The server only sends `region` on a job to Super Admin, HR and
+  // other non-regional roles, so the column and filters appear for exactly those roles.
+  function regionLabel(v) { return v === 'usa' ? 'USA' : v === 'india' ? 'India' : 'Unassigned'; }
+  var REGION_COL = { key: 'region', label: 'Region', fmt: regionLabel };
+  var REGION_PREDEF = [['rUsa', 'USA Jobs'], ['rIndia', 'India Jobs'], ['rNone', 'Unassigned Jobs (no region)']];
+  function ensureRegionCol(rows) {
+    if (COLS.some(function (c) { return c.key === 'region'; })) return false;
+    if (!rows.some(function (r) { return r && Object.prototype.hasOwnProperty.call(r, 'region'); })) return false;
+    var at = 0; for (var i = 0; i < COLS.length; i++) if (COLS[i].key === 'title') { at = i + 1; break; }
+    COLS.splice(at, 0, REGION_COL);
+    REGION_PREDEF.forEach(function (p) { PREDEF.push(p); });
+    return true;
+  }
   // JobPost's built-in columns — every other Form-Builder field is a custom column.
   var CORE_FIELD = { code: 1, title: 1, dept: 1, location: 1, type: 1, salary: 1, openings: 1, priority: 1, status: 1, remote: 1, description: 1 };
   var STATUS_OPTIONS = ['Active', 'Cancelled', 'Closed', 'Filled', 'Hold by Client', 'On Hold'];
@@ -59,6 +73,7 @@
     sortKey: null, sortDir: 1,
     page: 1, pageSize: 25
   };
+  var activeJobsReviewDone = false;
 
   /* ── helpers ──────────────────────────────────────────────────────────── */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -74,7 +89,7 @@
   }
   function isTech(dp) { return TECH.indexOf(String(dp || '').toLowerCase()) !== -1; }
   function api(path, opts) { return fetch(path, opts).then(function (r) { return r.text().then(function (t) { var d = null; if (t) { try { d = JSON.parse(t); } catch (_) { d = t; } } if (!r.ok) throw new Error((d && (d.error || d.message || d.detail)) || ('HTTP ' + r.status)); return d; }); }); }
-  function loadJobs() { api('/api/jobs').then(function (rows) { state.jobs = Array.isArray(rows) ? rows : []; state.loaded = true; renderTable(); }).catch(function () { state.loaded = true; renderTable(); }); }
+  function loadJobs() { api('/api/jobs').then(function (rows) { state.jobs = Array.isArray(rows) ? rows : []; state.loaded = true; if (ensureRegionCol(state.jobs)) loadColPrefs(); renderTable(); }).catch(function () { state.loaded = true; renderTable(); }); }
   // Field key → human label, from the active Job Form Builder schema, so custom
   // fields show friendly names instead of raw keys.
   // Build the label map + one toggleable column per custom (non-core) field in
@@ -127,6 +142,12 @@
     if (Array.isArray(saved) && saved.length) cols.sort(function (a, b) { var ao = byKey[a.key] ? byKey[a.key].ord : 999, bo = byKey[b.key] ? byKey[b.key].ord : 999; return ao - bo; });
     // Prefs saved before Job Code existed would park it at the end; lead with it.
     if (Array.isArray(saved) && saved.length && !byKey.code) { for (var ci = 0; ci < cols.length; ci++) if (cols[ci].key === 'code') { cols.unshift(cols.splice(ci, 1)[0]); break; } }
+    // A column added after prefs were saved (Region) would be parked at the end; put it after Job Title.
+    if (Array.isArray(saved) && saved.length && !byKey.region) {
+      var ri = -1, ti = -1;
+      for (var k = 0; k < cols.length; k++) { if (cols[k].key === 'region') ri = k; if (cols[k].key === 'title') ti = k; }
+      if (ri >= 0 && ti >= 0 && ri !== ti + 1) { var rc = cols.splice(ri, 1)[0]; cols.splice(ri < ti ? ti : ti + 1, 0, rc); }
+    }
     state.cols = cols;
   }
   function saveColPrefs() { try { localStorage.setItem(LS_KEY, JSON.stringify(state.cols)); } catch (_) {} }
@@ -145,6 +166,9 @@
       case 'tech': return isTech(x.dept);
       case 'nontech': return !isTech(x.dept);
       case 'high': return (x.priority || 'Normal') === 'High';
+      case 'rUsa': return x.region === 'usa';
+      case 'rIndia': return x.region === 'india';
+      case 'rNone': return !x.region;
       default: return true;
     }
   }
@@ -215,6 +239,8 @@
     var R = '#' + ID.root, D = '.jt-dr', M = '#' + ID.menu, P = '#' + ID.pop, MD = '.jt-md';
     var css = [
       R + '{margin:0;}',
+      R + '.jt-active-review-highlight{animation:jt-active-review-highlight 2.5s ease-out;scroll-margin-top:16px;}',
+      '@keyframes jt-active-review-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}',
       R + ' .jt-h{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap;}',
       R + ' .jt-h h2{margin:0;font-size:20px;font-weight:700;flex:1;color:var(--text,#f8fafc);}',
       R + ' .jt-sub{color:var(--text3,#8a9bb8);font-size:13px;margin:-10px 0 18px;}',
@@ -859,8 +885,23 @@
   }
 
   /* ── mount ────────────────────────────────────────────────────────────── */
+  function focusActiveJobs(root) {
+    if (location.hash !== '#active-jobs') {
+      activeJobsReviewDone = false;
+      return;
+    }
+    if (!root || activeJobsReviewDone) return;
+    state.predef = 'active';
+    state.page = 1;
+    renderTable();
+    activeJobsReviewDone = true;
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    root.classList.remove('jt-active-review-highlight');
+    void root.offsetWidth;
+    root.classList.add('jt-active-review-highlight');
+  }
   function ensureLayout() {
-    if (!onJobsPage()) { var r0 = document.getElementById(ID.root); if (r0) r0.remove(); closeDrawer(); closeFDrawer(); return; }
+    if (!onJobsPage()) { activeJobsReviewDone = false; var r0 = document.getElementById(ID.root); if (r0) r0.remove(); closeDrawer(); closeFDrawer(); return; }
     var content = appContent(); if (!content) return;
     var parent = content.parentElement; if (!parent) return;
     ensureStyle();
@@ -870,6 +911,7 @@
     root.style.display = '';
     if (root.parentElement !== parent) parent.appendChild(root);
     if (fresh) { renderTable(); if (!state.loaded) loadJobs(); }
+    focusActiveJobs(root);
   }
 
   function start() {

@@ -69,13 +69,37 @@
     var el = document.querySelector('.topbar [data-sc-old]');
     if (el) { el.textContent = el.getAttribute('data-sc-old'); el.removeAttribute('data-sc-old'); }
   }
-  function markActiveNav(base) {
+  function markActiveNav(base, sub) {
     // hrms-sidebar.js lights "Settings" while the account drawer is open;
     // don't take that highlight away (it hands it back when the drawer closes).
     if (window.__hrmsSettingsDrawerOpen && window.__hrmsSettingsDrawerOpen()) return;
-    document.querySelectorAll('.sidebar a.nav-item').forEach(function (a) {
-      var h = a.getAttribute('href') || '';
-      var on = !!base && (h === base || h.indexOf(base + '/') === 0);
+    var payrollSections = ['/payroll/compliance', '/payroll/banking', '/payroll/us', '/payroll/separations'];
+    for (var i = 0; base && i < payrollSections.length; i++) {
+      if (base === payrollSections[i] || base.indexOf(payrollSections[i] + '/') === 0) {
+        base = '/payroll/run';
+        sub = '';
+        break;
+      }
+    }
+    // Exactly ONE link is lit: the one with the longest address that is this page's
+    // address or a parent of it. Lighting every link under `base` made /my-pay light
+    // "W-4" and "Tax Declaration" too (their addresses start with /my-pay/), and
+    // hrms-sidebar.js / hrms-perms.js, which light one link, then fought it: flicker.
+    var links = document.querySelectorAll('.sidebar a.nav-item');
+    var cur = base ? norm(base + (sub || '')) : null;
+    var best = null, bestLen = -1, own = null;
+    if (base) {
+      links.forEach(function (a) {
+        var h = norm(pathOf(a.getAttribute('href')));
+        if (h.charAt(0) !== '/') return;
+        if (!(h === base || h.indexOf(base + '/') === 0)) return;      // not one of this page's links
+        if (h === base) own = a;
+        if ((cur === h || cur.indexOf(h + '/') === 0) && h.length > bestLen) { best = a; bestLen = h.length; }
+      });
+      if (!best) best = own;
+    }
+    links.forEach(function (a) {
+      var on = a === best;
       if (a.classList.contains('active') !== on) a.classList.toggle('active', on);
     });
   }
@@ -164,7 +188,7 @@
       }
     }
     setTitle(m.page.title);
-    markActiveNav(m.page.base);
+    markActiveNav(m.page.base, m.sub);
   }
 
   function go(path) {

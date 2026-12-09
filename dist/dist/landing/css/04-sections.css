@@ -1,0 +1,558 @@
+/* ============================================================================
+   04 - PAGE SECTIONS
+   Stats row, section headings, modules, About, services (For your role),
+   careers steps and the closing banner.
+   ============================================================================ */
+
+/* stats */
+.stats {
+  position: relative;
+  z-index: 3;
+  margin-top: -62px;
+}
+.stats .box {
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 30px 60px -30px rgba(20, 96, 170, 0.45);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.stats .s {
+  padding: 26px 30px;
+  border-right: 1px solid var(--line);
+  position: relative;
+}
+.stats .s:last-child {
+  border: 0;
+}
+.stats b {
+  display: block;
+  font-size: 38px;
+  font-weight: 800;
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-variant-numeric: tabular-nums;
+}
+.stats span {
+  color: var(--mute);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* section heads */
+.band {
+  padding: 100px 0;
+}
+.mint {
+  background: var(--mint);
+}
+.eyebrow {
+  color: var(--teal);
+  font-weight: 700;
+  letter-spacing: 2px;
+  font-size: 13px;
+  text-transform: uppercase;
+}
+.h2 {
+  color: var(--teal-d);
+  font-weight: 800;
+  font-size: 42px;
+  letter-spacing: -0.5px;
+  text-transform: uppercase;
+  margin: 8px 0 14px;
+  line-height: 1.06;
+}
+.lead {
+  color: var(--mute);
+  max-width: 640px;
+  font-size: 16.5px;
+  line-height: 1.65;
+}
+.ctr {
+  text-align: center;
+}
+.ctr .lead {
+  margin: 0 auto;
+}
+
+/* modules */
+.mods {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 22px;
+  margin-top: 48px;
+  perspective: 1000px;
+}
+.mod {
+  position: relative;
+  height: 340px;
+  border-radius: 20px;
+  overflow: hidden;
+  color: #fff;
+  box-shadow: 0 20px 44px -26px rgba(20, 96, 170, 0.65);
+  transform-style: preserve-3d;
+  transition:
+    transform 0.2s ease-out,
+    box-shadow 0.3s;
+}
+.mod .im {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  transition: transform 0.8s var(--ease);
+}
+.mod:hover .im {
+  transform: scale(1.1);
+}
+.mod::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(12, 74, 128, 0.93));
+  transition: opacity 0.4s;
+}
+.mod .ic {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.mod .ic svg {
+  width: 22px;
+  height: 22px;
+  stroke: #fff;
+  fill: none;
+  stroke-width: 1.8;
+}
+.mod .t {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2;
+  transition: transform 0.4s var(--ease);
+}
+.mod .t b {
+  font-size: 21px;
+  display: block;
+}
+.mod .t span {
+  font-size: 13.5px;
+  color: #e3f6ec;
+  line-height: 1.5;
+  display: block;
+  margin-top: 4px;
+}
+.mod .t em {
+  display: block;
+  font-style: normal;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  margin-top: 12px;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: 0.35s var(--ease);
+}
+.mod:hover .t em {
+  opacity: 1;
+  transform: none;
+}
+.plus {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+.plus span {
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-weight: 700;
+  color: var(--teal-d);
+  font-size: 13.5px;
+  transition:
+    transform 0.25s,
+    background 0.25s;
+}
+.plus span:hover {
+  transform: translateY(-3px);
+  background: var(--mint);
+}
+
+/* about */
+.about .wrap {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 70px;
+  align-items: center;
+}
+.pic {
+  position: relative;
+  height: 470px;
+}
+.pic .p1 {
+  position: absolute;
+  inset: 0 80px 60px 0;
+  border-radius: 24px;
+  background: var(--i-flow) center/cover;
+  box-shadow: 0 30px 60px -30px rgba(20, 96, 170, 0.55);
+}
+.pic .p2 {
+  position: absolute;
+  width: 52%;
+  height: 52%;
+  right: 0;
+  bottom: 0;
+  border-radius: 24px;
+  background: var(--i-rec) center/cover;
+  border: 8px solid var(--mint);
+  box-shadow: 0 30px 60px -30px rgba(20, 96, 170, 0.55);
+}
+.pic .yrs {
+  position: absolute;
+  left: 24px;
+  bottom: 30px;
+  background: var(--grad);
+  color: #fff;
+  border-radius: 18px;
+  padding: 16px 20px;
+  box-shadow: 0 20px 40px -18px rgba(20, 96, 170, 0.7);
+}
+.pic .yrs b {
+  display: block;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+}
+.pic .yrs span {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.vm {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 24px;
+}
+.vmc {
+  background: #fff;
+  border-radius: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  transition:
+    transform 0.3s,
+    box-shadow 0.3s;
+}
+.vmc:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 36px -26px rgba(20, 96, 170, 0.6);
+}
+.vmc b {
+  color: var(--teal-d);
+  display: block;
+  margin-bottom: 4px;
+}
+.vmc span {
+  font-size: 14px;
+  color: var(--mute);
+  line-height: 1.55;
+}
+
+/* services */
+.svc {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 22px;
+  margin-top: 48px;
+}
+.sv {
+  position: relative;
+  padding: 32px 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  overflow: hidden;
+  transition:
+    transform 0.35s var(--ease),
+    box-shadow 0.35s;
+  text-align: left;
+}
+.sv::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 4px;
+  background: var(--grad);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.45s var(--ease);
+}
+.sv:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 28px 46px -28px rgba(20, 96, 170, 0.55);
+}
+.sv:hover::before {
+  transform: scaleX(1);
+}
+.icw {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--grad);
+  margin-bottom: 18px;
+}
+.icw svg {
+  width: 26px;
+  height: 26px;
+  stroke: #fff;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-dasharray: 80;
+  stroke-dashoffset: 0;
+}
+.sv.rv.pre .icw svg {
+  stroke-dashoffset: 80;
+}
+.sv .icw svg {
+  transition: stroke-dashoffset 1.4s 0.3s var(--ease);
+}
+.sv b {
+  color: var(--teal-d);
+  display: block;
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+.sv span {
+  color: var(--mute);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.inds {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 30px;
+}
+.inds span {
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: var(--mint);
+  border: 1px solid var(--line);
+  font-weight: 700;
+  color: var(--teal-d);
+  font-size: 14px;
+}
+
+/* careers steps */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 26px;
+  margin-top: 44px;
+  position: relative;
+}
+.steps::before {
+  content: '';
+  position: absolute;
+  top: 30px;
+  left: 16%;
+  right: 16%;
+  height: 3px;
+  background: var(--line);
+}
+.steps .line {
+  position: absolute;
+  top: 30px;
+  left: 16%;
+  height: 3px;
+  width: 68%;
+  background: var(--grad);
+  transform: scaleX(1);
+  transform-origin: left;
+  transition: transform 1.6s 0.3s var(--ease);
+}
+.steps.pre .line {
+  transform: scaleX(0);
+}
+.st {
+  text-align: center;
+  position: relative;
+}
+.st .n {
+  width: 62px;
+  height: 62px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--teal);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: var(--teal-d);
+  font-size: 18px;
+  position: relative;
+  z-index: 1;
+  transition:
+    background 0.3s,
+    color 0.3s;
+}
+.st:hover .n {
+  background: var(--grad);
+  color: #fff;
+  border-color: transparent;
+}
+.st b {
+  display: block;
+  color: var(--teal-d);
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+.st span {
+  color: var(--mute);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+/* banner */
+.para {
+  position: relative;
+  padding: 150px 0;
+  color: #fff;
+  text-align: center;
+  overflow: hidden;
+  isolation: isolate;
+}
+.para .pbg {
+  position: absolute;
+  inset: -120px 0;
+  z-index: -1;
+  background:
+    linear-gradient(110deg, rgba(22, 92, 160, 0.92), rgba(18, 114, 136, 0.89) 50%, rgba(28, 128, 82, 0.89)),
+    var(--i-para) center/cover;
+  will-change: transform;
+}
+.para h2 {
+  font-size: 48px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.5px;
+}
+.para p {
+  max-width: 620px;
+  margin: 16px auto 30px;
+  color: #eafaf2;
+  font-size: 17px;
+  line-height: 1.65;
+}
+.marq {
+  overflow: hidden;
+  padding: 22px 0;
+  background: var(--grad);
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.marq div {
+  display: flex;
+  gap: 48px;
+  width: max-content;
+  animation: mq 34s linear infinite;
+}
+.marq:hover div {
+  animation-play-state: paused;
+}
+.marq span::before {
+  content: '◆';
+  color: rgba(255, 255, 255, 0.6);
+  margin-right: 48px;
+}
+
+footer {
+  background: #eef6fc;
+  color: #4d6272;
+  padding: 64px 0 28px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+footer .wrap {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1.2fr 1.2fr;
+  gap: 36px;
+}
+footer h4 {
+  color: var(--teal-d);
+  font-size: 13px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+footer li {
+  list-style: none;
+  margin: 6px 0;
+}
+footer .copy {
+  grid-column: 1/-1;
+  border-top: 1px solid #d2e3ef;
+  padding-top: 20px;
+  margin-top: 16px;
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.totop {
+  position: fixed;
+  right: 22px;
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--grad);
+  color: #fff;
+  font-size: 20px;
+  cursor: pointer;
+  box-shadow: 0 14px 30px -12px rgba(20, 96, 170, 0.7);
+  opacity: 0;
+  transform: translateY(20px);
+  transition: 0.35s var(--ease);
+  z-index: 90;
+}
+.totop.show {
+  opacity: 1;
+  transform: none;
+}
+
+/* module card photos (set here, not inline, so the image path resolves from this folder) */
+.im-att {
+  background-image: var(--i-att);
+}
+.im-pay {
+  background-image: var(--i-pay);
+}
+.im-rec {
+  background-image: var(--i-rec);
+}
+.im-onb {
+  background-image: var(--i-onb);
+}

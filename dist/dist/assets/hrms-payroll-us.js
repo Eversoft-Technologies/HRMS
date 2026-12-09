@@ -44,6 +44,27 @@
   var st = { root: null, tab: 'employees', meta: null, year: new Date().getFullYear(), token: 0 };
   var me = { root: null, year: new Date().getFullYear(), token: 0 };
 
+  /* A refresh keeps the tax year: /my-pay/w4?year=2025 (the current year keeps the plain address). */
+  var meBooted = false;
+  function meBootFromUrl() {
+    if (meBooted) return;
+    meBooted = true;
+    try {
+      var y = parseInt(new URLSearchParams(location.search).get('year'), 10);
+      if (y >= 2020 && y <= new Date().getFullYear() + 1) me.year = y;
+    } catch (_) {}
+  }
+  function meSyncUrl() {
+    try {
+      if (location.pathname.replace(/\/+$/, '') !== '/my-pay/w4') return;
+      var sp = new URLSearchParams(location.search);
+      if (me.year && me.year !== new Date().getFullYear()) sp.set('year', me.year); else sp.delete('year');
+      var qs = sp.toString();
+      var url = location.pathname + (qs ? '?' + qs : '') + location.hash;
+      if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
+    } catch (_) {}
+  }
+
   /* ── helpers ───────────────────────────────────────────────────────────── */
   function esc(s) { return SC.esc(s); }
   function api(url, opts) { return SC.api(url, opts); }
@@ -129,20 +150,31 @@
       '.pus-h1{font-size:20px;font-weight:700;margin:0}',
       '.pus-sub{font-size:13px;color:var(--text3);margin-top:4px}',
       '.pus-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border2);margin-bottom:16px;overflow-x:auto}',
-      '.pus-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font-size:13px;font-weight:600;color:var(--text3);cursor:pointer;font-family:inherit;margin-bottom:-1px;white-space:nowrap}',
+      '.pus-tab{background:none;border:none;border-bottom:2px solid transparent;border-radius:8px 8px 0 0;padding:9px 14px;font-size:13px;font-weight:600;color:var(--text3);cursor:pointer;font-family:inherit;margin-bottom:-1px;white-space:nowrap;transition:color .15s ease,background .15s ease,box-shadow .15s ease,transform .15s ease}',
+      '.pus-tab:hover{color:var(--text);background:color-mix(in srgb,var(--accent) 10%,transparent);box-shadow:0 10px 26px rgba(0,0,0,.28);transform:translateY(-1px)}',
       '.pus-tab.on{color:var(--accent);border-bottom-color:var(--accent)}',
+      '.pus-tab.on:hover{color:var(--accent)}',
       '.pus-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}',
       '.pus-bar .input-field{width:auto;min-width:110px;padding:7px 10px}',
       '.pus-grow{flex:1}',
-      '.pus-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:16px;margin-bottom:16px;min-width:0}',
+      '.pus-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:16px;margin-bottom:16px;min-width:0;box-shadow:0 2px 8px rgba(0,0,0,.15);transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease}',
+      '.pus-card:hover{transform:none;box-shadow:0 10px 26px rgba(0,0,0,.28);border-color:var(--accent,#4f8ef7)}',
       '.pus-card h4{margin:0 0 10px;font-size:14px;font-weight:700}',
       '.pus-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}',
       '.pus-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}',
-      '.pus-kpi{background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:12px 14px}',
+      '.pus-kpi{background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:12px 14px;box-shadow:0 2px 8px rgba(0,0,0,.15);transition:box-shadow .2s ease,border-color .2s ease}',
+      '.pus-kpi:hover{box-shadow:0 10px 26px rgba(0,0,0,.28);border-color:var(--accent,#4f8ef7)}',
       '.pus-kpi span{display:block;font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.7px}',
       '.pus-kpi b{display:block;font-size:20px;font-weight:700;margin-top:4px;word-break:break-word}',
       '.pus-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}',
       '.pus-table{width:100%;border-collapse:collapse;font-size:13px}',
+      '.pus-tax-table{table-layout:fixed}',
+      '.pus-tax-col-status{width:14%}',
+      '.pus-tax-col-updated{width:18%}',
+      '.pus-tax-col-action{width:12%}',
+      '.pus-tax-col-region{width:10%}',
+      '.pus-tax-col-values{width:46%}',
+      '.pus-tax-table th.pus-tax-status,.pus-tax-table td.pus-tax-status{text-align:center}',
       '.pus-table th{text-align:left;font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;padding:8px 10px;border-bottom:1px solid var(--border2);white-space:nowrap}',
       '.pus-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}',
       '.pus-table td.n,.pus-table th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}',
@@ -199,6 +231,7 @@
       '.pus-chip{border:1px solid var(--border2);background:var(--bg3);color:var(--text2);border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer;font-family:inherit}',
       '.pus-chip.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}',
       'html[data-theme="light"] .pus-overlay{background:rgba(15,23,42,.35)}',
+      '@media (hover:none){.pus-card:hover{transform:none;box-shadow:0 2px 8px rgba(0,0,0,.15);border-color:var(--border2)}.pus-kpi:hover{box-shadow:0 2px 8px rgba(0,0,0,.15);border-color:var(--border2)}.pus-tab:hover{color:var(--text3);background:none;box-shadow:none;transform:none}.pus-tab.on:hover{color:var(--accent)}}',
       'html[data-theme="light"] .pus-banner{background:color-mix(in srgb,var(--warn) 9%,#fff)}'
     ].join('\n');
     var el = document.createElement('style');
@@ -420,11 +453,15 @@
       groups.forEach(function (g) {
         var list = d.tables.filter(function (t) { return t.kind === g[0]; });
         if (!list.length) return;
-        html += '<div class="pus-card"><h4>' + esc(g[1]) + '</h4><div class="pus-table-wrap"><table class="pus-table"><thead><tr>' + (g[0] === 'state' || g[0] === 'suta' ? '<th>State</th>' : '') +
-          '<th>Values</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>' +
+        var hasRegion = g[0] === 'state' || g[0] === 'suta';
+        var columns = hasRegion ?
+          '<colgroup><col class="pus-tax-col-region"><col class="pus-tax-col-values"><col class="pus-tax-col-status"><col class="pus-tax-col-updated"><col class="pus-tax-col-action"></colgroup>' :
+          '<colgroup><col style="width:56%"><col class="pus-tax-col-status"><col class="pus-tax-col-updated"><col class="pus-tax-col-action"></colgroup>';
+        html += '<div class="pus-card"><h4>' + esc(g[1]) + '</h4><div class="pus-table-wrap"><table class="pus-table pus-tax-table">' + columns + '<thead><tr>' + (hasRegion ? '<th>State</th>' : '') +
+          '<th>Values</th><th class="pus-tax-status">Status</th><th>Updated</th><th></th></tr></thead><tbody>' +
           list.map(function (t) {
-            return '<tr>' + (g[0] === 'state' || g[0] === 'suta' ? '<td><b>' + esc(t.region) + '</b></td>' : '') + '<td>' + esc(tableSummary(t)) + '</td>' +
-              '<td>' + (t.verified ? badge('Verified', 'pus-c-success') + '<div class="pus-small pus-muted">' + esc(t.verifiedBy || '') + '</div>' : badge('Verify', 'pus-c-warn')) + '</td>' +
+            return '<tr>' + (hasRegion ? '<td><b>' + esc(t.region) + '</b></td>' : '') + '<td>' + esc(tableSummary(t)) + '</td>' +
+              '<td class="pus-tax-status">' + (t.verified ? badge('Verified', 'pus-c-success') + '<div class="pus-small pus-muted">' + esc(t.verifiedBy || '') + '</div>' : badge('Verify', 'pus-c-warn')) + '</td>' +
               '<td class="pus-small pus-muted">' + esc(fmtDate(t.updatedAt)) + '<div>' + esc(t.updatedBy || '') + '</div></td>' +
               '<td style="white-space:nowrap"><button class="btn-sm" data-t="' + t.id + '">Edit</button>' + (g[0] === 'state' || g[0] === 'suta' ? ' <button class="pus-link danger" data-del="' + t.id + '">Delete</button>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div></div>';
@@ -811,11 +848,12 @@
         var R = d.reportingCurrency;
         if (!val(b, '[data-f="cur"]')) q(b, '[data-f="cur"]').placeholder = R;
         var h = (d.warnings || []).map(function (w) { return '<div class="pus-banner"><b>Missing rate.</b> ' + esc(w) + '</div>'; }).join('');
-        h += '<div class="pus-kpis">' +
-          '<div class="pus-kpi"><span>Employer cost (' + esc(R) + ')</span><b>' + money(d.totals.employerCost, R) + '</b></div>' +
-          '<div class="pus-kpi"><span>Gross pay</span><b>' + money(d.totals.gross, R) + '</b></div>' +
-          '<div class="pus-kpi"><span>Net pay</span><b>' + money(d.totals.net, R) + '</b></div>' +
-          '<div class="pus-kpi"><span>Headcount</span><b>' + d.totals.headcount + '</b></div></div>';
+        // The app's own stat cards (as on Employer of Record): coloured top edge, corner icon, gradient, lift on hover.
+        h += '<div class="stat-grid">' +
+          '<div class="stat-card blue"><div class="stat-label">Employer cost (' + esc(R) + ')</div><div class="stat-value">' + money(d.totals.employerCost, R) + '</div></div>' +
+          '<div class="stat-card green"><div class="stat-label">Gross pay</div><div class="stat-value">' + money(d.totals.gross, R) + '</div></div>' +
+          '<div class="stat-card orange"><div class="stat-label">Net pay</div><div class="stat-value">' + money(d.totals.net, R) + '</div></div>' +
+          '<div class="stat-card purple"><div class="stat-label">Headcount</div><div class="stat-value">' + d.totals.headcount + '</div></div></div>';
         var max = 0;
         d.months.forEach(function (m) { max = Math.max(max, m.consolidated.employerCost); });
         h += '<div class="pus-grid2"><div class="pus-card"><h4>Monthly employer cost (' + esc(R) + ')</h4>' + (d.months.length ? '<div class="pus-bars">' +
@@ -891,6 +929,7 @@
    * ═════════════════════════════════════════════════════════════════════ */
   function mountMe(root) {
     injectStyle();
+    meBootFromUrl();
     me.root = root;
     var tok = ++me.token;
     root.innerHTML = '<div class="pus-page" style="max-width:860px"><div class="pus-head"><div><h1 class="pus-h1">Form W-4 — Employee’s Withholding Certificate</h1>' +
@@ -898,7 +937,8 @@
       '<div class="pus-bar" style="margin:0"><label class="pus-small pus-muted">Tax year</label><select class="input-field" data-f="year">' + yearOptions(me.year) + '</select></div></div>' +
       '<div data-me="msg"></div><div data-me="body"><div class="pus-empty">Loading…</div></div>' +
       '<div class="pus-card"><h4>My tax forms</h4><div data-me="forms"><div class="pus-empty">Loading…</div></div></div></div>';
-    q(root, '[data-f="year"]').addEventListener('change', function () { me.year = Number(this.value); mountMe(root); });
+    q(root, '[data-f="year"]').addEventListener('change', function () { me.year = Number(this.value); meSyncUrl(); mountMe(root); });
+    meSyncUrl();
     api('/api/me/w4?year=' + me.year).then(function (d) {
       if (tok !== me.token) return;
       var w = d.w4;

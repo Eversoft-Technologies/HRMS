@@ -407,6 +407,15 @@ def evaluate_day(att, pol=None, resolver=None, work_days=None, notify=True, acto
     dtype = day_type(email, att.date, resolver, work_days)
     worked = max(int(att.worked_minutes or 0), 0)
     raw = raw_overtime(worked, dtype, threshold)
+    # On a working day with no explicit policy threshold, overtime is the time
+    # worked after the shift's end (a policy that sets "overtime after N hours
+    # of work" keeps that rule). Falls back to the threshold when the day's
+    # check-in / check-out trail cannot say (flexible shift, unpaired events).
+    if dtype not in OFF_DAY_TYPES and _src == 'shift':
+        from api import views as v
+        after_end = v._shift_end_overtime(att, shift_of(att), att.check_out)
+        if after_end is not None:
+            raw = min(after_end, worked)
     fresh_status = 'Pending' if pol.overtime_requires_approval else 'Auto'
     tell, reopened = False, False
     with transaction.atomic():

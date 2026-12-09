@@ -76,6 +76,11 @@
     keepScroll: false, // next renderMessages() must not jump to the bottom
     forceBottom: false,// next renderMessages() must end at the bottom (open / own send)
     prefetchAt: {},    // roomId -> when we last prefetched it (hover / touch)
+    remForm: null,     // Create / Edit Reminder overlay view-model (see openReminderForm)
+    remView: null,     // ⏰ Reminders view view-model (see openReminders)
+    remDue: 0,         // due reminders: badge on the ⏰ Reminders row
+    remCountAt: 0,     // when the badge count was last fetched (at most once a minute)
+    remCountSeq: 0,
   };
 
   // ───────────────────────────────────────────── helpers: session / api
@@ -308,6 +313,13 @@
     reply: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>',
     pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14l-1.6-2.1a2 2 0 0 1-.4-1.2V8a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v5.7a2 2 0 0 1-.4 1.2L5 17z"/></svg>',
     pinFill: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 2v2l1 1v6l2 3v2h-6v5l-1 1-1-1v-5H5v-2l2-3V5l1-1V2h8z"/></svg>',
+    printer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 3 18 3 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>',
+    bellOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="M18.6 13A17 17 0 0 1 18 8a6 6 0 0 0-9.3-5"/><path d="M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+    chevR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>',
+    common: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>',
+    // Starred messages: outline and filled star; the colour comes from CSS.
+    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.5 9.4 16.6 13.9 17.9 20.5 12 17.2 6.1 20.5 7.4 13.9 2.5 9.4 9.1 8.6 12 2.5"/></svg>',
+    starFill: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.5 9.4 16.6 13.9 17.9 20.5 12 17.2 6.1 20.5 7.4 13.9 2.5 9.4 9.1 8.6 12 2.5"/></svg>',
     // Chevron used by the composer "tools" (^) button — points up when closed.
     caretUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>',
     caretDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
@@ -315,6 +327,18 @@
     globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
     smile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>',
     paperclip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+    // View Media Files window
+    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+    music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+    link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+    grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>',
+    list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="8 5 19 12 8 19 8 5"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    goto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+    // Reminders (⋯ → Set Reminder, ⏰ Reminders view)
+    alarm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 15"/><path d="M5 3 2 6"/><path d="M22 6l-3-3"/><path d="M6.4 19.2 4 21"/><path d="M17.6 19.2 20 21"/></svg>',
+    at: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></svg>',
   };
 
   // Languages offered by the Translate tool (code → label). Must match the
@@ -348,6 +372,7 @@
     var old = document.getElementById("hrms-chat-styles");
     if (old) old.remove();
     if (document.getElementById("hcx-styles")) return;
+    var RX = "#" + ROOT_ID + " ";   // selector prefix for the reminder rules
     var css = [
       "#" + PAGE_ID + "{position:relative;overflow:hidden;}",
       // Palette is bound to the app's own theme tokens (--accent, --surface,
@@ -427,6 +452,16 @@
       "#" + ROOT_ID + " .hcx-reactpop{position:absolute;z-index:40;display:flex;gap:2px;padding:4px;border-radius:12px;background:var(--hcx-surface,#fff);border:1px solid var(--hcx-line,#e2e8f0);box-shadow:0 8px 24px rgba(0,0,0,.18);}",
       "#" + ROOT_ID + " .hcx-reactpop button{border:none;background:transparent;font-size:18px;width:32px;height:32px;border-radius:8px;cursor:pointer;}",
       "#" + ROOT_ID + " .hcx-reactpop button:hover{background:rgba(37,99,235,.1);}",
+      // Star picker: one row of 5 coloured stars with labels underneath (Cliq-style).
+      "#" + ROOT_ID + " .hcx-starpop{position:absolute;z-index:40;padding:4px;border-radius:12px;background:var(--hcx-surface,#fff);border:1px solid var(--hcx-line,#e2e8f0);box-shadow:0 8px 24px rgba(0,0,0,.18);}",
+      "#" + ROOT_ID + " .hcx-starpop .row{display:flex;}",
+      "#" + ROOT_ID + " .hcx-starpop .row button{display:flex;flex-direction:column;align-items:center;gap:3px;border:none;background:transparent;color:var(--hcx-text);font:500 11.5px inherit;font-family:inherit;padding:6px 9px;border-radius:8px;cursor:pointer;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-starpop .row button + button{border-left:1px solid var(--hcx-line,#eef2f7);border-radius:0;}",
+      "#" + ROOT_ID + " .hcx-starpop .row button:hover{background:var(--hcx-hover,rgba(37,99,235,.08));}",
+      "#" + ROOT_ID + " .hcx-starpop .row button.on{background:rgba(37,99,235,.12);font-weight:700;}",
+      "#" + ROOT_ID + " .hcx-starpop .row svg{width:18px;height:18px;}",
+      "#" + ROOT_ID + " .hcx-starpop .rm{display:block;width:100%;border:none;border-top:1px solid var(--hcx-line,#eef2f7);background:transparent;color:#ef4444;font:600 11.5px inherit;font-family:inherit;padding:6px 0 3px;margin-top:3px;cursor:pointer;}",
+      "#" + ROOT_ID + " .hcx-starpop .rm:hover{text-decoration:underline;}",
       "#" + ROOT_ID + " .hcx-mention{font-weight:700;color:var(--hcx-primary);}",
       "#" + ROOT_ID + " .hcx-msg.sent .hcx-mention{color:inherit;text-decoration:underline;}",
       "#" + ROOT_ID + " .hcx-mention.me{background:rgba(234,179,8,.25);border-radius:4px;padding:0 2px;}",
@@ -497,6 +532,20 @@
       "#" + ROOT_ID + " .hcx-menu button:hover{background:var(--hcx-hover);}",
       "#" + ROOT_ID + " .hcx-menu button.danger{color:var(--hcx-danger,#ef4444);}",
       "#" + ROOT_ID + " .hcx-menu button svg{width:15px;height:15px;}",
+      // Zoho Cliq-style room ⋯ menu: section headings (.hcx-msec) + icon tiles (.hcx-mi).
+      "#" + ROOT_ID + " .hcx-menu.cliq{min-width:270px;padding:8px 6px;max-height:calc(100vh - 90px);overflow-y:auto;}",
+      "#" + ROOT_ID + " .hcx-menu.cliq button{gap:12px;padding:6px 10px;font-weight:500;font-size:14px;}",
+      "#" + ROOT_ID + " .hcx-msec{display:flex;align-items:center;gap:10px;padding:8px 10px 4px;font-size:11.5px;font-weight:600;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-msec::after{content:'';flex:1;height:1px;background:var(--hcx-border);}",
+      "#" + ROOT_ID + " .hcx-mi{width:34px;height:34px;border-radius:9px;background:var(--hcx-hover);color:var(--hcx-muted);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}",
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-mi svg{width:17px;height:17px;}",
+      "#" + ROOT_ID + " .hcx-menu.cliq button.danger .hcx-mi{color:var(--hcx-danger,#ef4444);}",
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-chev{margin-left:auto;display:inline-flex;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-chev svg{width:15px;height:15px;}",
+      // Thin line between the sections and Channel settings / Delete / Leave.
+      "#" + ROOT_ID + " .hcx-menu.cliq .hcx-mdiv{height:1px;background:var(--hcx-border);margin:6px 4px;}",
+      "#" + ROOT_ID + " .hcx-ci{display:inline-flex;vertical-align:middle;margin-right:4px;opacity:.7;}",
+      "#" + ROOT_ID + " .hcx-ci svg{width:12px;height:12px;}",
       // in-conversation search bar
       "#" + ROOT_ID + " .hcx-searchbar{display:flex;align-items:center;gap:8px;padding:8px 16px;background:var(--hcx-surface);border-bottom:1px solid var(--hcx-border);}",
       "#" + ROOT_ID + " .hcx-searchbar .si{display:flex;color:var(--hcx-muted);}",
@@ -583,6 +632,118 @@
       "#" + ROOT_ID + " .hcx-meta .tm{font-size:10.5px;opacity:.72;}",
       "#" + ROOT_ID + " .hcx-msg.sent .hcx-meta .tm{color:rgba(255,255,255,.85);}",
       "#" + ROOT_ID + " .hcx-meta svg{width:14px;height:14px;}",
+      // Star button next to the time: outline shows on hover, filled stays when starred.
+      "#" + ROOT_ID + " .hcx-starbtn{visibility:hidden;width:16px;height:16px;padding:0;border:none;border-radius:50%;background:transparent;color:inherit;opacity:.75;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;}",
+      "#" + ROOT_ID + " .hcx-msg:hover .hcx-starbtn,#" + ROOT_ID + " .hcx-starbtn:focus-visible,#" + ROOT_ID + " .hcx-starbtn.on{visibility:visible;}",
+      "#" + ROOT_ID + " .hcx-starbtn:hover{opacity:1;}",
+      "#" + ROOT_ID + " .hcx-starbtn.on{opacity:1;}",
+      "#" + ROOT_ID + " .hcx-meta .hcx-starbtn svg{width:12px;height:12px;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-starbtn.on{background:#fff;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-starbtn.on svg{width:11px;height:11px;}",
+      // Starred messages popup
+      "#" + ROOT_ID + " .hcx-modal.hcx-starmodal{max-width:720px;height:80%;}",
+      "#" + ROOT_ID + " .hcx-starmodal .hcx-modal-b{padding:0;flex:1;}",
+      "#" + ROOT_ID + " .hcx-startabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px 18px 0;}",
+      "#" + ROOT_ID + " .hcx-startabs .hcx-chip{display:inline-flex;align-items:center;gap:4px;}",
+      "#" + ROOT_ID + " .hcx-startabs .hcx-chip svg{width:12px;height:12px;}",
+      "#" + ROOT_ID + " .hcx-startabs .hcx-chip.on svg{filter:drop-shadow(0 0 1px #fff);}",
+      "#" + ROOT_ID + " .hcx-startools{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid var(--hcx-border);}",
+      "#" + ROOT_ID + " .hcx-startools .hcx-input{flex:1;padding:7px 11px;}",
+      "#" + ROOT_ID + " .hcx-starrow{display:flex !important;gap:10px;align-items:flex-start;}",
+      "#" + ROOT_ID + " .hcx-starrow .lead{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-starrow .lead svg{width:13px;height:13px;}",
+      "#" + ROOT_ID + " .hcx-starrow .body{flex:1;min-width:0;}",
+      "#" + ROOT_ID + " .hcx-starrow .who{font-size:12.5px;font-weight:700;color:var(--hcx-text);}",
+      "#" + ROOT_ID + " .hcx-starrow .who small{font-weight:400;color:var(--hcx-muted);margin-left:8px;font-size:11px;}",
+      "#" + ROOT_ID + " .hcx-starrow .hcx-mini{flex:none;align-self:center;}",
+      // View Media Files window (⋯ → Information → View Media Files)
+      "#" + ROOT_ID + " .hcx-modal.hcx-mediamodal{max-width:1100px;width:94%;height:88%;max-height:88%;position:relative;outline:none;}",
+      "#" + ROOT_ID + " .hcx-mediamodal .hcx-modal-h{gap:10px;padding:12px 16px;flex-wrap:wrap;}",
+      "#" + ROOT_ID + " .hcx-mediamodal .hcx-modal-h h3{flex:none;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-mtabs{display:flex;gap:4px;flex:1;justify-content:center;flex-wrap:wrap;}",
+      "#" + ROOT_ID + " .hcx-mtab{border:none;background:transparent;color:var(--hcx-muted);font-weight:600;font-size:13px;font-family:inherit;padding:7px 12px;border-radius:8px;cursor:pointer;border-bottom:2px solid transparent;}",
+      "#" + ROOT_ID + " .hcx-mtab:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mtab.on{color:var(--hcx-primary);border-bottom-color:var(--hcx-primary);border-radius:8px 8px 0 0;}",
+      "#" + ROOT_ID + " .hcx-mtools{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--hcx-border);flex-wrap:wrap;}",
+      "#" + ROOT_ID + " .hcx-mtools .sp{flex:1;}",
+      "#" + ROOT_ID + " .hcx-mtbtn{height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:8px;border:1px solid var(--hcx-border);background:var(--hcx-surface);color:var(--hcx-text);font-weight:500;font-size:12.5px;font-family:inherit;cursor:pointer;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-mtbtn:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mtbtn.on{border-color:var(--hcx-primary);color:var(--hcx-primary);}",
+      "#" + ROOT_ID + " .hcx-mtbtn svg{width:15px;height:15px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-mtbtn b{font-weight:600;}",
+      "#" + ROOT_ID + " .hcx-msearch{display:inline-flex;align-items:center;gap:4px;height:32px;border:1.5px solid var(--hcx-primary);border-radius:8px;padding:0 4px 0 9px;background:var(--hcx-bg);}",
+      "#" + ROOT_ID + " .hcx-msearch svg{width:14px;height:14px;color:var(--hcx-muted);flex:none;}",
+      "#" + ROOT_ID + " .hcx-msearch input{border:none;outline:none;background:transparent;color:var(--hcx-text);font-family:inherit;font-size:12.5px;width:200px;}",
+      "#" + ROOT_ID + " .hcx-msearch button{border:none;background:transparent;color:var(--hcx-muted);cursor:pointer;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:6px;}",
+      "#" + ROOT_ID + " .hcx-msearch button:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mbody{flex:1;overflow-y:auto;padding:4px 16px 16px;}",
+      "#" + ROOT_ID + " .hcx-mmonth{font-size:12.5px;font-weight:700;color:var(--hcx-muted);margin:14px 0 8px;}",
+      "#" + ROOT_ID + " .hcx-mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;}",
+      "#" + ROOT_ID + " .hcx-mitem{position:relative;cursor:pointer;outline:none;}",
+      "#" + ROOT_ID + " .hcx-mitem:focus-visible{box-shadow:0 0 0 2px var(--hcx-primary);}",
+      "#" + ROOT_ID + " .hcx-mtile{height:130px;border-radius:10px;overflow:hidden;border:1px solid var(--hcx-border);background:var(--hcx-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0;}",
+      "#" + ROOT_ID + " .hcx-mtile > img,#" + ROOT_ID + " .hcx-mtile > video{width:100%;height:100%;object-fit:cover;display:block;background:#000;}",
+      "#" + ROOT_ID + " .hcx-mtile .ic{width:38px;height:38px;color:var(--hcx-primary);}",
+      "#" + ROOT_ID + " .hcx-mtile .ic svg{width:38px;height:38px;}",
+      "#" + ROOT_ID + " .hcx-mtile .nm{font-size:12px;font-weight:600;color:var(--hcx-text);max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-mtile .sz{font-size:11px;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-mtile.lnk{align-items:flex-start;justify-content:flex-start;padding:12px;}",
+      "#" + ROOT_ID + " .hcx-mtile.lnk .ic{width:28px;height:28px;}",
+      "#" + ROOT_ID + " .hcx-mtile.lnk .ic svg{width:24px;height:24px;}",
+      "#" + ROOT_ID + " .hcx-murl{font-size:12px;color:var(--hcx-primary);word-break:break-all;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;text-decoration:none;}",
+      "#" + ROOT_ID + " .hcx-murl:hover{text-decoration:underline;}",
+      "#" + ROOT_ID + " .hcx-mplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;pointer-events:none;}",
+      "#" + ROOT_ID + " .hcx-mplay svg{width:18px;height:18px;margin-left:2px;}",
+      "#" + ROOT_ID + " .hcx-mhover{position:absolute;top:6px;left:6px;right:6px;display:flex;align-items:center;gap:4px;visibility:hidden;opacity:0;transition:opacity .12s;}",
+      "#" + ROOT_ID + " .hcx-mitem:hover .hcx-mhover,#" + ROOT_ID + " .hcx-mitem:focus-within .hcx-mhover,#" + ROOT_ID + " .hcx-mitem.popon .hcx-mhover{visibility:visible;opacity:1;}",
+      "#" + ROOT_ID + " .hcx-mhover .sp{flex:1;}",
+      "#" + ROOT_ID + " .hcx-mhover .hcx-av{width:24px;height:24px;font-size:9.5px;box-shadow:0 0 0 2px #fff;}",
+      "#" + ROOT_ID + " .hcx-mact{width:28px;height:28px;border-radius:7px;border:1px solid var(--hcx-border);background:var(--hcx-surface);color:var(--hcx-text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;text-decoration:none;}",
+      "#" + ROOT_ID + " .hcx-mact:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mact svg{width:15px;height:15px;}",
+      "#" + ROOT_ID + " .hcx-mlist{display:flex;flex-direction:column;}",
+      "#" + ROOT_ID + " .hcx-mrow{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:8px;}",
+      "#" + ROOT_ID + " .hcx-mrow:hover,#" + ROOT_ID + " .hcx-mrow:focus-within{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mrow .th{width:44px;height:44px;border-radius:8px;overflow:hidden;flex:none;background:var(--hcx-bg);border:1px solid var(--hcx-border);display:flex;align-items:center;justify-content:center;color:var(--hcx-primary);position:relative;}",
+      "#" + ROOT_ID + " .hcx-mrow .th img,#" + ROOT_ID + " .hcx-mrow .th video{width:100%;height:100%;object-fit:cover;display:block;}",
+      "#" + ROOT_ID + " .hcx-mrow .th svg{width:22px;height:22px;}",
+      "#" + ROOT_ID + " .hcx-mrow .th .hcx-mplay{width:22px;height:22px;}",
+      "#" + ROOT_ID + " .hcx-mrow .th .hcx-mplay svg{width:11px;height:11px;}",
+      "#" + ROOT_ID + " .hcx-mrow .nm{flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--hcx-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-mrow .nm .hcx-murl{display:inline;font-weight:500;}",
+      "#" + ROOT_ID + " .hcx-mrow .sz{width:80px;flex:none;font-size:12px;color:var(--hcx-muted);text-align:right;}",
+      "#" + ROOT_ID + " .hcx-mrow .when{width:170px;flex:none;font-size:12px;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-mrow .hcx-av{width:26px;height:26px;font-size:10px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-mrow .acts{display:flex;gap:4px;width:64px;justify-content:flex-end;visibility:hidden;}",
+      "#" + ROOT_ID + " .hcx-mrow:hover .acts,#" + ROOT_ID + " .hcx-mrow:focus-within .acts,#" + ROOT_ID + " .hcx-mrow.popon .acts{visibility:visible;}",
+      "#" + ROOT_ID + " .hcx-mpop{position:absolute;z-index:5;min-width:180px;max-height:320px;overflow-y:auto;padding:4px;border-radius:10px;background:var(--hcx-surface);border:1px solid var(--hcx-border);box-shadow:0 10px 28px rgba(0,0,0,.2);}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt{display:flex;align-items:center;gap:9px;width:100%;border:none;background:transparent;color:var(--hcx-text);font-weight:500;font-size:12.5px;font-family:inherit;padding:7px 10px;border-radius:7px;cursor:pointer;text-align:left;}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt.on{color:var(--hcx-primary);font-weight:700;}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt.danger{color:#ef4444;}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt svg{width:15px;height:15px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-mpop button.opt .hcx-av{width:22px;height:22px;font-size:9px;}",
+      "#" + ROOT_ID + " .hcx-mpop .pane{padding:6px 10px 8px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-mpop .pane input{padding:6px 8px;border:1.5px solid var(--hcx-border);border-radius:8px;background:var(--hcx-bg);color:var(--hcx-text);font-family:inherit;font-size:12.5px;}",
+      "#" + ROOT_ID + " .hcx-mpop .pane .err{color:#ef4444;}",
+      "#" + ROOT_ID + " .hcx-mpop .pane .hcx-mini{align-self:flex-end;}",
+      "#" + ROOT_ID + " .hcx-mmore{text-align:center;padding:12px;font-size:12px;color:var(--hcx-muted);}",
+      // Media viewer: dark overlay above the media window. Clicks inside do NOT close it.
+      "#" + ROOT_ID + " .hcx-mviewer{position:absolute;inset:0;z-index:70;background:rgba(0,0,0,.88);display:flex;flex-direction:column;color:#fff;outline:none;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vh{display:flex;align-items:center;gap:10px;padding:10px 14px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vh .t{flex:1;min-width:0;font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vh .t small{display:block;font-weight:400;opacity:.7;font-size:11.5px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vbtn{width:36px;height:36px;border-radius:8px;border:none;background:rgba(255,255,255,.12);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vbtn:hover{background:rgba(255,255,255,.22);}",
+      "#" + ROOT_ID + " .hcx-mviewer .vbtn svg{width:18px;height:18px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vb{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 20px 20px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vb img,#" + ROOT_ID + " .hcx-mviewer .vb video{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vb iframe{width:100%;height:100%;border:none;background:#fff;border-radius:6px;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vcard{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vcard .big svg{width:72px;height:72px;opacity:.85;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vcard .nm{font-size:15px;font-weight:600;word-break:break-all;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vcard .sub{font-size:12.5px;opacity:.7;}",
+      "#" + ROOT_ID + " .hcx-mviewer .vcard audio{width:min(420px,80vw);}",
       "#" + ROOT_ID + " .hcx-tick{color:rgba(255,255,255,.85);display:inline-flex;align-items:center;margin-left:3px;}",
       "#" + ROOT_ID + " .hcx-tick svg{height:11px;width:auto;display:block;}",
       "#" + ROOT_ID + " .hcx-tick.read{color:#bfe0ff;}",
@@ -727,6 +888,113 @@
       "#" + ROOT_ID + " .hcx-mini.danger{color:#ef4444;border-color:rgba(239,68,68,.4);}",
       "#" + ROOT_ID + " .hcx-hint{font-size:12.5px;color:var(--hcx-muted);background:var(--hcx-bg);border:1px solid var(--hcx-border);border-radius:9px;padding:8px 10px;margin-bottom:12px;}",
 
+      // ── Create Reminder overlay (⋯ → Plan → Set Reminder), like Cliq: dark
+      // backdrop, white title, one white bar with ⏰ / @ / SET.
+      RX + ".hcx-rem-bg{position:absolute;inset:0;z-index:45;background:rgba(15,23,42,.62);display:flex;align-items:flex-start;justify-content:center;padding:12vh 20px 20px;}",
+      RX + ".hcx-rem-wrap{width:100%;max-width:760px;position:relative;}",
+      RX + ".hcx-rem-title{color:#fff;font-size:22px;font-weight:600;margin:0 0 12px;display:flex;align-items:center;}",
+      RX + ".hcx-rem-x{margin-left:auto;background:transparent;border:none;color:#fff;opacity:.8;width:34px;height:34px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;}",
+      RX + ".hcx-rem-x:hover{background:rgba(255,255,255,.14);opacity:1;}",
+      RX + ".hcx-rem-x svg{width:20px;height:20px;}",
+      RX + ".hcx-rem-bar{position:relative;display:flex;align-items:center;gap:8px;background:var(--hcx-surface);border-radius:12px;padding:10px 12px 10px 18px;box-shadow:0 18px 50px rgba(0,0,0,.35);}",
+      RX + ".hcx-rem-text{flex:1;min-width:0;border:none;outline:none;background:transparent;color:var(--hcx-text);font-family:inherit;font-size:17px;padding:10px 0;}",
+      RX + ".hcx-rem-sep{width:1px;align-self:stretch;background:var(--hcx-border);margin:0 4px;}",
+      RX + ".hcx-rem-when{border:1px solid var(--hcx-border);background:var(--hcx-hover);color:var(--hcx-text);border-radius:8px;padding:6px 10px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;}",
+      RX + ".hcx-rem-ib{position:relative;width:40px;height:40px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--hcx-text);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;}",
+      RX + ".hcx-rem-ib:hover," + RX + ".hcx-rem-ib.open{background:var(--hcx-hover);}",
+      RX + ".hcx-rem-ib.has{background:var(--hcx-primary);color:#fff;}",
+      RX + ".hcx-rem-ib svg{width:22px;height:22px;}",
+      RX + ".hcx-rem-ib .cnt{position:absolute;top:-6px;right:-6px;min-width:14px;height:14px;padding:0 3px;border-radius:99px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid var(--hcx-surface);box-sizing:content-box;}",
+      RX + ".hcx-rem-set{height:40px;padding:0 16px;border-radius:9px;border:none;background:var(--hcx-primary);color:#fff;font-family:inherit;font-size:14px;font-weight:700;letter-spacing:.3px;cursor:pointer;flex-shrink:0;}",
+      RX + ".hcx-rem-set:disabled{opacity:.45;cursor:default;}",
+      RX + ".hcx-rem-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;}",
+      RX + ".hcx-rem-chip{display:inline-flex;align-items:center;gap:4px;background:var(--hcx-surface);color:var(--hcx-text);border-radius:99px;padding:3px 4px 3px 10px;font-size:12.5px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.2);}",
+      RX + ".hcx-rem-chip button{border:none;background:transparent;color:var(--hcx-muted);width:22px;height:22px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;}",
+      RX + ".hcx-rem-chip button:hover{background:var(--hcx-hover);color:var(--hcx-danger);}",
+      RX + ".hcx-rem-chip button svg{width:12px;height:12px;}",
+      RX + ".hcx-rem-for{color:rgba(255,255,255,.85);font-size:12.5px;}",
+      RX + ".hcx-rem-err{margin-top:8px;color:#fff;background:rgba(185,28,28,.85);border-radius:8px;padding:7px 10px;font-size:13px;font-weight:600;}",
+      RX + ".hcx-rem-err:empty{display:none;}",
+      RX + ".hcx-rem-pop{position:absolute;top:calc(100% + 8px);right:0;z-index:2;width:340px;max-width:100%;background:var(--hcx-surface);color:var(--hcx-text);border:1px solid var(--hcx-border);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.35);padding:14px;}",
+      RX + ".hcx-rem-pop label{display:flex;align-items:center;gap:12px;font-size:13.5px;font-weight:700;margin-bottom:10px;}",
+      RX + ".hcx-rem-pop label span{width:42px;flex-shrink:0;}",
+      RX + ".hcx-rem-pop label .hcx-input{flex:1;}",
+      RX + ".hcx-rem-perr{color:var(--hcx-danger);font-size:12.5px;font-weight:600;margin:-2px 0 8px;}",
+      RX + ".hcx-rem-perr:empty{display:none;}",
+      RX + ".hcx-rem-pf{display:flex;border-top:1px solid var(--hcx-border);margin:4px -14px -14px;}",
+      RX + ".hcx-rem-pf button{flex:1;height:44px;border:none;background:transparent;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;color:var(--hcx-primary);}",
+      RX + ".hcx-rem-pf button.clear{color:var(--hcx-danger);border-right:1px solid var(--hcx-border);border-radius:0 0 0 12px;}",
+      RX + ".hcx-rem-pf button.save{border-radius:0 0 12px 0;}",
+      RX + ".hcx-rem-pf button:hover{background:var(--hcx-hover);}",
+      RX + ".hcx-rem-ph{font-size:13.5px;font-weight:700;margin:12px 0 6px;}",
+      RX + ".hcx-rem-plist{max-height:300px;overflow-y:auto;margin:0 -6px;}",
+      RX + ".hcx-rem-prow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;cursor:pointer;}",
+      RX + ".hcx-rem-prow:hover," + RX + ".hcx-rem-prow.on{background:var(--hcx-hover);}",
+      RX + ".hcx-rem-prow .hcx-mid{flex:1;min-width:0;}",
+      RX + ".hcx-rem-prow .nm{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      RX + ".hcx-rem-prow .em{font-size:12px;color:var(--hcx-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      RX + ".hcx-rem-prow .ck{width:20px;height:20px;border-radius:50%;border:2px solid var(--hcx-border);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#fff;}",
+      RX + ".hcx-rem-prow.sel .ck{background:var(--hcx-primary);border-color:var(--hcx-primary);}",
+      RX + ".hcx-rem-prow .ck svg{width:11px;height:11px;}",
+      RX + ".hcx-rem-pnote{font-size:12px;color:var(--hcx-danger);font-weight:600;margin-top:6px;}",
+      RX + ".hcx-rem-pnote:empty{display:none;}",
+      // ── ⏰ Reminders view (chat list → ⏰ Reminders), Cliq's For me / Assigned to others.
+      RX + ".hcx-remav{background:linear-gradient(135deg,#f59e0b,#ef4444)!important;color:#fff;}",
+      RX + ".hcx-remav svg{width:20px;height:20px;}",
+      RX + ".hcx-remtabs{display:flex;gap:4px;padding:8px 18px 0;background:var(--hcx-surface);border-bottom:1px solid var(--hcx-border);}",
+      RX + ".hcx-remtab{border:none;border-bottom:2px solid transparent;background:transparent;color:var(--hcx-muted);font-family:inherit;font-size:13.5px;font-weight:600;padding:9px 14px;border-radius:9px 9px 0 0;cursor:pointer;margin-bottom:-1px;}",
+      RX + ".hcx-remtab.on{color:var(--hcx-primary);border-bottom-color:var(--hcx-primary);background:rgba(37,99,235,.1);}",
+      RX + ".hcx-rembody{flex:1;overflow-y:auto;padding:16px 18px;}",
+      RX + ".hcx-remsec{font-size:13px;font-weight:700;margin:4px 0 10px;}",
+      RX + ".hcx-remcard{background:var(--hcx-surface);border:1px solid var(--hcx-border);border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 8px rgba(15,23,42,.06);font-size:14px;line-height:1.6;}",
+      RX + ".hcx-remcard .txt{font-weight:700;word-break:break-word;}",
+      RX + ".hcx-remcard .sub{font-size:12.5px;color:var(--hcx-muted);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;}",
+      RX + ".hcx-remcard .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px;}",
+      RX + ".hcx-rembtn{height:32px;padding:0 12px;border-radius:7px;border:1px solid var(--hcx-border);background:var(--hcx-surface);color:var(--hcx-text);font-family:inherit;font-size:13px;cursor:pointer;}",
+      RX + ".hcx-rembtn:hover{background:var(--hcx-hover);border-color:var(--hcx-primary);}",
+      RX + ".hcx-remlink{border:none;background:transparent;color:var(--hcx-primary);font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline;}",
+      RX + ".hcx-remday{font-size:13px;font-weight:700;margin:16px 0 2px;}",
+      RX + ".hcx-remday:first-child{margin-top:4px;}",
+      RX + ".hcx-remrow{display:flex;align-items:flex-start;gap:12px;padding:10px 4px;border-bottom:1px solid var(--hcx-border);}",
+      RX + ".hcx-remrow .body{flex:1;min-width:0;}",
+      RX + ".hcx-remrow .txt{font-size:14px;word-break:break-word;}",
+      RX + ".hcx-remrow .meta{font-size:12.5px;color:var(--hcx-muted);margin-top:3px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;}",
+      RX + ".hcx-remrow .when{display:inline-flex;align-items:center;gap:4px;}",
+      RX + ".hcx-remrow .when svg{width:14px;height:14px;}",
+      RX + ".hcx-remrow.over .txt," + RX + ".hcx-remrow.over .when{color:var(--hcx-danger);}",
+      RX + ".hcx-remrow.done .txt{text-decoration:line-through;color:var(--hcx-muted);}",
+      RX + ".hcx-remrow .acts{display:flex;flex-wrap:wrap;gap:6px;flex-shrink:0;}",
+      RX + ".hcx-remck{width:22px;height:22px;border-radius:50%;border:2px solid var(--hcx-primary);background:transparent;cursor:pointer;flex-shrink:0;margin-top:1px;display:flex;align-items:center;justify-content:center;color:#fff;padding:0;}",
+      RX + ".hcx-remck:hover{background:rgba(37,99,235,.15);}",
+      RX + ".hcx-remck.on{background:var(--hcx-primary);cursor:default;}",
+      RX + ".hcx-remck svg{width:11px;height:11px;}",
+      RX + ".hcx-remicon{width:22px;height:22px;flex-shrink:0;color:var(--hcx-muted);margin-top:1px;}",
+      RX + ".hcx-remrow.over .hcx-remicon{color:var(--hcx-danger);}",
+      RX + ".hcx-remppl{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}",
+      RX + ".hcx-remp{font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--hcx-hover);color:var(--hcx-muted);}",
+      RX + ".hcx-remp.ok{background:rgba(22,163,74,.14);color:#16a34a;}",
+      RX + ".hcx-remnote{font-size:12.5px;color:var(--hcx-muted);margin:10px 0 0;}",
+      RX + ".hcx-remfoot{display:flex;justify-content:center;padding:10px;background:var(--hcx-surface);border-top:1px solid var(--hcx-border);}",
+      RX + ".hcx-remdone{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--hcx-border);background:var(--hcx-surface);color:var(--hcx-text);border-radius:10px;padding:7px 14px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;}",
+      RX + ".hcx-remdone.on{background:var(--hcx-primary);border-color:var(--hcx-primary);color:#fff;}",
+      RX + ".hcx-remdone svg{width:13px;height:13px;}",
+
+      // Touch screens (no hover): keep the outline star faintly visible so it can be tapped.
+      "@media (hover: none){",
+      // Reminders: bigger tap targets.
+      "  " + RX + ".hcx-rembtn{height:40px;padding:0 14px;}",
+      "  " + RX + ".hcx-remck{width:30px;height:30px;}",
+      "  " + RX + ".hcx-remrow .acts .hcx-mini{height:36px;padding:0 12px;}",
+      "  " + RX + ".hcx-rem-prow{padding:12px 10px;}",
+      "  " + RX + ".hcx-rem-chip button{width:30px;height:30px;}",
+      "  " + RX + ".hcx-rem-ib," + RX + ".hcx-rem-set{height:44px;}",
+      "  " + RX + ".hcx-remdone{padding:10px 16px;}",
+      "  #" + ROOT_ID + " .hcx-starbtn{visibility:visible;opacity:.5;}",
+      // Media window: Download / ⋯ stay visible on tiles and rows so they can be tapped.
+      "  #" + ROOT_ID + " .hcx-mhover{visibility:visible;opacity:1;}",
+      "  #" + ROOT_ID + " .hcx-mrow .acts{visibility:visible;}",
+      "}",
+
       // responsive
       "@media (max-width:820px){",
       "  #" + ROOT_ID + " .hcx-side{width:100%;min-width:0;position:absolute;inset:0;z-index:20;}",
@@ -751,6 +1019,16 @@
       "  #" + ROOT_ID + " .hcx-hicon svg{width:16px;height:16px;}",
       "  #" + ROOT_ID + " .hcx-hbtn{font-size:0;gap:0;padding:0;width:36px;height:36px;justify-content:center;flex-shrink:0;}",
       "  #" + ROOT_ID + " .hcx-hbtn svg{width:17px;height:17px;}",
+      // Reminders on a narrow screen: the bar wraps, popovers use the full width.
+      "  " + RX + ".hcx-rem-bg{padding:9vh 10px 10px;}",
+      "  " + RX + ".hcx-rem-title{font-size:18px;}",
+      "  " + RX + ".hcx-rem-bar{flex-wrap:wrap;padding:8px 10px 8px 14px;gap:6px;}",
+      "  " + RX + ".hcx-rem-text{flex-basis:100%;font-size:15px;}",
+      "  " + RX + ".hcx-rem-sep{display:none;}",
+      "  " + RX + ".hcx-rem-when{margin-right:auto;}",
+      "  " + RX + ".hcx-rem-pop{left:0;right:0;width:auto;}",
+      "  " + RX + ".hcx-remtabs{padding:6px 10px 0;}",
+      "  " + RX + ".hcx-rembody{padding:12px;}",
       "}",
     ].join("\n");
     var el = document.createElement("style");
@@ -781,6 +1059,10 @@
         "<p style=\"margin:0;font-size:14px;\">Your session was not found — log in again to use chat.</p></div></div>";
       return;
     }
+
+    // A fresh mount starts without the reminders view / overlay of an earlier one.
+    state.remView = null;
+    state.remForm = null;
 
     var root = document.createElement("div");
     root.id = ROOT_ID;
@@ -840,7 +1122,7 @@
 
   function updateNavBadge() {
     if (state.rooms && state.rooms.length && state.root && state.root.isConnected) {
-      setNavBadge(state.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0));
+      setNavBadge(state.rooms.reduce(function (n, r) { return isMuted(r.id) ? n : n + (r.unread || 0); }, 0));
       return;
     }
     if (!getSession().email) { setNavBadge(0); return; }
@@ -848,6 +1130,10 @@
   }
 
   function refreshRooms() {
+    // A bell click while the chat is open may change the URL with pushState,
+    // which fires no popstate and maybe no DOM change: catch ?reminders=1 here.
+    checkReminderLink();
+    refreshReminderCount(false);   // at most once a minute
     if (state.tab === "threads") loadThreads();
     if (state.tab === "pins") loadMyPins();
     apiGet("/api/chat/rooms?email=" + encodeURIComponent(state.me.email))
@@ -871,12 +1157,13 @@
   // Unread total → message sound / pop-up for other conversations (hrms-sounds.js).
   function reportUnread() {
     if (!window.__hrmsAlerts) return;
-    window.__hrmsAlerts.chatUnread(state.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0), "chat-page");
+    window.__hrmsAlerts.chatUnread(state.rooms.reduce(function (n, r) { return isMuted(r.id) ? n : n + (r.unread || 0); }, 0), "chat-page");
   }
   // A message from someone else in the conversation that is open: sound only
   // when the tab is in the background (hrms-sounds.js decides).
   function reportIncoming(m) {
     if (!window.__hrmsAlerts || !m || m.sender_email === state.me.email) return;
+    if (state.activeRoomId != null && isMuted(state.activeRoomId)) return;
     window.__hrmsAlerts.chatMessage(m, state.activeRoom);
   }
 
@@ -1168,6 +1455,7 @@
         renderList();
         applyDeepLink();
         updateNavBadge();
+        refreshReminderCount(true);
       });
   }
 
@@ -1296,6 +1584,9 @@
     if (state.tab === "threads") return renderThreadsList(list);
     if (state.tab === "people") return renderPeopleList(list);
     var rooms = roomsForTab();
+    rooms = sortPinned(rooms);
+    // Fixed "⏰ Reminders" entry at the top of the Chats list.
+    var remEntry = state.tab === "direct" ? reminderEntryHTML() : "";
 
     if (!rooms.length) {
       var msg =
@@ -1304,11 +1595,11 @@
           : state.tab === "channels"
           ? "No channels yet.<small>Create one with the + button, or Browse public channels.</small>"
           : "No direct chats yet.<small>Start one with the + button.</small>";
-      list.innerHTML = '<div class="hcx-empty">' + msg + "</div>";
+      list.innerHTML = remEntry + '<div class="hcx-empty">' + msg + "</div>";
       return;
     }
 
-    list.innerHTML = rooms
+    list.innerHTML = remEntry + rooms
       .map(function (r) {
         var isCh = !!r.is_group;
         var name = r.display_name || r.name || "Chat";
@@ -1326,7 +1617,7 @@
           '<div class="hcx-row' + (r.id === state.activeRoomId ? " on" : "") + '" data-room="' + r.id + '">' +
           av +
           '<div class="hcx-mid"><div class="hcx-rn">' + esc(name) + '</div><div class="hcx-rl">' + esc(last) + "</div></div>" +
-          '<div class="hcx-right"><span class="hcx-rt">' + esc(time) + "</span>" + badge + "</div>" +
+          '<div class="hcx-right"><span class="hcx-rt">' + convIcons(r) + esc(time) + "</span>" + badge + "</div>" +
           "</div>"
         );
       })
@@ -1342,6 +1633,7 @@
   function openRoom(roomId) {
     var room = state.rooms.find(function (r) { return String(r.id) === String(roomId); });
     if (!room) return;
+    state.remView = null;   // opening a chat leaves the ⏰ Reminders view
     state.activeRoomId = room.id;
     state.activeRoom = room;
     room.unread = 0;
@@ -1432,10 +1724,10 @@
       '  <div class="hcx-toolswrap">' +
       '    <button class="hcx-attachbtn" data-act="tools" data-role="tools-btn" aria-label="Chat tools" aria-haspopup="menu" aria-expanded="false" title="More tools">' + ICON.caretUp + "</button>" +
       '    <div class="hcx-toolsmenu" data-role="tools-menu" role="menu" style="display:none">' +
-      '      <button data-act="tool-file" role="menuitem" aria-label="Attach a file">' + ICON.paperclip + "<span>File</span></button>" +
-      '      <button data-act="tool-camera" role="menuitem" aria-label="Take a photo">' + ICON.camera + "<span>Camera</span></button>" +
-      '      <button data-act="tool-translate" role="menuitem" aria-label="Translate message">' + ICON.globe + "<span>Translate</span></button>" +
-      '      <button data-act="tool-emoji" role="menuitem" aria-label="Insert emoji">' + ICON.smile + "<span>Emoji</span></button>" +
+      '      <button class="hcx-tbtn" data-act="tool-file" role="menuitem" aria-label="Attach a file">' + ICON.paperclip + "<span>File</span></button>" +
+      '      <button class="hcx-tbtn" data-act="tool-camera" role="menuitem" aria-label="Take a photo">' + ICON.camera + "<span>Camera</span></button>" +
+      '      <button class="hcx-tbtn" data-act="tool-translate" role="menuitem" aria-label="Translate message">' + ICON.globe + "<span>Translate</span></button>" +
+      '      <button class="hcx-tbtn" data-act="tool-emoji" role="menuitem" aria-label="Insert emoji">' + ICON.smile + "<span>Emoji</span></button>" +
       "    </div>" +
       "  </div>" +
       '  <button class="hcx-attachbtn" data-act="mic" data-role="mic" aria-label="Speech to text" title="Dictate (speech to text)">' + ICON.mic + "</button>" +
@@ -1705,7 +1997,7 @@
       '<div class="hcx-msg ' + (sent ? "sent" : "recv") + (consecutive ? " cons" : "") + '"' + rowAttr + ">" +
       av +
       '<div class="hcx-bubble">' + senderLabel + body +
-      '<div class="hcx-meta">' + pinnedTag + editedLabel + '<span class="tm">' + esc(fmtTimeOf(msgDate(m))) + "</span>" + tick + "</div>" +
+      '<div class="hcx-meta">' + pinnedTag + editedLabel + starBtnHTML(m) + '<span class="tm">' + esc(fmtTimeOf(msgDate(m))) + "</span>" + tick + "</div>" +
       "</div>" + actions + "</div>"
     );
   }
@@ -1765,6 +2057,787 @@
     apiPost("/api/chat/message/" + mid + "/react", { emoji: emoji })
       .then(function (res) { applyReactions(mid, res.reactions || []); })
       .catch(function (e) { console.warn("[hcx] reaction failed", e); });
+  }
+
+  // ── starred messages (private to me; one category per message)
+  // The only source of star colours and labels. Keys match the backend
+  // (api/chat_extras.STAR_CATEGORIES).
+  var STAR_CATS = [
+    { key: "important", label: "Important", color: "#ef4444" },
+    { key: "todo", label: "To-do", color: "#22c55e" },
+    { key: "note", label: "Note", color: "#f59e0b" },
+    { key: "manager", label: "Manager", color: "#06b6d4" },
+    { key: "followup", label: "Follow-up", color: "#3b4fd8" }
+  ];
+
+  function starCat(key) {
+    for (var i = 0; i < STAR_CATS.length; i++) if (STAR_CATS[i].key === key) return STAR_CATS[i];
+    return null;
+  }
+
+  // The star button inside the bubble, just left of the time. Outline (shown
+  // on hover) when not starred; filled in the category colour when starred.
+  function starBtnHTML(m) {
+    if (!m || m.id == null || m.is_deleted) return "";
+    var c = starCat(m.star);
+    if (!c) {
+      return '<button type="button" class="hcx-starbtn" data-act="star-open" aria-label="Star message" title="Star">' + ICON.star + "</button>";
+    }
+    return '<button type="button" class="hcx-starbtn on" data-act="star-open" aria-label="Star message" title="Starred: ' +
+      esc(c.label) + '" style="color:' + c.color + '">' + ICON.starFill + "</button>";
+  }
+
+  function closeStarPop() {
+    var old = state.root && state.root.querySelector(".hcx-starpop");
+    if (old) old.remove();
+  }
+
+  // Same placement as openReactPop(): above the button, or below if no room.
+  function openStarPop(btn, mid) {
+    closeStarPop();
+    var m = findMsgById(mid);
+    if (!m || !state.root) return;
+    var cur = starCat(m.star) ? m.star : null;
+    var pop = document.createElement("div");
+    pop.className = "hcx-starpop";
+    pop.setAttribute("role", "group");
+    pop.setAttribute("aria-label", "Star category");
+    pop.innerHTML = '<div class="row">' + STAR_CATS.map(function (c) {
+      var on = c.key === cur;
+      return '<button type="button" data-act="star-pick" data-mid="' + esc(mid) + '" data-cat="' + c.key + '"' +
+        (on ? ' class="on"' : "") + ' aria-pressed="' + (on ? "true" : "false") + '">' +
+        '<span style="color:' + c.color + '">' + ICON.star + "</span>" + esc(c.label) + "</button>";
+    }).join("") + "</div>" +
+      (cur ? '<button type="button" class="rm" data-act="star-pick" data-mid="' + esc(mid) + '" data-cat="">Remove star</button>' : "");
+    state.root.appendChild(pop);
+    var r = btn.getBoundingClientRect(), base = state.root.getBoundingClientRect();
+    var top = r.top - base.top - pop.offsetHeight - 6;
+    if (top < 4) top = r.bottom - base.top + 6;
+    pop.style.top = top + "px";
+    pop.style.left = Math.max(4, Math.min(r.left - base.left - pop.offsetWidth / 2, base.width - pop.offsetWidth - 4)) + "px";
+  }
+
+  // Save a star (category key) or remove it (null). Like toggleReaction():
+  // update the screen first, then tell the server; put the old value back if
+  // the server says no. Works for messages outside the open chat too (popup).
+  function setStar(mid, cat) {
+    cat = starCat(cat) ? cat : null;
+    var m = findMsgById(mid);
+    var old = m ? (m.star || null) : null;
+    if (m) { m.star = cat; state.keepScroll = true; renderMessages(); }
+    var url = "/api/chat/message/" + encodeURIComponent(mid) + "/star";
+    var call = cat ? apiPost(url, { category: cat }) : apiFetch("DELETE", url);
+    return call.catch(function (e) {
+      console.warn("[hcx] star failed", e);
+      var m2 = findMsgById(mid);
+      if (m2) { m2.star = old; state.keepScroll = true; renderMessages(); }
+      toast("Couldn't update the star");
+      throw e;
+    });
+  }
+
+  // ── Starred Messages popup (⋯ menu → Starred Messages)
+  function openStarred() {
+    var room = state.activeRoom;
+    state.starView = { cat: "", scope: room ? "room" : "all", roomId: room ? room.id : null, q: "", items: [], loading: true, error: false, seq: 0, timer: null };
+    var tabs = [{ key: "", label: "All" }].concat(STAR_CATS).map(function (c) {
+      return '<button type="button" class="hcx-chip' + (c.key ? "" : " on") + '" data-act="star-tab" data-cat="' + c.key + '">' +
+        (c.color ? '<span style="color:' + c.color + ';display:inline-flex">' + ICON.starFill + "</span>" : "") + esc(c.label) + "</button>";
+    }).join("");
+    var scope = room
+      ? '<button type="button" class="hcx-chip on" data-act="star-scope" data-scope="room">This chat</button>' +
+        '<button type="button" class="hcx-chip" data-act="star-scope" data-scope="all">All chats</button>'
+      : "";
+    var bg = openModal(
+      '<div class="hcx-modal-h"><h3>Starred Messages</h3><button class="hcx-modal-x" data-act="modal-close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="hcx-startabs" data-role="star-tabs">' + tabs + "</div>" +
+      '<div class="hcx-startools"><input class="hcx-input" data-role="star-search" type="search" placeholder="Search in starred messages" aria-label="Search in starred messages">' +
+      '<span data-role="star-scopes">' + scope + "</span></div>" +
+      '<div class="hcx-modal-b" data-role="star-list"></div>');
+    var box = bg.querySelector(".hcx-modal");
+    if (box) box.classList.add("hcx-starmodal");
+    loadStarred();
+  }
+
+  function starListEl() { return state.root && state.root.querySelector('[data-role="star-list"]'); }
+
+  function loadStarred() {
+    var sv = state.starView;
+    if (!sv) return;
+    var seq = ++sv.seq;
+    sv.loading = true; sv.error = false;
+    renderStarred();
+    var qs = [];
+    if (sv.scope === "room" && sv.roomId != null) qs.push("room_id=" + encodeURIComponent(sv.roomId));
+    if (sv.cat) qs.push("category=" + encodeURIComponent(sv.cat));
+    if (sv.q) qs.push("q=" + encodeURIComponent(sv.q));
+    apiGet("/api/chat/stars" + (qs.length ? "?" + qs.join("&") : ""))
+      .then(function (list) {
+        if (state.starView !== sv || seq !== sv.seq) return;   // a newer search took over
+        sv.items = (Array.isArray(list) ? list : []).map(stampMsg);
+        sv.loading = false;
+        renderStarred();
+      })
+      .catch(function () {
+        if (state.starView !== sv || seq !== sv.seq) return;
+        sv.items = []; sv.loading = false; sv.error = true;
+        renderStarred();
+      });
+  }
+
+  // "Sender » Chat", like Cliq: channel → "Sender » #name";
+  // direct chat → "Other » You" or "You » Other".
+  function starRowTitle(x) {
+    var mine = x.sender_email === state.me.email;
+    var who = mine ? "You" : (x.sender_name || x.sender_email || "");
+    var where = x.is_group ? "#" + (x.room_label || "") : (mine ? (x.room_label || "") : "You");
+    return esc(who) + " » " + esc(where);
+  }
+
+  function renderStarred() {
+    var sv = state.starView, list = starListEl();
+    if (!sv || !list) return;
+    if (sv.loading && !sv.items.length) { list.innerHTML = '<div class="hcx-empty">Loading…</div>'; return; }
+    if (sv.error) { list.innerHTML = '<div class="hcx-empty">Couldn\'t load starred messages.<small>Please try again.</small></div>'; return; }
+    if (!sv.items.length) {
+      list.innerHTML = (sv.cat || sv.q)
+        ? '<div class="hcx-empty">No starred messages match.<small>Try another category or search.</small></div>'
+        : '<div class="hcx-empty">No starred messages yet.<small>Hover a message and tap the ☆ next to its time.</small></div>';
+      return;
+    }
+    list.innerHTML = sv.items.map(function (x) {
+      var c = starCat(x.category);
+      var d = msgDate(x);
+      var when = dayLabelOf(d) === "Today" ? fmtTimeOf(d) : dayLabelOf(d) + " " + fmtTimeOf(d);
+      var name = x.sender_name || (x.sender_email || "").split("@")[0];
+      return '<div class="hcx-trow hcx-starrow" data-act="star-row" data-room-id="' + esc(x.room_id) + '" data-mid="' + esc(x.id) + '">' +
+        '<div class="lead">' + avatarHTML(name, x.sender_email, "", "sm") +
+        (c ? '<span style="color:' + c.color + ';display:inline-flex" title="' + esc(c.label) + '">' + ICON.starFill + "</span>" : "") + "</div>" +
+        '<div class="body"><div class="who">' + starRowTitle(x) + "<small>" + esc(when) + "</small></div>" +
+        '<div class="txt">' + esc(x.text) + "</div></div>" +
+        '<button type="button" class="hcx-mini" data-act="star-un" data-mid="' + esc(x.id) + '">Un-star</button></div>';
+    }).join("");
+  }
+
+  function setStarTab(cat) {
+    var sv = state.starView;
+    if (!sv) return;
+    sv.cat = starCat(cat) ? cat : "";
+    var tabs = state.root.querySelectorAll('[data-role="star-tabs"] .hcx-chip');
+    tabs.forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-cat") === sv.cat); });
+    loadStarred();
+  }
+
+  function setStarScope(scope) {
+    var sv = state.starView;
+    if (!sv) return;
+    sv.scope = scope === "room" && sv.roomId != null ? "room" : "all";
+    var btns = state.root.querySelectorAll('[data-role="star-scopes"] .hcx-chip');
+    btns.forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-scope") === sv.scope); });
+    loadStarred();
+  }
+
+  // Search waits 0.3 s after the last key press.
+  function onStarSearch(val) {
+    var sv = state.starView;
+    if (!sv) return;
+    if (sv.timer) clearTimeout(sv.timer);
+    sv.timer = setTimeout(function () {
+      sv.timer = null;
+      sv.q = String(val || "").trim();
+      loadStarred();
+    }, 300);
+  }
+
+  // Un-star from the popup: drop the row now, put it back if saving fails.
+  function unstarFromList(mid) {
+    var sv = state.starView;
+    if (!sv) return;
+    var at = sv.items.findIndex(function (x) { return String(x.id) === String(mid); });
+    var row = at !== -1 ? sv.items.splice(at, 1)[0] : null;
+    renderStarred();
+    setStar(mid, null).catch(function () {
+      if (row && state.starView === sv) { sv.items.splice(Math.min(at, sv.items.length), 0, row); renderStarred(); }
+    });
+  }
+
+  // ── View Media Files window (⋯ → Information → View Media Files), like Cliq.
+  // state.mediaView is the window's view-model; loadMedia() fetches one page
+  // from GET /api/chat/rooms/<id>/media, renderMedia() redraws the list.
+  // Grid/List choice lives only in memory (mediaLayout).
+  var MEDIA_TABS = [
+    { kind: "image", label: "Images", noun: "images" },
+    { kind: "video", label: "Videos", noun: "videos" },
+    { kind: "audio", label: "Audio", noun: "audio files" },
+    { kind: "file", label: "Files", noun: "files" },
+    { kind: "link", label: "Links", noun: "links" }
+  ];
+  var MEDIA_DATES = [
+    { key: "", label: "Any time" },
+    { key: "today", label: "Today" },
+    { key: "yesterday", label: "Yesterday" },
+    { key: "7d", label: "Last 7 Days" },
+    { key: "30d", label: "Last 30 Days" },
+    { key: "day", label: "Specific Date" },
+    { key: "custom", label: "Custom" }
+  ];
+  var MEDIA_PAGE = 60;
+  var mediaLayout = "grid";
+
+  function mediaPad(n) { return (n < 10 ? "0" : "") + n; }
+
+  // Local date-time with the viewer's own offset, e.g. 2026-12-01T00:00:00.000-08:00.
+  // The offset is taken for that date, so DST changes are handled.
+  function mediaIso(d) {
+    var off = -d.getTimezoneOffset();
+    var sign = off >= 0 ? "+" : "-";
+    off = Math.abs(off);
+    var ms = String(d.getMilliseconds());
+    while (ms.length < 3) ms = "0" + ms;
+    return d.getFullYear() + "-" + mediaPad(d.getMonth() + 1) + "-" + mediaPad(d.getDate()) +
+      "T" + mediaPad(d.getHours()) + ":" + mediaPad(d.getMinutes()) + ":" + mediaPad(d.getSeconds()) + "." + ms +
+      sign + mediaPad(Math.floor(off / 60)) + ":" + mediaPad(off % 60);
+  }
+  function mediaDayStr(d) { return d.getFullYear() + "-" + mediaPad(d.getMonth() + 1) + "-" + mediaPad(d.getDate()); }
+  function mediaParseDay(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;   // local midnight
+  }
+  function mediaAddDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function mediaDayEnd(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999); }
+
+  // The date filter → {from, to} as local Date objects ("to" is inclusive).
+  function mediaRange(r) {
+    var today = mediaAddDays(new Date(), 0);
+    var d, f, t;
+    switch (r && r.preset) {
+      case "today": return { from: today };
+      case "yesterday": d = mediaAddDays(today, -1); return { from: d, to: mediaDayEnd(d) };
+      case "7d": return { from: mediaAddDays(today, -6) };
+      case "30d": return { from: mediaAddDays(today, -29) };
+      case "day": d = mediaParseDay(r.day); return d ? { from: d, to: mediaDayEnd(d) } : {};
+      case "custom":
+        f = mediaParseDay(r.from); t = mediaParseDay(r.to);
+        return { from: f || null, to: t ? mediaDayEnd(t) : null };
+    }
+    return {};
+  }
+
+  function mediaSize(b) {
+    if (typeof b !== "number" || b < 0) return "";
+    if (b < 1024) return b + " B";
+    if (b < 1048576) return Math.max(1, Math.round(b / 1024)) + " KB";
+    return (b / 1048576).toFixed(1) + " MB";
+  }
+  function mediaShortDate(d) { return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
+  // "Today, 08:17 AM" / "Yesterday, 05:26 AM" / "17 Nov 2026, 10:08 AM" (viewer's timezone).
+  function mediaWhen(d) {
+    if (!d) return "";
+    var day = dayLabelOf(d);
+    return (day === "Today" || day === "Yesterday" ? day : mediaShortDate(d)) + ", " + fmtTimeOf(d);
+  }
+  function mediaMonth(d) { return d ? d.toLocaleDateString("en-US", { month: "long" }) + ", " + d.getFullYear() : ""; }
+  // Links from one message share the same id, so the name (the URL) is part of the key.
+  function mediaKey(x) { return String(x.id) + "|" + String(x.name || ""); }
+  function mediaTab(kind) { return MEDIA_TABS.find(function (t) { return t.kind === kind; }) || MEDIA_TABS[0]; }
+  function mediaIcon(kind) {
+    return kind === "image" ? ICON.image : kind === "video" ? ICON.video : kind === "audio" ? ICON.music : kind === "link" ? ICON.link : ICON.file;
+  }
+  function mediaIsPdf(x) { return String(x.type || "").toLowerCase() === "application/pdf" || /\.pdf$/i.test(x.name || ""); }
+  function mediaIsMe(email) { return String(email || "").toLowerCase() === String(state.me.email || "").toLowerCase(); }
+  function mediaSenderName(x) {
+    return mediaIsMe(x.sender_email) ? "You" : (x.sender_name || String(x.sender_email || "").split("@")[0]);
+  }
+  // Delete follows the chat's own rule: my message, still inside the edit window.
+  function mediaCanDelete(x) { return x.id != null && mediaIsMe(x.sender_email) && msgAgeMs(x) < EDIT_WINDOW_MS; }
+
+  function mediaBoxEl() { return state.root && state.root.querySelector(".hcx-mediamodal"); }
+  function mediaListEl() { return state.root && state.root.querySelector('[data-role="media-list"]'); }
+  function mediaAlive(mv) { return !!mv && state.mediaView === mv && !!mediaBoxEl(); }
+  function mediaFind(key) {
+    var mv = state.mediaView;
+    return mv ? mv.items.find(function (x) { return mediaKey(x) === key; }) : null;
+  }
+
+  function openMedia() {
+    var room = state.activeRoom;
+    if (!room) return;
+    closeMediaViewer();
+    state.mediaView = {
+      roomId: room.id, kind: "image", q: "", qRaw: "", searchOpen: false, sharedBy: "",
+      range: { preset: "", day: "", from: "", to: "" }, datePane: null,
+      items: [], next: null, loading: true, loadingMore: false, error: false, seq: 0, timer: null,
+      pop: null, members: null
+    };
+    var name = room.display_name || room.name || "Chat";
+    var av = room.is_group
+      ? '<span class="hcx-av ch">' + ICON.hash + "</span>"
+      : avatarHTML(name, room.other_email || name, memberPic(room, room.other_email), "");
+    var tabs = MEDIA_TABS.map(function (t, i) {
+      return '<button type="button" role="tab" class="hcx-mtab' + (i ? "" : " on") + '" data-act="media-tab" data-kind="' + t.kind + '">' + esc(t.label) + "</button>";
+    }).join("");
+    var bg = openModal(
+      '<div class="hcx-modal-h">' + av + '<h3 title="' + esc(name) + '">' + esc(name) + "</h3>" +
+      '<div class="hcx-mtabs" role="tablist" data-role="media-tabs">' + tabs + "</div>" +
+      '<button class="hcx-modal-x" data-act="modal-close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="hcx-mtools" data-role="media-tools"></div>' +
+      '<div class="hcx-mbody" data-role="media-list"></div>');
+    var box = bg.querySelector(".hcx-modal");
+    if (box) {
+      box.classList.add("hcx-mediamodal");
+      box.setAttribute("tabindex", "-1");
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-label", "Media files");
+      box.focus();
+    }
+    var list = mediaListEl();
+    if (list) list.addEventListener("scroll", onMediaScroll);
+    renderMediaTools();
+    loadMedia(false);
+    mediaLoadMembers();
+  }
+
+  function closeMedia() {
+    var mv = state.mediaView;
+    closeMediaViewer();
+    closeMediaPop();
+    if (mv && mv.timer) clearTimeout(mv.timer);
+    state.mediaView = null;
+    if (mediaBoxEl()) closeModal();
+  }
+
+  // "Shared By" list: the room's members we already have, else ask the server once.
+  function mediaLoadMembers() {
+    var mv = state.mediaView, room = state.activeRoom;
+    if (!mv || !room) return;
+    var have = (room.members || []).filter(function (x) { return x && x.email; });
+    if (have.length) { mv.members = have; return; }
+    apiGet("/api/chat/rooms/" + room.id + "/members?email=" + encodeURIComponent(state.me.email))
+      .then(function (list) {
+        if (state.mediaView !== mv) return;
+        mv.members = (Array.isArray(list) ? list : []).filter(function (x) { return x && x.email; });
+        if (mv.pop && mv.pop.type === "by") renderMediaPop();
+      })
+      .catch(function () { if (state.mediaView === mv) mv.members = []; });
+  }
+
+  function mediaByLabel() {
+    var mv = state.mediaView;
+    if (!mv.sharedBy) return "All";
+    if (mediaIsMe(mv.sharedBy)) return "You";
+    var m = (mv.members || []).find(function (x) { return String(x.email).toLowerCase() === mv.sharedBy.toLowerCase(); });
+    return (m && m.name) || mv.sharedBy;
+  }
+
+  function mediaDateLabel() {
+    var r = state.mediaView.range, d, f, t;
+    if (r.preset === "day") { d = mediaParseDay(r.day); return d ? mediaShortDate(d) : "Specific Date"; }
+    if (r.preset === "custom") {
+      f = mediaParseDay(r.from); t = mediaParseDay(r.to);
+      return (f ? mediaShortDate(f) : "…") + " – " + (t ? mediaShortDate(t) : "…");
+    }
+    var p = MEDIA_DATES.find(function (x) { return x.key === r.preset; });
+    return p ? p.label : "Any time";
+  }
+
+  function renderMediaTools() {
+    var mv = state.mediaView, el = state.root && state.root.querySelector('[data-role="media-tools"]');
+    if (!mv || !el) return;
+    var search = mv.searchOpen
+      ? '<span class="hcx-msearch">' + ICON.search +
+        '<input data-role="media-search" type="text" placeholder="Search by file name" aria-label="Search by file name" value="' + esc(mv.qRaw) + '">' +
+        '<button type="button" data-act="media-search-clear" title="Close search" aria-label="Close search">' + ICON.close + "</button></span>"
+      : '<button type="button" class="hcx-mtbtn" data-act="media-search-open" title="Search" aria-label="Search">' + ICON.search + "</button>";
+    var by = '<button type="button" class="hcx-mtbtn' + (mv.sharedBy ? " on" : "") + '" data-act="media-by-open" data-mpop-anchor="by" aria-haspopup="true">' +
+      "Shared By: <b>" + esc(mediaByLabel()) + "</b>" + ICON.caretDown + "</button>";
+    var date = '<button type="button" class="hcx-mtbtn' + (mv.range.preset ? " on" : "") + '" data-act="media-date-open" data-mpop-anchor="date" aria-haspopup="true">' +
+      ICON.calendar + "<b>" + esc(mediaDateLabel()) + "</b>" + ICON.caretDown + "</button>";
+    var grid = mediaLayout === "grid";
+    var lay = '<button type="button" class="hcx-mtbtn" data-act="media-layout" title="' + (grid ? "List view" : "Grid view") + '" aria-label="' +
+      (grid ? "List view" : "Grid view") + '">' + (grid ? ICON.list : ICON.grid) + "</button>";
+    el.innerHTML = search + by + date + '<span class="sp"></span>' + lay;
+  }
+
+  function loadMedia(append) {
+    var mv = state.mediaView;
+    if (!mediaAlive(mv)) return;
+    if (append && (mv.next == null || mv.loadingMore || mv.loading)) return;
+    var seq = ++mv.seq;
+    if (append) {
+      mv.loadingMore = true;
+    } else {
+      mv.loading = true; mv.loadingMore = false; mv.error = false; mv.items = []; mv.next = null;
+    }
+    renderMedia();
+    var r = mediaRange(mv.range);
+    var qs = ["kind=" + encodeURIComponent(mv.kind), "limit=" + MEDIA_PAGE];
+    if (mv.q) qs.push("q=" + encodeURIComponent(mv.q));
+    if (mv.sharedBy) qs.push("shared_by=" + encodeURIComponent(mv.sharedBy));
+    if (r.from) qs.push("from=" + encodeURIComponent(mediaIso(r.from)));
+    if (r.to) qs.push("to=" + encodeURIComponent(mediaIso(r.to)));
+    if (append) qs.push("before=" + encodeURIComponent(mv.next));
+    apiGet("/api/chat/rooms/" + encodeURIComponent(mv.roomId) + "/media?" + qs.join("&"))
+      .then(function (res) {
+        if (!mediaAlive(mv) || seq !== mv.seq) return;   // closed, or a newer request took over
+        var got = (res && Array.isArray(res.items) ? res.items : []).map(stampMsg);
+        if (append) {
+          var seen = {};
+          mv.items.forEach(function (x) { seen[mediaKey(x)] = true; });
+          mv.items = mv.items.concat(got.filter(function (x) { return !seen[mediaKey(x)]; }));
+        } else {
+          mv.items = got;
+        }
+        mv.next = res && res.next_before != null ? res.next_before : null;
+        mv.loading = false; mv.loadingMore = false;
+        renderMedia();
+        mediaFillCheck();
+      })
+      .catch(function () {
+        if (!mediaAlive(mv) || seq !== mv.seq) return;
+        mv.loading = false; mv.loadingMore = false;
+        if (append) toast("Couldn't load more media files");
+        else { mv.items = []; mv.error = true; }
+        renderMedia();
+      });
+  }
+
+  // Load the next page when the reader nears the bottom (or the page doesn't fill the window).
+  function onMediaScroll() {
+    var list = mediaListEl();
+    if (list && list.scrollTop + list.clientHeight >= list.scrollHeight - 200) loadMedia(true);
+  }
+  function mediaFillCheck() {
+    var list = mediaListEl(), mv = state.mediaView;
+    if (list && mv && mv.next != null && list.scrollHeight <= list.clientHeight + 40) loadMedia(true);
+  }
+
+  function mediaAvHTML(x) {
+    var name = mediaSenderName(x);
+    var pic = state.activeRoom ? memberPic(state.activeRoom, x.sender_email) : "";
+    return '<span title="' + esc(name) + '" style="display:inline-flex;flex:none">' +
+      avatarHTML(x.sender_name || x.sender_email || "", x.sender_email, pic, "sm") + "</span>";
+  }
+  function mediaUrlA(x) {
+    return '<a class="hcx-murl" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" data-act="media-link">' + esc(x.url) + "</a>";
+  }
+  function mediaActsHTML(x) {
+    var key = esc(mediaKey(x));
+    var dl = x.kind === "link" ? ""
+      : '<a class="hcx-mact" href="' + esc(x.url) + '" download="' + esc(x.name) + '" data-act="media-dl" title="Download" aria-label="Download">' + ICON.download + "</a>";
+    return dl + '<button type="button" class="hcx-mact" data-act="media-more" data-mpop-anchor="more" data-key="' + key +
+      '" title="More" aria-label="More" aria-haspopup="true">' + ICON.dots + "</button>";
+  }
+  function mediaThumbHTML(x) {
+    if (x.kind === "image") return '<img src="' + esc(x.url) + '" alt="' + esc(x.name) + '" loading="lazy">';
+    if (x.kind === "video") return '<video src="' + esc(x.url) + '" preload="metadata" muted playsinline></video><span class="hcx-mplay">' + ICON.play + "</span>";
+    return "";
+  }
+  function mediaTileHTML(x) {
+    var inner;
+    if (x.kind === "image" || x.kind === "video") inner = '<div class="hcx-mtile">' + mediaThumbHTML(x) + "</div>";
+    else if (x.kind === "link") inner = '<div class="hcx-mtile lnk"><span class="ic">' + ICON.link + "</span>" + mediaUrlA(x) + "</div>";
+    else inner = '<div class="hcx-mtile"><span class="ic">' + mediaIcon(x.kind) + '</span><span class="nm" title="' + esc(x.name) + '">' +
+      esc(x.name) + '</span><span class="sz">' + esc(mediaSize(x.size)) + "</span></div>";
+    return '<div class="hcx-mitem" tabindex="0" data-act="media-open" data-key="' + esc(mediaKey(x)) + '" aria-label="' + esc(x.name) + '">' +
+      inner + '<div class="hcx-mhover">' + mediaAvHTML(x) + '<span class="sp"></span>' + mediaActsHTML(x) + "</div></div>";
+  }
+  function mediaRowHTML(x) {
+    var th = mediaThumbHTML(x) || mediaIcon(x.kind);
+    var nm = x.kind === "link" ? mediaUrlA(x) : esc(x.name);
+    var sz = x.kind === "link" ? "" : esc(mediaSize(x.size));
+    return '<div class="hcx-mitem hcx-mrow" tabindex="0" data-act="media-open" data-key="' + esc(mediaKey(x)) + '" aria-label="' + esc(x.name) + '">' +
+      '<span class="th">' + th + '</span><span class="nm" title="' + esc(x.name) + '">' + nm + '</span><span class="sz">' + sz + "</span>" +
+      mediaAvHTML(x) + '<span class="when">' + esc(mediaWhen(msgDate(x))) + '</span><span class="acts">' + mediaActsHTML(x) + "</span></div>";
+  }
+
+  function renderMedia() {
+    var mv = state.mediaView, list = mediaListEl();
+    if (!mv || !list) return;
+    if (mv.pop && mv.pop.type === "more") closeMediaPop();   // its anchor is about to be redrawn
+    if (mv.loading && !mv.items.length) { list.innerHTML = '<div class="hcx-empty">Loading…</div>'; return; }
+    if (mv.error) { list.innerHTML = '<div class="hcx-empty">Couldn\'t load media files.<small>Please try again.</small></div>'; return; }
+    if (!mv.items.length) {
+      list.innerHTML = '<div class="hcx-empty">Oops! It\'s empty here.<small>Looks like there are no ' +
+        esc(mediaTab(mv.kind).noun) + " shared in this conversation yet.</small></div>";
+      return;
+    }
+    var grid = mediaLayout === "grid";
+    var html = "", cur = null, buf = [];
+    function flush() {
+      if (buf.length) html += '<div class="' + (grid ? "hcx-mgrid" : "hcx-mlist") + '">' + buf.join("") + "</div>";
+      buf = [];
+    }
+    mv.items.forEach(function (x) {
+      var mo = mediaMonth(msgDate(x));
+      if (mo !== cur) { flush(); cur = mo; html += '<div class="hcx-mmonth">' + esc(mo) + "</div>"; }
+      buf.push(grid ? mediaTileHTML(x) : mediaRowHTML(x));
+    });
+    flush();
+    if (mv.loadingMore) html += '<div class="hcx-mmore">Loading more…</div>';
+    list.innerHTML = html;
+  }
+
+  function setMediaTab(kind) {
+    var mv = state.mediaView;
+    if (!mv || !MEDIA_TABS.some(function (t) { return t.kind === kind; })) return;
+    closeMediaPop();
+    mv.kind = kind;
+    var tabs = state.root.querySelectorAll('[data-role="media-tabs"] .hcx-mtab');
+    tabs.forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-kind") === kind); });
+    var list = mediaListEl();
+    if (list) list.scrollTop = 0;
+    loadMedia(false);
+  }
+
+  // Search waits 0.3 s after the last key press (like the Starred popup).
+  function onMediaSearch(val) {
+    var mv = state.mediaView;
+    if (!mv) return;
+    mv.qRaw = String(val || "");
+    if (mv.timer) clearTimeout(mv.timer);
+    mv.timer = setTimeout(function () {
+      mv.timer = null;
+      var q = mv.qRaw.trim();
+      if (q === mv.q) return;
+      mv.q = q;
+      loadMedia(false);
+    }, 300);
+  }
+  function openMediaSearch() {
+    var mv = state.mediaView;
+    if (!mv) return;
+    mv.searchOpen = true;
+    renderMediaTools();
+    var input = state.root.querySelector('[data-role="media-search"]');
+    if (input) input.focus();
+  }
+  function clearMediaSearch() {
+    var mv = state.mediaView;
+    if (!mv) return;
+    if (mv.timer) { clearTimeout(mv.timer); mv.timer = null; }
+    mv.searchOpen = false; mv.qRaw = "";
+    renderMediaTools();
+    if (mv.q) { mv.q = ""; loadMedia(false); }
+  }
+
+  // Small dropdowns: "by" (Shared By), "date", "more" (an item's ⋯ menu).
+  function closeMediaPop() {
+    if (!state.root) return;
+    state.root.querySelectorAll(".hcx-mpop").forEach(function (p) { p.remove(); });
+    state.root.querySelectorAll(".hcx-mitem.popon").forEach(function (p) { p.classList.remove("popon"); });
+    if (state.mediaView) state.mediaView.pop = null;
+  }
+  function openMediaPop(type, anchor, key) {
+    var mv = state.mediaView;
+    if (!mv || !anchor) return;
+    var same = mv.pop && mv.pop.type === type && mv.pop.key === (key || null);
+    closeMediaPop();
+    if (same) return;   // clicking the same button again closes it
+    mv.pop = { type: type, anchor: anchor, key: key || null };
+    if (type === "date") mv.datePane = (mv.range.preset === "day" || mv.range.preset === "custom") ? mv.range.preset : null;
+    if (type === "more") { var it = anchor.closest(".hcx-mitem"); if (it) it.classList.add("popon"); }
+    renderMediaPop();
+  }
+  function renderMediaPop() {
+    var mv = state.mediaView, box = mediaBoxEl();
+    if (!mv || !mv.pop || !box) return;
+    var old = box.querySelector(".hcx-mpop");
+    if (old) old.remove();
+    var html = "";
+    function opt(act, attrs, inner, on, cls) {
+      return '<button type="button" class="opt' + (on ? " on" : "") + (cls ? " " + cls : "") + '" data-act="' + act + '"' + attrs + ">" + inner + "</button>";
+    }
+    if (mv.pop.type === "by") {
+      html += opt("media-by-pick", ' data-email=""', "<span>All</span>", !mv.sharedBy);
+      html += opt("media-by-pick", ' data-email="' + esc(state.me.email) + '"',
+        avatarHTML(state.me.name || state.me.email, state.me.email, state.me.profilePic || "", "sm") + "<span>You</span>", mediaIsMe(mv.sharedBy));
+      if (mv.members === null) html += '<div class="pane">Loading members…</div>';
+      (mv.members || []).filter(function (x) { return !mediaIsMe(x.email); }).forEach(function (x) {
+        var nm = x.name || String(x.email).split("@")[0];
+        html += opt("media-by-pick", ' data-email="' + esc(x.email) + '"',
+          avatarHTML(nm, x.email, x.profilePic || "", "sm") + "<span>" + esc(nm) + "</span>",
+          String(mv.sharedBy).toLowerCase() === String(x.email).toLowerCase());
+      });
+    } else if (mv.pop.type === "date") {
+      var r = mv.range, max = mediaDayStr(new Date());
+      MEDIA_DATES.forEach(function (p) {
+        var on = p.key === "day" || p.key === "custom" ? mv.datePane === p.key : (!mv.datePane && r.preset === p.key);
+        html += opt("media-date-pick", ' data-preset="' + p.key + '"', "<span>" + esc(p.label) + "</span>", on);
+      });
+      if (mv.datePane === "day") {
+        html += '<div class="pane"><input type="date" data-role="media-day" max="' + max + '" value="' + esc(r.preset === "day" ? r.day : "") + '" aria-label="Date">' +
+          '<span class="err" data-role="media-date-err"></span><button type="button" class="hcx-mini" data-act="media-date-apply">Apply</button></div>';
+      } else if (mv.datePane === "custom") {
+        html += '<div class="pane"><label>From</label><input type="date" data-role="media-from" max="' + max + '" value="' + esc(r.preset === "custom" ? r.from : "") + '">' +
+          '<label>To</label><input type="date" data-role="media-to" max="' + max + '" value="' + esc(r.preset === "custom" ? r.to : "") + '">' +
+          '<span class="err" data-role="media-date-err"></span><button type="button" class="hcx-mini" data-act="media-date-apply">Apply</button></div>';
+      }
+    } else if (mv.pop.type === "more") {
+      var x = mediaFind(mv.pop.key);
+      if (!x) { mv.pop = null; return; }
+      var k = ' data-key="' + esc(mv.pop.key) + '"';
+      html += opt("media-goto", k, ICON.goto + "<span>Go to message</span>");
+      html += opt("media-reply", k, ICON.reply + "<span>Reply</span>");
+      if (x.kind === "link") html += opt("media-copy", k, ICON.copy + "<span>Copy Link</span>");
+      if (mediaCanDelete(x)) html += opt("media-delete", k, ICON.trash + "<span>Delete</span>", false, "danger");
+    }
+    var pop = document.createElement("div");
+    pop.className = "hcx-mpop";
+    pop.setAttribute("role", "menu");
+    pop.innerHTML = html;
+    box.appendChild(pop);
+    // Place it under its button, kept inside the window.
+    var a = mv.pop.anchor.getBoundingClientRect(), b = box.getBoundingClientRect();
+    var top = a.bottom - b.top + 4, left = a.left - b.left;
+    if (left + pop.offsetWidth > b.width - 8) left = Math.max(8, a.right - b.left - pop.offsetWidth);
+    if (top + pop.offsetHeight > b.height - 8) top = Math.max(8, a.top - b.top - pop.offsetHeight - 4);
+    pop.style.top = top + "px";
+    pop.style.left = left + "px";
+  }
+
+  function pickMediaBy(email) {
+    var mv = state.mediaView;
+    if (!mv) return;
+    closeMediaPop();
+    mv.sharedBy = String(email || "");
+    renderMediaTools();
+    loadMedia(false);
+  }
+  function pickMediaDate(preset) {
+    var mv = state.mediaView;
+    if (!mv) return;
+    if (preset === "day" || preset === "custom") {   // show the date input(s) + Apply
+      mv.datePane = preset;
+      renderMediaPop();
+      var first = state.root.querySelector(".hcx-mpop input");
+      if (first) first.focus();
+      return;
+    }
+    closeMediaPop();
+    mv.range = { preset: preset || "", day: "", from: "", to: "" };
+    renderMediaTools();
+    loadMedia(false);
+  }
+  function applyMediaDate() {
+    var mv = state.mediaView, pop = state.root.querySelector(".hcx-mpop");
+    if (!mv || !pop) return;
+    var err = pop.querySelector('[data-role="media-date-err"]');
+    function fail(msg) { if (err) err.textContent = msg; }
+    if (mv.datePane === "day") {
+      var day = (pop.querySelector('[data-role="media-day"]') || {}).value || "";
+      if (!mediaParseDay(day)) return fail("Pick a date.");
+      mv.range = { preset: "day", day: day, from: "", to: "" };
+    } else if (mv.datePane === "custom") {
+      var f = (pop.querySelector('[data-role="media-from"]') || {}).value || "";
+      var t = (pop.querySelector('[data-role="media-to"]') || {}).value || "";
+      if (!mediaParseDay(f) || !mediaParseDay(t)) return fail("Pick both dates.");
+      if (f > t) return fail("From must be on or before To.");
+      mv.range = { preset: "custom", day: "", from: f, to: t };
+    } else {
+      return;
+    }
+    closeMediaPop();
+    renderMediaTools();
+    loadMedia(false);
+  }
+
+  function toggleMediaLayout() {
+    mediaLayout = mediaLayout === "grid" ? "list" : "grid";
+    renderMediaTools();
+    renderMedia();
+  }
+
+  // Click / Enter on an item: links open in a new tab, everything else in the viewer.
+  function openMediaItem(key) {
+    var x = mediaFind(key);
+    if (!x) return;
+    if (x.kind === "link") { window.open(x.url, "_blank", "noopener,noreferrer"); return; }
+    openMediaViewer(x);
+  }
+
+  function mediaGoTo(key) {
+    var x = mediaFind(key), mv = state.mediaView;
+    if (!x || !mv) return;
+    var roomId = x.room_id != null ? x.room_id : mv.roomId;
+    closeMedia();
+    openRoomAt(roomId, { msg: x.id });
+  }
+  function mediaReply(key) {
+    var x = mediaFind(key);
+    if (!x) return;
+    closeMedia();
+    startReply(x.id);
+  }
+  function mediaCopy(key) {
+    var x = mediaFind(key);
+    closeMediaPop();
+    if (!x) return;
+    function fallback() {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = x.url; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand("copy");
+        ta.remove();
+        toast(ok ? "Link copied" : "Couldn't copy the link");
+      } catch (_) { toast("Couldn't copy the link"); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(x.url).then(function () { toast("Link copied"); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+  // Reuses the chat's delete (same 5-minute rule, confirmation and error alert),
+  // then drops the message's items from the window.
+  function mediaDelete(key) {
+    var x = mediaFind(key), mv = state.mediaView;
+    closeMediaPop();
+    if (!x || !mv) return;
+    var done = deleteMessage(x.id);
+    if (!done || !done.then) return;
+    done.then(function (ok) {
+      if (!ok || !mediaAlive(mv)) return;
+      mv.items = mv.items.filter(function (y) { return String(y.id) !== String(x.id); });
+      renderMedia();
+    });
+  }
+
+  // ── Media viewer: dark overlay above the media window. Only × or Esc close it
+  // (the chat's own image lightbox, which closes on any click, is separate).
+  function openMediaViewer(x) {
+    if (!x || !state.root) return;
+    closeMediaViewer();
+    var url = esc(x.url), nm = esc(x.name), size = mediaSize(x.size), body;
+    var dlAttrs = ' href="' + url + '" download="' + nm + '" data-act="media-dl"';
+    if (x.kind === "image") body = '<img src="' + url + '" alt="' + nm + '">';
+    else if (x.kind === "video") body = '<video src="' + url + '" controls autoplay playsinline></video>';
+    else if (x.kind === "audio") body = '<div class="vcard"><span class="big">' + ICON.music + '</span><div class="nm">' + nm + "</div>" +
+      (size ? '<div class="sub">' + esc(size) + "</div>" : "") + '<audio src="' + url + '" controls></audio></div>';
+    else if (mediaIsPdf(x)) body = '<iframe src="' + url + '" title="' + nm + '"></iframe>';
+    else body = '<div class="vcard"><span class="big">' + ICON.file + '</span><div class="nm">' + nm + "</div>" +
+      '<div class="sub">' + (size ? esc(size) + " · " : "") + "Preview not available</div>" +
+      '<a class="hcx-btn primary"' + dlAttrs + ">" + ICON.download + "Download</a></div>";
+    var box = document.createElement("div");
+    box.className = "hcx-mviewer";
+    box.setAttribute("tabindex", "-1");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-label", x.name || "Media");
+    box.innerHTML =
+      '<div class="vh"><div class="t">' + nm + "<small>" + esc(mediaSenderName(x)) + " · " + esc(mediaWhen(msgDate(x))) + "</small></div>" +
+      '<a class="vbtn" title="Download" aria-label="Download"' + dlAttrs + ">" + ICON.download + "</a>" +
+      '<button type="button" class="vbtn" data-act="media-viewer-close" title="Close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="vb">' + body + "</div>";
+    state.root.appendChild(box);
+    box.focus();
+  }
+  function closeMediaViewer() {
+    var v = state.root && state.root.querySelector(".hcx-mviewer");
+    if (!v) return;
+    v.remove();
+    var box = mediaBoxEl();
+    if (box) box.focus();   // so Esc keeps working in the media window
   }
 
   function applyReactions(mid, reactions) {
@@ -1946,10 +3019,742 @@
     }).catch(function (e) { if (btn) { btn.disabled = false; btn.textContent = "Join"; } alert(e.message); });
   }
 
+  // ───────────────────────────────────────────── reminders
+  // API: /api/chat/reminders (api/chat_extras.py). Two screens:
+  //   • the Create / Edit Reminder overlay  → state.remForm  (openReminderForm)
+  //   • the ⏰ Reminders view in the conversation area → state.remView (openReminders)
+  // Times: the server sends remind_in_seconds (the viewer's own due time, on
+  // the server's clock). remStamp() turns it into a local timestamp (_due, ms)
+  // once, when the item arrives, so re-renders never drift.
+  var REM_MAX_PEOPLE = 20;
+  var REM_TEXT_MAX = 500;
+  var REM_SNOOZES = [{ min: 15, label: "15 mins" }, { min: 60, label: "1 Hour" }, { min: 1440, label: "1 Day" }];
+
+  function remStamp(x) {
+    if (x) x._due = Date.now() + (Number(x.remind_in_seconds) || 0) * 1000;
+    return x;
+  }
+  function remOwn(x) {
+    return ((x && x.assignees) || []).find(function (a) { return mediaIsMe(a.email); }) || null;
+  }
+  // The reminder's own time (not my snooze): my snooze minus the gap between
+  // the snooze and remind_at. Both come from the same server clock.
+  function remBaseDate(x) {
+    var own = remOwn(x);
+    if (own && own.snoozed_until) {
+      var a = parseDate(x.remind_at), s = parseDate(own.snoozed_until);
+      if (a && s) return new Date(x._due - (s.getTime() - a.getTime()));
+    }
+    return new Date(x._due);
+  }
+  function remOverdue(x, due) {
+    var own = remOwn(x);
+    if (own && own.completed_at) return false;
+    return (due || new Date(x._due)).getTime() < Date.now();
+  }
+  function remFirstName() {
+    var n = String(state.me.name || "").trim();
+    return n ? n.split(/\s+/)[0] : String(state.me.email || "").split("@")[0];
+  }
+  function remContact(email) {
+    var e = String(email || "").toLowerCase();
+    return (state.contacts || []).find(function (c) { return String(c.email || "").toLowerCase() === e; }) || null;
+  }
+  // "Today, 10:30 AM" / "Tomorrow, 10:30 AM" / "11 Dec 2026, 10:30 AM" (viewer's timezone).
+  function remWhen(d) {
+    var t = new Date();
+    if (mediaDayStr(d) === mediaDayStr(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1))) return "Tomorrow, " + fmtTimeOf(d);
+    return mediaWhen(d);
+  }
+  // "Friday, 04 Dec 2026", like Cliq's reminders list.
+  function remDayLabel(d) {
+    return d.toLocaleDateString("en-US", { weekday: "long" }) + ", " + mediaPad(d.getDate()) + " " +
+      d.toLocaleDateString("en-US", { month: "short" }) + " " + d.getFullYear();
+  }
+  // Local Date from "YYYY-MM-DD" + "HH:MM" (null when either is missing / bad).
+  function remLocalDate(day, time) {
+    var d = mediaParseDay(day), m = /^(\d{1,2}):(\d{2})/.exec(time || "");
+    if (!d || !m) return null;
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), +m[1], +m[2], 0, 0);
+  }
+  function remTimeStr(d) { return mediaPad(d.getHours()) + ":" + mediaPad(d.getMinutes()); }
+  function remTouch() { return !!(window.matchMedia && window.matchMedia("(hover: none)").matches); }
+
+  // ── due count → badge on the ⏰ Reminders row (at most once a minute unless forced)
+  function refreshReminderCount(force) {
+    if (!state.me.email || !state.root || !state.root.isConnected) return;
+    var now = Date.now();
+    if (!force && now - (state.remCountAt || 0) < 60000) return;
+    state.remCountAt = now;
+    var seq = ++state.remCountSeq;
+    apiGet("/api/chat/reminders?scope=mine&status=due")
+      .then(function (list) {
+        if (seq !== state.remCountSeq) return;   // a newer count took over
+        remSetDue(Array.isArray(list) ? list.length : 0);
+      })
+      .catch(function () {});
+  }
+  function remSetDue(n) {
+    if (n === state.remDue) return;
+    state.remDue = n;
+    renderList();
+  }
+
+  function reminderEntryHTML() {
+    var q = state.search.toLowerCase().trim();
+    var due = state.remDue || 0;
+    if (q && "reminders".indexOf(q) === -1) return "";
+    if (state.unreadOnly && !due) return "";
+    return '<div class="hcx-row' + (state.remView ? " on" : "") + '" data-act="rem-open" role="button" tabindex="0" aria-label="Reminders' +
+      (due ? ", " + due + " due" : "") + '">' +
+      '<span class="hcx-av hcx-remav">' + ICON.alarm + "</span>" +
+      '<div class="hcx-mid"><div class="hcx-rn">⏰ Reminders</div><div class="hcx-rl">' +
+      (due ? due + (due === 1 ? " reminder" : " reminders") + " due now" : "Your reminders") + "</div></div>" +
+      '<div class="hcx-right">' + (due ? '<span class="hcx-badge" style="background:#ef4444">' + (due > 99 ? "99+" : due) + "</span>" : "") + "</div></div>";
+  }
+
+  // ── ?reminders=1 (the bell notification link). Safe to call often: the
+  // regex runs first, and the parameter is removed BEFORE the view opens, so
+  // the DOM change that opening causes can never open it a second time.
+  function checkReminderLink() {
+    if (!/[?&]reminders=1(&|$)/.test(location.search)) return false;
+    if (!state.booted || !state.root || !state.root.isConnected || state.loadingRooms) return false;
+    try {
+      var qs = new URLSearchParams(location.search);
+      qs.delete("reminders");
+      var rest = qs.toString();
+      history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+    } catch (_) { return false; }   // can't clean the URL → don't risk opening it again and again
+    openReminders();
+    return true;
+  }
+
+  // ── Create / Edit Reminder overlay
+  function remFormEl() { return state.root && state.root.querySelector('[data-role="rem-bg"]'); }
+  function remQ(role) { return state.root && state.root.querySelector('[data-role="' + role + '"]'); }
+
+  // opts.mode: "create" (from ⋯ → Set Reminder, or the view's + button) or "edit" (opts.item).
+  function openReminderForm(opts) {
+    if (!state.root) return;
+    opts = opts || {};
+    closeReminderForm();
+    var edit = opts.mode === "edit" && opts.item;
+    var f = {
+      mode: edit ? "edit" : "create", id: edit ? opts.item.id : null, text: "",
+      day: "", time: "", origDay: "", origTime: "", people: [], roomId: null,
+      pop: null, q: "", idx: 0, err: "", perr: "", pnote: "", busy: false
+    };
+    if (edit) {
+      var x = opts.item, d = remBaseDate(x);
+      f.text = x.text || "";
+      f.day = f.origDay = mediaDayStr(d);
+      f.time = f.origTime = remTimeStr(d);
+      f.people = (x.assignees || []).map(function (a) {
+        return { email: a.email, name: mediaIsMe(a.email) ? "You" : (a.name || a.email) };
+      });
+    } else if (!opts.noRoom) {
+      var room = state.activeRoom;
+      if (room) {
+        f.roomId = room.id;
+        // In a person chat the other person is picked from the start (removable).
+        if (!room.is_group && room.other_email && !mediaIsMe(room.other_email)) {
+          f.people = [{ email: room.other_email, name: room.display_name || room.name || room.other_email }];
+        }
+      }
+    }
+    state.remForm = f;
+    var title = edit ? "Edit Reminder" : "Create Reminder";
+    var bg = document.createElement("div");
+    bg.className = "hcx-rem-bg";
+    bg.setAttribute("data-role", "rem-bg");
+    bg.innerHTML =
+      '<div class="hcx-rem-wrap" role="dialog" aria-modal="true" aria-label="' + title + '">' +
+      '<div class="hcx-rem-title">' + title +
+      '<button type="button" class="hcx-rem-x" data-act="rem-close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="hcx-rem-bar">' +
+      '<input class="hcx-rem-text" data-role="rem-text" maxlength="' + REM_TEXT_MAX + '" autocomplete="off" aria-label="What to be reminded about" ' +
+      'placeholder="@Emma review blog content by today (assign to others)" value="' + esc(f.text) + '">' +
+      '<span class="hcx-rem-sep"></span>' +
+      '<button type="button" class="hcx-rem-when" data-act="rem-time-open" data-role="rem-when" style="display:none"></button>' +
+      '<button type="button" class="hcx-rem-ib" data-act="rem-time-open" data-role="rem-time-btn" aria-label="Choose date and time" title="Date and time">' + ICON.alarm + "</button>" +
+      '<button type="button" class="hcx-rem-ib" data-act="rem-people-open" data-role="rem-people-btn" aria-label="Choose people" title="Assign to people">' + ICON.at +
+      '<span class="cnt" data-role="rem-cnt" style="display:none"></span></button>' +
+      '<button type="button" class="hcx-rem-set" data-act="rem-set" data-role="rem-set">' + (edit ? "SAVE" : "SET") + "</button>" +
+      '<div data-role="rem-pop"></div>' +
+      "</div>" +
+      '<div class="hcx-rem-chips" data-role="rem-chips"></div>' +
+      '<div class="hcx-rem-err" data-role="rem-err" role="alert"></div>' +
+      "</div>";
+    state.root.appendChild(bg);
+    renderRemBar();
+    var input = remQ("rem-text");
+    if (input) { input.focus(); try { input.setSelectionRange(input.value.length, input.value.length); } catch (_) {} }
+  }
+
+  function closeReminderForm() {
+    var el = remFormEl();
+    if (el) el.remove();
+    state.remForm = null;
+  }
+
+  // Redraws everything in the bar except the text box (so typing keeps focus).
+  function renderRemBar() {
+    var f = state.remForm;
+    if (!f || !remFormEl()) return;
+    var when = remQ("rem-when"), d = remLocalDate(f.day, f.time);
+    if (when) {
+      when.style.display = d ? "" : "none";
+      when.textContent = d ? remWhen(d) : "";
+      when.title = d ? "Change date and time" : "";
+    }
+    var tb = remQ("rem-time-btn");
+    if (tb) tb.classList.toggle("open", f.pop === "time");
+    var pb = remQ("rem-people-btn");
+    if (pb) {
+      pb.classList.toggle("has", f.people.length > 0);
+      pb.classList.toggle("open", f.pop === "people");
+      pb.setAttribute("aria-label", "Choose people (" + f.people.length + " chosen)");
+    }
+    var cnt = remQ("rem-cnt");
+    if (cnt) { cnt.style.display = f.people.length ? "" : "none"; cnt.textContent = String(f.people.length); }
+    var set = remQ("rem-set");
+    if (set) {
+      set.disabled = f.busy || !f.text.trim();
+      set.textContent = f.busy ? "…" : (f.mode === "edit" ? "SAVE" : "SET");
+    }
+    var chips = remQ("rem-chips");
+    if (chips) {
+      chips.innerHTML = f.people.length
+        ? f.people.map(function (p) {
+            return '<span class="hcx-rem-chip">' + esc(p.name) +
+              '<button type="button" data-act="rem-chip-x" data-email="' + esc(p.email) + '" aria-label="Remove ' + esc(p.name) + '">' + ICON.close + "</button></span>";
+          }).join("")
+        : '<span class="hcx-rem-for">Just for you</span>';
+    }
+    var err = remQ("rem-err");
+    if (err) err.textContent = f.err || "";
+  }
+
+  function openRemPop(kind) {
+    var f = state.remForm;
+    if (!f) return;
+    f.pop = kind; f.perr = ""; f.pnote = "";
+    if (kind === "people") { f.q = ""; f.idx = 0; }
+    renderRemPop();
+    renderRemBar();
+    var focus = remQ(kind === "time" ? (f.day ? "rem-tm" : "rem-day") : "rem-q");
+    if (focus && !(kind === "people" && remTouch())) focus.focus();
+  }
+
+  function closeRemPop(refocus) {
+    var f = state.remForm;
+    if (!f || !f.pop) return;
+    f.pop = null;
+    renderRemPop();
+    renderRemBar();
+    if (refocus) { var t = remQ("rem-text"); if (t) t.focus(); }
+  }
+
+  function renderRemPop() {
+    var f = state.remForm, box = remQ("rem-pop");
+    if (!f || !box) return;
+    if (f.pop === "time") {
+      var today = mediaDayStr(new Date());
+      box.innerHTML =
+        '<div class="hcx-rem-pop" role="dialog" aria-label="Date and time">' +
+        '<label><span>Date</span><input type="date" class="hcx-input" data-role="rem-day" min="' + today + '" value="' + esc(f.day || today) + '"></label>' +
+        '<label><span>Time</span><input type="time" class="hcx-input" data-role="rem-tm" value="' + esc(f.time) + '"></label>' +
+        '<div class="hcx-rem-perr" data-role="rem-perr" role="alert">' + esc(f.perr) + "</div>" +
+        '<div class="hcx-rem-pf"><button type="button" class="clear" data-act="rem-time-clear">Clear</button>' +
+        '<button type="button" class="save" data-act="rem-time-save">Save</button></div></div>';
+    } else if (f.pop === "people") {
+      box.innerHTML =
+        '<div class="hcx-rem-pop">' +
+        '<input class="hcx-input" data-role="rem-q" type="search" autocomplete="off" placeholder="Search by name or email address" aria-label="Search people">' +
+        '<div class="hcx-rem-ph">Org Users</div>' +
+        '<div class="hcx-rem-plist" data-role="rem-plist" role="listbox" aria-multiselectable="true" aria-label="Org Users"></div>' +
+        '<div class="hcx-rem-pnote" data-role="rem-pnote" role="status"></div></div>';
+      renderRemPeople();
+    } else {
+      box.innerHTML = "";
+    }
+  }
+
+  // Chat contacts (not me) matching the search, at most 200 rows.
+  function remCandidates() {
+    var f = state.remForm, q = (f && f.q || "").toLowerCase().trim();
+    return (state.contacts || []).filter(function (c) {
+      if (!c || !c.email || mediaIsMe(c.email)) return false;
+      return !q || ((c.name || "") + " " + c.email).toLowerCase().indexOf(q) !== -1;
+    }).slice(0, 200);
+  }
+
+  function renderRemPeople() {
+    var f = state.remForm, list = remQ("rem-plist");
+    if (!f || !list) return;
+    var rows = remCandidates();
+    if (f.idx >= rows.length) f.idx = Math.max(0, rows.length - 1);
+    var picked = {};
+    f.people.forEach(function (p) { picked[String(p.email).toLowerCase()] = true; });
+    list.innerHTML = rows.length
+      ? rows.map(function (c, i) {
+          var sel = !!picked[String(c.email).toLowerCase()];
+          return '<div class="hcx-rem-prow' + (sel ? " sel" : "") + (i === f.idx ? " on" : "") + '" role="option" aria-selected="' + sel + '" ' +
+            'data-act="rem-person" data-email="' + esc(c.email) + '" data-i="' + i + '">' +
+            avatarHTML(c.name || c.email, c.email, c.profilePic, "sm", c.email) +
+            '<div class="hcx-mid"><div class="nm">' + esc(c.name || c.email) + '</div><div class="em">' + esc(c.email) + "</div></div>" +
+            '<span class="ck">' + (sel ? ICON.check1 : "") + "</span></div>";
+        }).join("")
+      : '<div class="hcx-empty">' + (state.contacts.length ? "No one matches." : "No people to show yet.") + "</div>";
+    var note = remQ("rem-pnote");
+    if (note) note.textContent = f.pnote || "";
+    var on = list.querySelector(".hcx-rem-prow.on");
+    if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+  }
+
+  function remTogglePerson(email) {
+    var f = state.remForm;
+    if (!f || !email) return;
+    var e = String(email).toLowerCase();
+    var at = f.people.findIndex(function (p) { return String(p.email).toLowerCase() === e; });
+    f.pnote = "";
+    if (at !== -1) {
+      f.people.splice(at, 1);
+    } else if (f.people.length >= REM_MAX_PEOPLE) {
+      f.pnote = "You can choose up to " + REM_MAX_PEOPLE + " people.";
+    } else {
+      var c = remContact(email);
+      f.people.push({ email: c ? c.email : email, name: (c && c.name) || email });
+    }
+    f.err = "";
+    renderRemPeople();
+    renderRemBar();
+  }
+
+  function remRemovePerson(email) {
+    var f = state.remForm;
+    if (!f) return;
+    var e = String(email || "").toLowerCase();
+    f.people = f.people.filter(function (p) { return String(p.email).toLowerCase() !== e; });
+    f.pnote = "";
+    renderRemBar();
+    if (f.pop === "people") renderRemPeople();
+  }
+
+  function remTimeSave() {
+    var f = state.remForm;
+    if (!f) return;
+    var dayEl = remQ("rem-day"), tmEl = remQ("rem-tm");
+    var day = dayEl ? dayEl.value : "", time = tmEl ? tmEl.value : "";
+    var d = remLocalDate(day, time), perr = "";
+    if (!day) perr = "Choose a date.";
+    else if (!time) perr = "Choose a time.";
+    else if (!d) perr = "That date or time isn't valid.";
+    else if (d.getTime() <= Date.now()) perr = "Choose a time in the future.";
+    if (perr) {
+      f.perr = perr;
+      var pe = remQ("rem-perr");
+      if (pe) pe.textContent = perr;
+      return;
+    }
+    f.day = day; f.time = time; f.err = "";
+    closeRemPop(true);
+  }
+
+  function remTimeClear() {
+    var f = state.remForm;
+    if (!f) return;
+    f.day = ""; f.time = "";
+    closeRemPop(true);
+  }
+
+  function remSubmit() {
+    var f = state.remForm;
+    if (!f || f.busy) return;
+    var input = remQ("rem-text");
+    if (input) f.text = input.value;
+    var text = f.text.trim();
+    if (!text) return;
+    var d = remLocalDate(f.day, f.time);
+    if (!d) {   // no time yet: choose one first
+      openRemPop("time");
+      f.perr = "Choose when to be reminded.";
+      var pe = remQ("rem-perr");
+      if (pe) pe.textContent = f.perr;
+      return;
+    }
+    var timeChanged = f.mode === "create" || f.day !== f.origDay || f.time !== f.origTime;
+    if (timeChanged && d.getTime() <= Date.now()) {
+      f.err = "Choose a time in the future.";
+      renderRemBar();
+      return;
+    }
+    var body = { text: text, assignees: f.people.map(function (p) { return p.email; }) };
+    if (timeChanged) body.remind_at = mediaIso(d);   // viewer's offset for that date (DST-safe)
+    var req;
+    if (f.mode === "edit") {
+      req = apiFetch("PATCH", "/api/chat/reminders/" + encodeURIComponent(f.id), body);
+    } else {
+      if (f.roomId != null) body.room_id = f.roomId;
+      req = apiPost("/api/chat/reminders", body);
+    }
+    f.busy = true; f.err = "";
+    renderRemBar();
+    req.then(function () {
+      if (state.remForm !== f) return;
+      closeReminderForm();
+      toast(f.mode === "edit" ? "Reminder updated" : "Reminder set");
+      refreshReminderCount(true);
+      if (state.remView) loadReminders();
+    }).catch(function (e) {
+      if (state.remForm !== f) return;
+      f.busy = false;
+      f.err = (e && e.message) || "Couldn't save the reminder. Please try again.";
+      renderRemBar();
+    });
+  }
+
+  // Keys inside the overlay. Returns true when handled.
+  function remFormKey(e, role) {
+    var f = state.remForm;
+    if (!f || !remFormEl()) return false;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (f.pop) closeRemPop(true); else closeReminderForm();
+      return true;
+    }
+    if (role === "rem-q") {
+      var n = remCandidates().length;
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && n) {
+        e.preventDefault();
+        f.idx = (f.idx + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+        renderRemPeople();
+        return true;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        var row = remCandidates()[f.idx];
+        if (row) remTogglePerson(row.email);
+        return true;
+      }
+      return false;
+    }
+    if (e.key === "Enter" && role === "rem-text") { e.preventDefault(); remSubmit(); return true; }
+    if (e.key === "Enter" && (role === "rem-day" || role === "rem-tm")) { e.preventDefault(); remTimeSave(); return true; }
+    return false;
+  }
+
+  // ── ⏰ Reminders view (For me / Assigned to others), in the conversation area.
+  function remViewEl() { return state.root && state.root.querySelector('[data-role="rem-body"]'); }
+  function remAlive(rv) { return !!rv && state.remView === rv && !!remViewEl(); }
+
+  function openReminders() {
+    if (!state.root) return;
+    var rv = state.remView;
+    if (remAlive(rv)) {
+      // Already open: back to "For me" and reload, don't build it again.
+      rv.tab = "mine"; rv.showDone = false;
+      state.root.classList.add("show-convo");
+      loadReminders();
+      return;
+    }
+    if (state.activeRoomId != null) closeActiveRoom();
+    var main = state.root.querySelector('[data-role="main"]');
+    if (!main) return;
+    state.remView = rv = { tab: "mine", showDone: false, due: [], items: [], loading: true, error: false, seq: 0 };
+    main.innerHTML =
+      '<div class="hcx-head">' +
+      '  <button class="hcx-iconbtn back" data-act="back" title="Back">' + ICON.back + "</button>" +
+      '  <span class="hcx-av lg hcx-remav">' + ICON.alarm + "</span>" +
+      '  <div class="hcx-hinfo"><div class="hcx-hn">Reminders</div><div class="hcx-hm">Your reminders, and the ones you set for others</div></div>' +
+      '  <button class="hcx-hbtn primary" data-act="rem-new" title="Set a reminder">' + ICON.plus + " Set a reminder</button>" +
+      "</div>" +
+      '<div class="hcx-remtabs" role="tablist" data-role="rem-tabs"></div>' +
+      '<div class="hcx-rembody" data-role="rem-body"></div>' +
+      '<div class="hcx-remfoot"><button type="button" class="hcx-remdone" data-act="rem-done-toggle" data-role="rem-done"></button></div>';
+    state.root.classList.add("show-convo");
+    renderList();   // highlight the ⏰ Reminders row
+    loadReminders();
+  }
+
+  function remGet(scope, status) {
+    return apiGet("/api/chat/reminders?scope=" + scope + "&status=" + status)
+      .then(function (list) { return (Array.isArray(list) ? list : []).map(remStamp); });
+  }
+  // "Assigned to others" keeps reminders with at least one person who isn't me.
+  function remForOthers(x) { return (x.assignees || []).some(function (a) { return !mediaIsMe(a.email); }); }
+
+  function loadReminders() {
+    var rv = state.remView;
+    if (!rv) return;
+    var seq = ++rv.seq;
+    rv.loading = true; rv.error = false;
+    renderReminders();
+    var reqs = rv.tab === "mine"
+      ? (rv.showDone ? [remGet("mine", "completed")] : [remGet("mine", "due"), remGet("mine", "upcoming")])
+      : [remGet("created", rv.showDone ? "completed" : "upcoming")];
+    Promise.all(reqs).then(function (res) {
+      if (state.remView !== rv || seq !== rv.seq) return;   // closed, or a newer load took over
+      if (rv.tab === "mine" && !rv.showDone) {
+        rv.due = res[0];
+        var dueIds = {};
+        rv.due.forEach(function (x) { dueIds[x.id] = true; });
+        // "upcoming" also lists due ones: keep only those not delivered yet.
+        rv.items = res[1].filter(function (x) { var own = remOwn(x); return !dueIds[x.id] && !(own && own.notified); });
+        remSetDue(rv.due.length);
+      } else {
+        rv.due = [];
+        rv.items = rv.tab === "mine" ? res[0] : res[0].filter(remForOthers);
+      }
+      rv.loading = false;
+      renderReminders();
+    }).catch(function () {
+      if (state.remView !== rv || seq !== rv.seq) return;
+      rv.loading = false; rv.error = true;
+      renderReminders();
+    });
+  }
+
+  function remFind(rid) {
+    var rv = state.remView;
+    if (!rv) return null;
+    var lists = [rv.due, rv.items];
+    for (var i = 0; i < lists.length; i++) {
+      var at = lists[i].findIndex(function (x) { return String(x.id) === String(rid); });
+      if (at !== -1) return { list: lists[i], at: at, item: lists[i][at], isDue: lists[i] === rv.due };
+    }
+    return null;
+  }
+
+  function renderReminders() {
+    var rv = state.remView, body = remViewEl();
+    if (!rv || !body) return;
+    var tabs = remQ("rem-tabs");
+    if (tabs) {
+      tabs.innerHTML = [["mine", "For me"], ["others", "Assigned to others"]].map(function (t) {
+        var on = rv.tab === t[0];
+        return '<button type="button" role="tab" class="hcx-remtab' + (on ? " on" : "") + '" aria-selected="' + on + '" data-act="rem-tab" data-tab="' + t[0] + '">' + t[1] + "</button>";
+      }).join("");
+    }
+    var done = remQ("rem-done");
+    if (done) {
+      done.classList.toggle("on", rv.showDone);
+      done.setAttribute("aria-pressed", String(rv.showDone));
+      done.innerHTML = ICON.check1 + (rv.showDone ? " Hide completed" : " Show completed");
+    }
+    if (rv.loading && !rv.items.length && !rv.due.length) { body.innerHTML = '<div class="hcx-empty">Loading…</div>'; return; }
+    if (rv.error) {
+      body.innerHTML = '<div class="hcx-empty">Couldn\'t load reminders.<small><button type="button" class="hcx-remlink" data-act="rem-retry">Try again</button></small></div>';
+      return;
+    }
+    var html = "";
+    if (rv.tab === "mine" && !rv.showDone) {
+      if (rv.due.length) html += '<div class="hcx-remsec">Due now</div>' + rv.due.map(remCardHTML).join("");
+      if (rv.items.length) html += (rv.due.length ? '<div class="hcx-remsec" style="margin-top:18px">Upcoming</div>' : "") + remGroupsHTML(rv.items, remMineRowHTML, false);
+      if (!rv.due.length && !rv.items.length) {
+        html = '<div class="hcx-empty">You\'re all caught up.<small>No reminders due and nothing coming up. Use ⋯ → Set Reminder in any chat, or “Set a reminder” above.</small></div>';
+      } else if (!rv.items.length) {
+        html += '<div class="hcx-remnote">Nothing else coming up.</div>';
+      }
+    } else if (rv.tab === "mine") {
+      html = rv.items.length ? remGroupsHTML(rv.items, remMineRowHTML, false)
+        : '<div class="hcx-empty">No completed reminders.<small>Reminders you mark as complete show up here.</small></div>';
+    } else {
+      html = rv.items.length ? remGroupsHTML(rv.items, remOthersRowHTML, true)
+        : rv.showDone
+        ? '<div class="hcx-empty">No completed reminders you set for others.</div>'
+        : '<div class="hcx-empty">You haven\'t set reminders for others.<small>Use the @ button when you set a reminder to assign it to someone.</small></div>';
+    }
+    body.innerHTML = html;
+  }
+
+  // Group rows by their local day (viewer's timezone), in the API's order.
+  function remGroupsHTML(items, rowFn, base) {
+    var groups = [], byKey = {};
+    items.forEach(function (x) {
+      var d = base ? remBaseDate(x) : new Date(x._due);
+      var key = mediaDayStr(d);
+      if (!byKey[key]) { byKey[key] = { label: remDayLabel(d), rows: [] }; groups.push(byKey[key]); }
+      byKey[key].rows.push(rowFn(x, d));
+    });
+    return groups.map(function (g) { return '<div class="hcx-remday">' + esc(g.label) + "</div>" + g.rows.join(""); }).join("");
+  }
+
+  function remRoomHTML(x) {
+    if (!x.room_id || !x.room_label) return "";
+    return "<span>In " + esc(x.room_label) + ' · <button type="button" class="hcx-remlink" data-act="rem-goto" data-room-id="' + esc(x.room_id) + '">Go to chat</button></span>';
+  }
+  function remSetByHTML(x) {
+    return mediaIsMe(x.created_by) ? "" : "<span>Set by " + esc(x.created_by_name || x.created_by) + "</span>";
+  }
+
+  // Due card, like Cliq's Taz message.
+  function remCardHTML(x) {
+    var rid = esc(x.id);
+    var sub = [remSetByHTML(x), remRoomHTML(x)].filter(Boolean).join("");
+    return '<div class="hcx-remcard" data-rid="' + rid + '">' +
+      "<div>Hi " + esc(remFirstName()) + ", here's your reminder!</div>" +
+      '<div class="txt">' + esc(x.text) + "</div>" +
+      (sub ? '<div class="sub">' + sub + "</div>" : "") +
+      "<div>What would you like to do?</div>" +
+      '<div class="acts"><button type="button" class="hcx-rembtn" data-act="rem-complete" data-rid="' + rid + '">Mark as Complete</button>' +
+      "<span>or</span><span>Snooze -</span>" +
+      REM_SNOOZES.map(function (s) {
+        return '<button type="button" class="hcx-rembtn" data-act="rem-snooze" data-rid="' + rid + '" data-min="' + s.min + '">' + s.label + "</button>";
+      }).join("") + "</div></div>";
+  }
+
+  // "For me" row: upcoming (○ to complete) or completed (Undo).
+  function remMineRowHTML(x, d) {
+    var rid = esc(x.id), own = remOwn(x), done = !!(own && own.completed_at);
+    var over = !done && remOverdue(x, d);
+    var others = (x.assignees || []).filter(function (a) { return !mediaIsMe(a.email); });
+    var when = own && own.snoozed_until && !done ? "Snoozed until " + remWhen(d) : fmtTimeOf(d);
+    var meta = '<span class="when">' + ICON.alarm + esc(when) + "</span>" +
+      (others.length ? "<span>With " + esc(others.map(function (a) { return a.name || a.email; }).join(", ")) + "</span>" : "") +
+      remSetByHTML(x) + remRoomHTML(x);
+    return '<div class="hcx-remrow' + (over ? " over" : "") + (done ? " done" : "") + '" data-rid="' + rid + '">' +
+      (done
+        ? '<span class="hcx-remck on" aria-hidden="true">' + ICON.check1 + "</span>"
+        : '<button type="button" class="hcx-remck" data-act="rem-complete" data-rid="' + rid + '" aria-label="Mark as complete" title="Mark as complete"></button>') +
+      '<div class="body"><div class="txt">' + esc(x.text) + '</div><div class="meta">' + meta + "</div></div>" +
+      (done ? '<div class="acts"><button type="button" class="hcx-mini" data-act="rem-undo" data-rid="' + rid + '">Undo</button></div>' : "") +
+      "</div>";
+  }
+
+  // "Assigned to others" row: each person's status, Edit / Delete.
+  function remOthersRowHTML(x, d) {
+    var rid = esc(x.id);
+    var allDone = (x.assignees || []).every(function (a) { return !!a.completed_at; });
+    var over = !allDone && d.getTime() < Date.now();
+    var ppl = (x.assignees || []).map(function (a) {
+      var nm = mediaIsMe(a.email) ? "You" : (a.name || a.email);
+      return a.completed_at
+        ? '<span class="hcx-remp ok">✓ ' + esc(nm) + " · done</span>"
+        : '<span class="hcx-remp">' + esc(nm) + " · waiting</span>";
+    }).join("");
+    return '<div class="hcx-remrow' + (over ? " over" : "") + '" data-rid="' + rid + '">' +
+      '<span class="hcx-remicon">' + ICON.alarm + "</span>" +
+      '<div class="body"><div class="txt">' + esc(x.text) + "</div>" +
+      '<div class="meta"><span class="when">' + esc(remWhen(d)) + "</span>" + remRoomHTML(x) + "</div>" +
+      '<div class="hcx-remppl">' + ppl + "</div></div>" +
+      '<div class="acts">' + (allDone ? "" : '<button type="button" class="hcx-mini" data-act="rem-edit" data-rid="' + rid + '">Edit</button>') +
+      '<button type="button" class="hcx-mini danger" data-act="rem-delete" data-rid="' + rid + '">Delete</button></div></div>';
+  }
+
+  // Take a row out now; put it back (same place) if the request fails.
+  function remOptimistic(rid, request, onOk, failMsg) {
+    var rv = state.remView, hit = remFind(rid);
+    if (!rv || !hit) return;
+    hit.list.splice(hit.at, 1);
+    if (hit.isDue) remSetDue(rv.due.length);
+    renderReminders();
+    request().then(function (res) {
+      refreshReminderCount(true);
+      if (onOk) onOk(res, hit.item);
+    }).catch(function (e) {
+      if (state.remView === rv) {
+        hit.list.splice(Math.min(hit.at, hit.list.length), 0, hit.item);
+        if (hit.isDue) remSetDue(rv.due.length);
+        renderReminders();
+      }
+      toast((e && e.message) || failMsg);
+    });
+  }
+
+  function remPostUrl(rid, what) { return "/api/chat/reminders/" + encodeURIComponent(rid) + "/" + what; }
+
+  function remComplete(rid) {
+    remOptimistic(rid, function () { return apiPost(remPostUrl(rid, "complete"), {}); }, function () {
+      toast("Marked as complete", "Undo", function () { remUncomplete(rid); });
+    }, "Couldn't mark it as complete.");
+  }
+
+  function remUncomplete(rid) {
+    apiPost(remPostUrl(rid, "uncomplete"), {}).then(function () {
+      refreshReminderCount(true);
+      if (state.remView) loadReminders();
+    }).catch(function (e) { toast((e && e.message) || "Couldn't undo."); });
+  }
+
+  function remSnooze(rid, minutes) {
+    var s = REM_SNOOZES.find(function (o) { return o.min === minutes; });
+    if (!s) return;
+    remOptimistic(rid, function () { return apiPost(remPostUrl(rid, "snooze"), { minutes: minutes }); }, function () {
+      toast("Snoozed for " + s.label.toLowerCase());
+      if (state.remView) loadReminders();   // it shows again under Upcoming
+    }, "Couldn't snooze the reminder.");
+  }
+
+  function remUndo(rid) {
+    remOptimistic(rid, function () { return apiPost(remPostUrl(rid, "uncomplete"), {}); }, function () {
+      toast("Moved back to your reminders");
+    }, "Couldn't undo.");
+  }
+
+  function remDelete(rid) {
+    if (!confirm("Delete this reminder for everyone?")) return;
+    remOptimistic(rid, function () { return apiFetch("DELETE", "/api/chat/reminders/" + encodeURIComponent(rid)); }, function () {
+      toast("Reminder deleted");
+    }, "Couldn't delete the reminder.");
+  }
+
+  function remGoTo(roomId) {
+    if (!openRoomAt(roomId)) toast("That chat isn't available any more.");
+  }
+
+  // Every data-act starting with "rem-".
+  function handleRemAct(act, el, e) {
+    var rid = el.getAttribute("data-rid");
+    var rv = state.remView, f = state.remForm;
+    switch (act) {
+      case "rem-open": return openReminders();
+      case "rem-new": return openReminderForm({ mode: "create", noRoom: true });
+      case "rem-close": return closeReminderForm();
+      case "rem-time-open":
+        if (!f) return;
+        return f.pop === "time" ? closeRemPop(true) : openRemPop("time");
+      case "rem-people-open":
+        if (!f) return;
+        return f.pop === "people" ? closeRemPop(true) : openRemPop("people");
+      case "rem-time-save": return remTimeSave();
+      case "rem-time-clear": return remTimeClear();
+      case "rem-person":
+        if (!f) return;
+        f.idx = Number(el.getAttribute("data-i")) || 0;
+        remTogglePerson(el.getAttribute("data-email"));
+        if (!remTouch()) { var q = remQ("rem-q"); if (q) q.focus(); }
+        return;
+      case "rem-chip-x": e.stopPropagation(); return remRemovePerson(el.getAttribute("data-email"));
+      case "rem-set": return remSubmit();
+      case "rem-tab":
+        if (!rv) return;
+        rv.tab = el.getAttribute("data-tab") === "others" ? "others" : "mine";
+        rv.showDone = false; rv.items = []; rv.due = [];
+        return loadReminders();
+      case "rem-done-toggle":
+        if (!rv) return;
+        rv.showDone = !rv.showDone; rv.items = []; rv.due = [];
+        return loadReminders();
+      case "rem-retry": return loadReminders();
+      case "rem-complete": return remComplete(rid);
+      case "rem-snooze": return remSnooze(rid, Number(el.getAttribute("data-min")));
+      case "rem-undo": return remUndo(rid);
+      case "rem-delete": return remDelete(rid);
+      case "rem-edit":
+        var hit = remFind(rid);
+        if (hit) openReminderForm({ mode: "edit", item: hit.item });
+        return;
+      case "rem-goto": return remGoTo(el.getAttribute("data-room-id"));
+    }
+  }
+
   // ── deep link: /employees/chat?room=<id>&msg=<id> (mention notifications)
   // Also /employees/chat?tab=pins|direct|channels|threads|people — used by the
   // chat shortcut bar at the bottom of the HRMS sidebar (hrms-chat-dock.js).
+  // And /employees/chat?reminders=1 (reminder bell notifications).
   function applyDeepLink() {
+    checkReminderLink();
     var qs;
     try { qs = new URLSearchParams(location.search); } catch (_) { return; }
     var tab = qs.get("tab");
@@ -2428,10 +4233,10 @@
     closePopovers();
     menu.style.display = "flex";
     menu.innerHTML =
-      '<button data-act="tool-file" role="menuitem" aria-label="Attach a file">' + ICON.paperclip + "<span>File</span></button>" +
-      '<button data-act="tool-camera" role="menuitem" aria-label="Take a photo">' + ICON.camera + "<span>Camera</span></button>" +
-      '<button data-act="tool-translate" role="menuitem" aria-label="Translate message">' + ICON.globe + "<span>Translate</span></button>" +
-      '<button data-act="tool-emoji" role="menuitem" aria-label="Insert emoji">' + ICON.smile + "<span>Emoji</span></button>";
+      '<button class="hcx-tbtn" data-act="tool-file" role="menuitem" aria-label="Attach a file">' + ICON.paperclip + "<span>File</span></button>" +
+      '<button class="hcx-tbtn" data-act="tool-camera" role="menuitem" aria-label="Take a photo">' + ICON.camera + "<span>Camera</span></button>" +
+      '<button class="hcx-tbtn" data-act="tool-translate" role="menuitem" aria-label="Translate message">' + ICON.globe + "<span>Translate</span></button>" +
+      '<button class="hcx-tbtn" data-act="tool-emoji" role="menuitem" aria-label="Insert emoji">' + ICON.smile + "<span>Emoji</span></button>";
     btn.innerHTML = ICON.caretDown;
     btn.classList.add("on");
     btn.setAttribute("aria-expanded", "true");
@@ -2512,7 +4317,7 @@
     var body = hasText
       ? '<div class="lh">Translate to</div>' +
         TRANSLATE_LANGS.map(function (l) {
-          return '<button type="button" data-act="lang-pick" data-lang="' + l.code + '">' + esc(l.label) + "</button>";
+          return '<button type="button" class="hcx-lbtn" data-act="lang-pick" data-lang="' + l.code + '">' + esc(l.label) + "</button>";
         }).join("")
       : '<div class="lh">Translate</div><div style="padding:6px 10px;font-size:12.5px;color:var(--hcx-muted)">Type a message first, then pick a language.</div>';
     mountPopover(body, "hcx-langpop");
@@ -2676,19 +4481,24 @@
       });
   }
 
+  // Returns false when nothing was sent (window passed / not confirmed), else a
+  // promise of true (deleted) or false (failed). The chat's own callers ignore it;
+  // the View Media Files window uses it to drop the deleted item.
   function deleteMessage(id) {
-    if (!withinEditWindow(findMsg(id))) { windowExpiredAlert(); renderMessages(); return; }
-    if (!confirm("Delete this message?")) return;
+    if (!withinEditWindow(findMsg(id))) { windowExpiredAlert(); renderMessages(); return false; }
+    if (!confirm("Delete this message?")) return false;
     applyDelete(id); // optimistic
-    apiFetch("DELETE", "/api/chat/message/" + id, { email: state.me.email })
+    return apiFetch("DELETE", "/api/chat/message/" + id, { email: state.me.email })
       .then(function () {
         // The message may have announced a meeting that got cancelled too.
         loadMeetings(state.activeRoomId);
+        return true;
       })
       .catch(function (e) {
         console.warn("[hcx] delete failed", e);
         alert("Could not delete message: " + e.message);
         loadMessages(state.activeRoomId);
+        return false;
       });
   }
 
@@ -2825,7 +4635,8 @@
                           cur.message !== m.message || cur.is_read !== m.is_read ||
                           cur.seen !== m.seen ||
                           cur.is_pinned !== m.is_pinned || cur.is_pin_active !== m.is_pin_active ||
-                          cur.pinned_by !== m.pinned_by)) {
+                          cur.pinned_by !== m.pinned_by ||
+                          (cur.star || null) !== (m.star || null))) {
                 cur.is_deleted = m.is_deleted;
                 cur.edited = m.edited;
                 cur.message = m.message;
@@ -2835,6 +4646,7 @@
                 cur.is_pin_active = m.is_pin_active;
                 cur.pinned_by = m.pinned_by;
                 cur.pin_expires_at = m.pin_expires_at;
+                cur.star = m.star || null;
                 if (m.is_deleted) cur.attachment_url = "";
                 added = true;
               }
@@ -3233,7 +5045,19 @@
       if (!(t.closest && t.closest(".hcx-toolswrap"))) closeToolsMenu();
 
       if (act !== "react-open" && !(t.closest && t.closest(".hcx-reactpop"))) closeReactPop();
+      if (act !== "star-open" && !(t.closest && t.closest(".hcx-starpop"))) closeStarPop();
       if (act !== "mention-pick") closeMentionPop();
+      // Media window dropdowns close on any click outside them and their buttons.
+      if (state.mediaView && state.mediaView.pop && !(t.closest && (t.closest(".hcx-mpop") || t.closest("[data-mpop-anchor]")))) closeMediaPop();
+      // Reminder overlay: a click on the dark backdrop closes it; a click
+      // outside an open ⏰ / @ popover closes that popover.
+      if (state.remForm) {
+        if (t.classList && t.classList.contains("hcx-rem-bg")) return closeReminderForm();
+        if (state.remForm.pop && !(t.closest && t.closest(".hcx-rem-pop")) &&
+            act !== "rem-time-open" && act !== "rem-people-open") closeRemPop(false);
+      }
+      if (act && act.indexOf("rem-") === 0) return handleRemAct(act, actEl, e);
+      if (act && act.indexOf("menu-") === 0 && act !== "menu-schedule") return handleMenuAct(act, actEl);
       if (act === "react-open") {
         e.stopPropagation();
         var rm0 = actEl.closest(".hcx-msg");
@@ -3241,6 +5065,44 @@
         return;
       }
       if (act === "react-pick") { closeReactPop(); return toggleReaction(actEl.getAttribute("data-mid"), actEl.getAttribute("data-emoji")); }
+      if (act === "star-open") {
+        e.stopPropagation();
+        var sm0 = actEl.closest(".hcx-msg");
+        if (sm0) openStarPop(actEl, sm0.getAttribute("data-mid"));
+        return;
+      }
+      if (act === "star-pick") {
+        closeStarPop();
+        setStar(actEl.getAttribute("data-mid"), actEl.getAttribute("data-cat") || null).catch(function () {});
+        return;
+      }
+      if (act === "star-tab") return setStarTab(actEl.getAttribute("data-cat"));
+      if (act === "star-scope") return setStarScope(actEl.getAttribute("data-scope"));
+      if (act === "star-un") { e.stopPropagation(); return unstarFromList(actEl.getAttribute("data-mid")); }
+      if (act === "star-row") {
+        var srRoom = actEl.getAttribute("data-room-id"), srMid = actEl.getAttribute("data-mid");
+        closeModal();
+        state.starView = null;
+        return openRoomAt(srRoom, { msg: srMid });
+      }
+      // View Media Files window
+      if (act === "media-link" || act === "media-dl") return;   // let the browser open / download it
+      if (act === "media-tab") return setMediaTab(actEl.getAttribute("data-kind"));
+      if (act === "media-open") return openMediaItem(actEl.getAttribute("data-key"));
+      if (act === "media-search-open") return openMediaSearch();
+      if (act === "media-search-clear") return clearMediaSearch();
+      if (act === "media-layout") return toggleMediaLayout();
+      if (act === "media-by-open") return openMediaPop("by", actEl);
+      if (act === "media-date-open") return openMediaPop("date", actEl);
+      if (act === "media-more") return openMediaPop("more", actEl, actEl.getAttribute("data-key"));
+      if (act === "media-by-pick") return pickMediaBy(actEl.getAttribute("data-email"));
+      if (act === "media-date-pick") return pickMediaDate(actEl.getAttribute("data-preset"));
+      if (act === "media-date-apply") return applyMediaDate();
+      if (act === "media-goto") return mediaGoTo(actEl.getAttribute("data-key"));
+      if (act === "media-reply") return mediaReply(actEl.getAttribute("data-key"));
+      if (act === "media-copy") return mediaCopy(actEl.getAttribute("data-key"));
+      if (act === "media-delete") return mediaDelete(actEl.getAttribute("data-key"));
+      if (act === "media-viewer-close") return closeMediaViewer();
       if (act === "react-toggle") {
         var rm1 = actEl.closest(".hcx-msg");
         if (rm1) toggleReaction(rm1.getAttribute("data-mid"), actEl.getAttribute("data-emoji"));
@@ -3264,6 +5126,7 @@
       if (act === "pick-direct") { closeModal(); return openNewDirect(); }
       if (act === "pick-channel") { closeModal(); return openNewChannel(); }
       if (act === "schedule") return openScheduleMeeting();
+      if (act === "menu-schedule") { closeRoomMenu(); return openScheduleMeeting(); }
       if (act === "meet-now") return startInstantMeeting(actEl);
       if (act === "send") return sendMessage();
       if (act === "tools") { e.stopPropagation(); return toggleToolsMenu(); }
@@ -3382,11 +5245,61 @@
       if (e.target.getAttribute("data-role") === "msg-search") {
         runSearch(e.target.value);
       }
+      if (e.target.getAttribute("data-role") === "star-search") {
+        onStarSearch(e.target.value);
+      }
+      if (e.target.getAttribute("data-role") === "media-search") {
+        onMediaSearch(e.target.value);
+      }
+      if (e.target.getAttribute("data-role") === "rem-text" && state.remForm) {
+        state.remForm.text = e.target.value;
+        state.remForm.err = "";
+        renderRemBar();
+      }
+      if (e.target.getAttribute("data-role") === "rem-q" && state.remForm) {
+        state.remForm.q = e.target.value;
+        state.remForm.idx = 0;
+        renderRemPeople();
+      }
     });
 
     // Keyboard: Enter to send; in the edit box Enter saves, Esc cancels.
     root.addEventListener("keydown", function (e) {
       var role = e.target.getAttribute && e.target.getAttribute("data-role");
+      // Reminder overlay first: Esc closes a popover, then the overlay.
+      if (state.remForm && remFormKey(e, role)) return;
+      // Enter / Space on the focused "⏰ Reminders" row opens it.
+      if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute && e.target.getAttribute("data-act") === "rem-open") {
+        e.preventDefault();
+        openReminders();
+        return;
+      }
+      // View Media Files: Esc closes the viewer, then an open dropdown, then the window.
+      if (e.key === "Escape" && (state.root.querySelector(".hcx-mviewer") || mediaBoxEl())) {
+        e.preventDefault();
+        if (state.root.querySelector(".hcx-mviewer")) closeMediaViewer();
+        else if (state.mediaView && state.mediaView.pop) closeMediaPop();
+        else closeMedia();
+        return;
+      }
+      // Enter on a focused media tile / row opens it (viewer, or the link in a new tab).
+      if (e.key === "Enter" && e.target.classList && e.target.classList.contains("hcx-mitem")) {
+        e.preventDefault();
+        openMediaItem(e.target.getAttribute("data-key"));
+        return;
+      }
+      // Enter in the custom date inputs applies the filter.
+      if (e.key === "Enter" && (role === "media-day" || role === "media-from" || role === "media-to")) {
+        e.preventDefault();
+        applyMediaDate();
+        return;
+      }
+      // Escape closes the star picker if it is open.
+      if (e.key === "Escape" && state.root.querySelector(".hcx-starpop")) {
+        e.preventDefault();
+        closeStarPop();
+        return;
+      }
       // Escape closes the composer tools menu / emoji / translate popover first.
       if (e.key === "Escape" && state.toolsOpen) {
         e.preventDefault();
@@ -3728,29 +5641,211 @@
     renderList();
   }
 
-  // ───────────────────────────────────────────── room ⋯ menu (delete / leave)
+  // ── per-user browser storage helpers (pins, mutes)
+  function lsKey(name) {
+    return "hcx_" + String(state.me.email || getSession().email || "anon").toLowerCase() + "_" + name;
+  }
+  function lsGet(name, fallback) {
+    try { var v = JSON.parse(localStorage.getItem(lsKey(name)) || "null"); return v == null ? fallback : v; }
+    catch (_) { return fallback; }
+  }
+  function lsSet(name, val) { try { localStorage.setItem(lsKey(name), JSON.stringify(val)); } catch (_) {} }
+
+
+  function toast(msg, actionLabel, actionFn) {
+    var t = document.createElement("div");
+    t.style.cssText = "position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483600;background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font:600 13px Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;gap:14px;align-items:center;max-width:90vw;";
+    var s = document.createElement("span"); s.textContent = msg; t.appendChild(s);
+    if (actionLabel && actionFn) {
+      var b = document.createElement("button");
+      b.textContent = actionLabel;
+      b.style.cssText = "border:0;background:#2f6fe0;color:#fff;border-radius:7px;padding:5px 11px;font:600 12.5px Arial,sans-serif;cursor:pointer;";
+      b.onclick = function () { t.remove(); actionFn(); };
+      t.appendChild(b);
+    }
+    document.body.appendChild(t);
+    setTimeout(function () { if (t.parentNode) t.remove(); }, actionLabel ? 15000 : 2500);
+  }
+
+
+  // ── pin conversation (keeps it at the top of the list)
+  function isPinnedRoom(id) { return lsGet("pinrooms", []).indexOf(String(id)) !== -1; }
+  function togglePinnedRoom(id) {
+    var p = lsGet("pinrooms", []), i = p.indexOf(String(id));
+    if (i === -1) p.push(String(id)); else p.splice(i, 1);
+    lsSet("pinrooms", p);
+    renderList();
+    toast(i === -1 ? "Conversation pinned to the top" : "Conversation unpinned");
+  }
+  function sortPinned(rooms) {
+    var p = lsGet("pinrooms", []);
+    return rooms.slice().sort(function (a, b) {
+      return (p.indexOf(String(a.id)) !== -1 ? 0 : 1) - (p.indexOf(String(b.id)) !== -1 ? 0 : 1);
+    });
+  }
+
+  // ── mute
+  function isMuted(id) { var m = lsGet("muted", {}); return !!m[String(id)] && m[String(id)] > Date.now(); }
+  function muteRoom(id, mins) {
+    var m = lsGet("muted", {});
+    m[String(id)] = mins > 0 ? Date.now() + mins * 60000 : 8.64e15;   // 0 = until turned back on
+    lsSet("muted", m); renderList(); reportUnread(); updateNavBadge();
+    toast("Conversation muted");
+  }
+  function unmuteRoom(id) {
+    var m = lsGet("muted", {}); delete m[String(id)];
+    lsSet("muted", m); renderList(); reportUnread(); updateNavBadge();
+    toast("Conversation unmuted");
+  }
+
+  // small pin / muted icons shown in the sidebar row
+  function convIcons(r) {
+    return (isPinnedRoom(r.id) ? '<span class="hcx-ci" title="Pinned">' + ICON.pinFill + "</span>" : "") +
+           (isMuted(r.id) ? '<span class="hcx-ci" title="Muted">' + ICON.bellOff + "</span>" : "");
+  }
+
+  function simpleModal(title, body, foot) {
+    return openModal(
+      '<div class="hcx-modal-h"><h3>' + title + '</h3><button class="hcx-modal-x" data-act="modal-close">' + ICON.close + "</button></div>" +
+      '<div class="hcx-modal-b">' + body + "</div>" +
+      (foot ? '<div class="hcx-modal-f">' + foot + "</div>" : ""));
+  }
+
+  function openChatsInCommon() {
+    var room = state.activeRoom;
+    if (!room || room.is_group) return;
+    var other = String(room.other_email || "").toLowerCase(), me = String(state.me.email || "").toLowerCase();
+    var common = state.rooms.filter(function (r) {
+      if (!r.is_group) return false;
+      var em = (r.member_emails || []).map(function (e) { return String(e).toLowerCase(); });
+      return em.indexOf(other) !== -1 && em.indexOf(me) !== -1;
+    });
+    var html = common.length ? '<div class="hcx-picklist">' + common.map(function (r) {
+      return '<div class="hcx-pick" data-act="menu-open-room" data-room-id="' + esc(r.id) + '">' +
+        '<span class="hcx-av sm ch">' + ICON.hash + "</span>" +
+        '<div class="hcx-mid"><div class="hcx-rn">' + esc(r.display_name || r.name) + '</div><div class="hcx-rl">' +
+        (r.member_emails || []).length + " members</div></div></div>";
+    }).join("") + "</div>" : '<div class="hcx-empty">You and ' + esc(room.display_name || room.name || "this person") + " have no channels in common.</div>";
+    simpleModal("Chats in common", html);
+  }
+
+  function printConversation() {
+    var room = state.activeRoom;
+    var msgs = state.messages.filter(function (m) { return !m.is_deleted; });
+    if (!room || !msgs.length) { toast("Nothing to print yet"); return; }
+    var title = room.display_name || room.name || "Chat";
+    var rows = msgs.map(function (m) {
+      var d = msgDate(m);
+      var who = m.sender_email === state.me.email ? "You" : (m.sender_name || m.sender_email);
+      var line = esc(m.message || "").replace(/\n/g, "<br>");
+      if (m.attachment_name) line += (line ? "<br>" : "") + "Attachment: " + esc(m.attachment_name);
+      return "<tr><td class='t'>" + esc(dayLabelOf(d) + " " + fmtTimeOf(d)) + "</td><td class='w'>" + esc(who) + "</td><td>" + line + "</td></tr>";
+    }).join("");
+    var w = window.open("", "_blank");
+    if (!w) { toast("Allow pop-ups to print"); return; }
+    w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>" + esc(title) + "</title><style>" +
+      "body{font-family:Arial,sans-serif;font-size:13px;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}" +
+      "p{color:#666;margin:0 0 16px}table{border-collapse:collapse;width:100%}td{padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top}" +
+      ".t{white-space:nowrap;color:#666;width:150px}.w{font-weight:700;white-space:nowrap;width:130px}</style></head><body>" +
+      "<h1>" + esc(title) + "</h1><p>Printed " + esc(new Date().toLocaleString('en-US')) + "</p><table>" + rows + "</table></body></html>");
+    w.document.close(); w.focus();
+    setTimeout(function () { w.print(); }, 300);
+  }
+
+  // ───────────────────────────────────────────── room ⋯ menu (Cliq-style sections + delete / leave)
+  // One menu button: icon tile + label. opts.danger = red, opts.attrs = extra
+  // attributes, opts.chev = "›" arrow on the right (needs ICON.chevR).
+  // Always has a class: responsive.css centres class-less buttons on ≤600px screens.
+  function menuItem(act, icon, label, opts) {
+    opts = opts || {};
+    return '<button class="hcx-mbtn' + (opts.danger ? " danger" : "") + '" data-act="' + act + '"' + (opts.attrs || "") + ">" +
+      '<span class="hcx-mi">' + icon + "</span><span>" + label + "</span>" +
+      (opts.chev && ICON.chevR ? '<span class="hcx-chev">' + ICON.chevR + "</span>" : "") + "</button>";
+  }
+  // Small grey section heading ("Plan", "Information", "Actions").
+  function menuSection(title) { return '<div class="hcx-msec">' + title + "</div>"; }
+
+  // Builds the ⋯ menu. state.menuView is "main" or "mute" (the Mute for… sub-list).
+  function renderRoomMenu() {
+    var menu = state.root && state.root.querySelector('[data-role="room-menu"]');
+    var room = state.activeRoom;
+    if (!menu || !room) return;
+
+    var items = "";
+    if (state.menuView === "mute") {
+      items += menuItem("menu-back", ICON.back, "Mute for…");
+      [["1 hour", 60], ["8 hours", 480], ["1 week", 10080], ["Until I turn it back on", 0]].forEach(function (o) {
+        items += menuItem("menu-mute-set", ICON.bellOff, o[0], { attrs: ' data-mins="' + o[1] + '"' });
+      });
+    } else {
+      // Sections: add items to these lists. A heading shows only if its list has items.
+      var plan = [
+        menuItem("menu-schedule", ICON.calendar, "Schedule Meeting"),
+        menuItem("menu-reminder", ICON.alarm, "Set Reminder")
+      ];
+      var info = [];
+      info.push(menuItem("menu-media", ICON.image, "View Media Files"));
+      info.push(menuItem("menu-starred", ICON.star, "Starred Messages"));
+      var actions = [
+        menuItem("menu-print", ICON.printer, "Print"),
+        menuItem("menu-pinconv", ICON.pin, isPinnedRoom(room.id) ? "Unpin Conversation" : "Pin Conversation")
+      ];
+      if (!room.is_group) actions.push(menuItem("menu-common", ICON.common, "Chats In Common"));
+      actions.push(isMuted(room.id)
+        ? menuItem("menu-mute-off", ICON.bellOff, "Unmute")
+        : menuItem("menu-mute-open", ICON.bellOff, "Mute", { chev: true }));
+      function section(title, list) { return list.length ? menuSection(title) + list.join("") : ""; }
+      items = section("Plan", plan) + section("Information", info) + section("Actions", actions);
+
+      // Channel settings / Delete / Leave: same rules as before.
+      var rest = "";
+      if (room.is_group) {
+        if (room.viewer_is_admin) {
+          rest += menuItem("room-settings", ICON.edit, "Channel settings");
+          rest += menuItem("room-delete", ICON.trash, "Delete channel", { danger: true });
+        }
+        var iAmCreator = ((room.created_by || "").toLowerCase() === state.me.email.toLowerCase());
+        if (!iAmCreator) {
+          rest += menuItem("room-leave", ICON.back, "Leave channel");
+        }
+      } else {
+        rest += menuItem("room-delete", ICON.trash, "Delete chat", { danger: true });
+      }
+      items = items + (items && rest ? '<div class="hcx-mdiv"></div>' : "") + rest;
+    }
+
+    if (!items) items = '<button class="hcx-mbtn" disabled style="opacity:.6">No actions</button>';
+    menu.classList.add("cliq");
+    menu.innerHTML = items;
+  }
+
   function toggleRoomMenu() {
     var menu = state.root.querySelector('[data-role="room-menu"]');
     if (!menu) return;
     if (menu.style.display !== "none") { closeRoomMenu(); return; }
-    var room = state.activeRoom;
-    if (!room) return;
-    var items = "";
-    if (room.is_group) {
-      if (room.viewer_is_admin) {
-        items += '<button data-act="room-settings">' + ICON.edit + " Channel settings</button>";
-        items += '<button class="danger" data-act="room-delete">' + ICON.trash + " Delete channel</button>";
-      }
-      var iAmCreator = ((room.created_by || "").toLowerCase() === state.me.email.toLowerCase());
-      if (!iAmCreator) {
-        items += '<button data-act="room-leave">' + ICON.back + " Leave channel</button>";
-      }
-    } else {
-      items += '<button class="danger" data-act="room-delete">' + ICON.trash + " Delete chat</button>";
-    }
-    if (!items) items = '<button disabled style="opacity:.6">No actions</button>';
-    menu.innerHTML = items;
+    if (!state.activeRoom) return;
+    state.menuView = "main";
+    renderRoomMenu();
     menu.style.display = "block";
+  }
+
+  // Click handler for the Actions items (every data-act starting with "menu-"
+  // except menu-schedule, which main already handles in wireEvents).
+  function handleMenuAct(act, el) {
+    var room = state.activeRoom;
+    if (act === "menu-mute-open") { state.menuView = "mute"; renderRoomMenu(); return; }
+    if (act === "menu-back") { state.menuView = "main"; renderRoomMenu(); return; }
+    if (act === "menu-open-room") { closeRoomMenu(); closeModal(); return openRoom(el.getAttribute("data-room-id")); }
+    closeRoomMenu();
+    if (!room) return;
+    if (act === "menu-print") return printConversation();
+    if (act === "menu-pinconv") return togglePinnedRoom(room.id);
+    if (act === "menu-common") return openChatsInCommon();
+    if (act === "menu-media") return openMedia();
+    if (act === "menu-starred") return openStarred();
+    if (act === "menu-reminder") return openReminderForm({ mode: "create" });
+    if (act === "menu-mute-set") return muteRoom(room.id, parseInt(el.getAttribute("data-mins"), 10));
+    if (act === "menu-mute-off") return unmuteRoom(room.id);
   }
 
   function closeRoomMenu() {
@@ -3825,8 +5920,17 @@
     var page = getPage();
     if (page && !page.querySelector("#" + ROOT_ID)) {
       boot();
+    } else if (page) {
+      // Already mounted: a bell click may have changed the URL to ?reminders=1
+      // without a reload. checkReminderLink() tests the URL with one regex
+      // first, so this stays cheap although it runs on every DOM change.
+      checkReminderLink();
     }
   }
+  // Back / Forward to a ?reminders=1 entry while the chat is open.
+  window.addEventListener("popstate", function () {
+    if (getPage()) checkReminderLink();
+  });
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () {
       watch();

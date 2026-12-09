@@ -291,6 +291,8 @@
       '.ob-badge.warn{background:rgba(245,158,11,.15);color:#f59e0b}',
       '.ob-badge.err{background:rgba(239,68,68,.15);color:#ef4444}',
       '.ob-badge.neutral{background:var(--bg3,#1c2433);color:var(--muted,#8a9bb8)}',
+      '.ob-work-auth-wrap .ob-wa-badge-cell{text-align:center!important;vertical-align:middle}',
+      '.ob-work-auth-wrap .ob-badge{display:inline-flex;align-items:center;justify-content:center;width:132px;height:24px;padding:0 6px;box-sizing:border-box;line-height:1}',
       /* pagination */
       '.ob-pg{display:flex;align-items:center;gap:10px;padding:12px 2px;font-size:12px;color:var(--muted,#8a9bb8)}',
       '.ob-pg .sp{flex:1}',
@@ -1449,7 +1451,8 @@
           var val = c[2] ? c[2](r) : r[c[0]];
           if (val == null || val === '' || val === '—' || val === '-') val = '<span class="ob-empty-val">-</span>';
           else if (!c[2]) val = esc(val);
-          return '<td>' + val + '</td>';
+          var badgeCell = state.page === '/work-auth' && c[2] ? ' class="ob-wa-badge-cell"' : '';
+          return '<td' + badgeCell + '>' + val + '</td>';
         }).join('') + '</tr>';
       }).join('');
     }
@@ -1458,7 +1461,7 @@
         '<input class="ob-in ob-search" id="ob-search" placeholder="Search…" value="' + esc(state.search) + '">' +
         '<div style="position:relative"><button class="ob-btn" id="ob-export">⭳ Export ▾</button></div>' +
       '</div>' +
-      '<div class="ob-wrap"><table class="ob-table"><thead><tr>' + head + '</tr></thead><tbody>' +
+      '<div class="ob-wrap' + (state.page === '/work-auth' ? ' ob-work-auth-wrap' : '') + '"><table class="ob-table"><thead><tr>' + head + '</tr></thead><tbody>' +
       body + '</tbody></table></div>' +
       '<div class="ob-pg"><span>' + rows.length + ' row(s)</span></div>';
   }
@@ -1564,8 +1567,8 @@
         '<div class="ob-panel" id="ob-wa-panel"><h3>Work Authorization Fields</h3><div class="ob-skel" style="height:40px"></div></div>'
       : '';
 
-    return '<div class="ob-grid2">' + cfPanel + '</div>' +
-      '<div class="ob-grid2">' +
+    return '<div class="ob-grid2 ob-settings-grid">' + cfPanel + '</div>' +
+      '<div class="ob-grid2 ob-settings-grid">' +
       '<div class="ob-panel"><h3>Workflow Stages</h3>' + rows(STAGES.map(function (s, i) {
         return [(i + 1) + '. ' + s[1], badge(s[0], 'neutral')];
       })) + '</div>' +
@@ -3998,6 +4001,14 @@
                   '<button data-x="xlsx">Export Excel (.xlsx)</button>' +
                   '<button data-x="pdf">Export PDF (print)</button>';
     anchor.parentElement.appendChild(m);
+    /* The menu hangs from the button's right edge. When the button sits near the
+       left of a narrow screen that pushes the menu past the left edge, so keep
+       it inside the window. */
+    (function keepOnScreen() {
+      var r = m.getBoundingClientRect(), vw = document.documentElement.clientWidth, pad = 8;
+      if (r.left < pad) { m.style.left = '0'; m.style.right = 'auto'; r = m.getBoundingClientRect(); }
+      if (r.right > vw - pad) { m.style.left = 'auto'; m.style.right = Math.min(0, (vw - pad) - r.right) + 'px'; }
+    })();
     m.querySelectorAll('button').forEach(function (b) {
       b.addEventListener('click', function () {
         m.remove();
@@ -4527,6 +4538,23 @@
       state.fieldDefs = null;
       if (state.page === '/settings') render();
     });
+    /* Trackpads and tilt wheels add a little sideways motion to an up/down swipe. Over a wide
+       table (its own sideways scroller) that dragged the table left and right while the page
+       was only meant to scroll up or down. While a swipe is mostly vertical, switch the
+       table's sideways scrolling off for a moment; a genuinely sideways swipe, or shift+wheel,
+       still scrolls it. */
+    var wheelTimer = null, lockedWrap = null;
+    document.addEventListener('wheel', function (e) {
+      var wrap = e.target && e.target.closest ? e.target.closest('.ob-wrap') : null;
+      if (!wrap || wrap.scrollWidth <= wrap.clientWidth + 1) return;
+      var ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
+      if (e.shiftKey || ay === 0 || ax * 2 > ay) return;      // sideways intent: leave it alone
+      if (lockedWrap && lockedWrap !== wrap) lockedWrap.style.overflowX = '';
+      lockedWrap = wrap;
+      wrap.style.overflowX = 'hidden';
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(function () { wrap.style.overflowX = ''; lockedWrap = null; }, 180);
+    }, { passive: true, capture: true });
     ensureLayout();
     var scheduled = false;
     new MutationObserver(function () {
