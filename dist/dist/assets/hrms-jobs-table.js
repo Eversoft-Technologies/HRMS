@@ -55,7 +55,7 @@
   // JobPost's built-in columns — every other Form-Builder field is a custom column.
   var CORE_FIELD = { code: 1, title: 1, dept: 1, location: 1, type: 1, salary: 1, openings: 1, priority: 1, status: 1, remote: 1, description: 1 };
   var STATUS_OPTIONS = ['Active', 'Cancelled', 'Closed', 'Filled', 'Hold by Client', 'On Hold'];
-  var PAGE_SIZES = [25, 50, 100, 200];
+  var PAGE_SIZES = [10, 25, 50, 100, 200];
   var TECH = ['engineering', 'data & analytics', 'data', 'design'];
 
   var PREDEF = [
@@ -315,6 +315,7 @@
       /* pagination */
       R + ' .jt-pg{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;margin-bottom:8px;font-size:12.5px;color:var(--text2,#cbd5e1);}',
       R + ' .jt-pg .jt-pgspacer{flex:1;}',
+      '@media (max-width:480px){' + R + ' .jt-pg{justify-content:center;gap:6px}' + R + ' .jt-pg .jt-pgspacer{display:none}' + R + ' .jt-pg>span:first-child{flex:0 0 100%;text-align:center}' + R + ' .jt-pg button{min-width:30px;padding:0 6px}}',
       R + ' .jt-pg button{min-width:30px;height:30px;padding:0 8px;background:var(--bg3,#1e293b);border:1px solid var(--border2,#334155);border-radius:8px;color:var(--text,#f8fafc);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;}',
       R + ' .jt-pg button:hover:not(:disabled){border-color:var(--accent,#38bdf8);color:var(--accent,#38bdf8);}',
       R + ' .jt-pg button:disabled{opacity:.4;cursor:not-allowed;}',

@@ -260,14 +260,14 @@
   var state = {
     page: null,
     sub: {
-      rows: [], loaded: false, loading: false, error: '', search: '', status: '', drawerId: null,
+      rows: [], loaded: false, loading: false, error: '', search: '', status: '', drawerId: null, pgNo: 1, pgSize: 25,
       cols: null,                 // Manage Columns — {key,on}[] in display order, lazy-loaded
       clientFilter: null,         // Edit Filters -> Client Name selection (null = all)
       predef: 'all',              // Edit Filters -> pre-defined quick filter
       customFilters: [],          // Edit Filters -> custom "contains" rules: [{key,val}]
     },
     sales: {
-      rows: [], loaded: false, loading: false, error: '', search: '', drawerId: null,
+      rows: [], loaded: false, loading: false, error: '', search: '', drawerId: null, pgNo: 1, pgSize: 25,
       cols: null,                 // Manage Columns — {key,on}[] in display order, lazy-loaded
       authFilter: null,           // Edit Filters -> Work Authorization selection (null = all)
       predef: 'all',              // Edit Filters -> pre-defined quick filter
@@ -616,7 +616,15 @@
       '.bss-toolbar>.bss-btn,.bss-toolbar>div>.bss-btn{flex:1 1 auto;width:100%;text-align:center}',
       '.bss-toolbar>div{flex:1 1 auto}}',
       '@media (max-width:420px){#' + ID.root + '{padding:12px 10px}}',
-      '@media (max-width:768px){.bss-wrap{max-height:calc(100vh - 340px)}}',
+      '.bss-pg{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 8px;font-size:12.5px;color:var(--muted,#8a9bb8)}.bss-pgsp{flex:1}',
+      '.bss-pg button{min-width:30px;height:30px;padding:0 8px;background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:8px;color:var(--text,#e6edf7);font:inherit;font-size:12px;font-weight:600;cursor:pointer}',
+      '.bss-pg button:hover:not(:disabled){border-color:var(--accent,#4f8ef7);color:var(--accent,#4f8ef7)}.bss-pg button:disabled{opacity:.4;cursor:not-allowed}',
+      '.bss-pg button.cur{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff}',
+      '.bss-pg select{background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:8px;color:var(--text,#e6edf7);font:inherit;font-size:12px;padding:5px 6px}',
+      '@media (max-width:768px){.bss-wrap{max-height:calc(100vh - 340px)}',
+      /* clear the floating AI-assistant button and the chat bar so they never sit on the last rows / pager */
+      '#' + ID.root + '{padding-bottom:140px}',
+      '.bss-pg{justify-content:center}.bss-pgsp{display:none}}',
       '@media print{.sidebar,.topbar,.bss-toolbar{display:none!important}',
       '#' + ID.root + '{overflow:visible!important;padding:0!important;color:#000!important}',
       '.bss-wrap{border-color:#ccc!important;background:#fff!important;color:#000!important;max-height:none!important;overflow:visible!important}',
@@ -778,6 +786,46 @@
     return esc(row[key] || '—');
   }
 
+  /* ── pagination (shared by Bench Sales and Bench Work Submissions) ───────── */
+  var PAGE_SIZES = [10, 25, 50, 100];
+  function pageSlice(st, rows) {
+    var pages = Math.max(1, Math.ceil(rows.length / st.pgSize));
+    if (st.pgNo > pages) st.pgNo = pages;
+    if (st.pgNo < 1) st.pgNo = 1;
+    var start = (st.pgNo - 1) * st.pgSize;
+    return { rows: rows.slice(start, start + st.pgSize), start: start, pages: pages, total: rows.length };
+  }
+  function pagerHtml(st, sl, kind) {
+    if (sl.total <= PAGE_SIZES[0]) return '';
+    var p = st.pgNo, nums = [];
+    var lo = Math.max(1, p - 2), hi = Math.min(sl.pages, lo + 4); lo = Math.max(1, hi - 4);
+    for (var i = lo; i <= hi; i++) nums.push(i);
+    return '<div class="bss-pg" data-pgk="' + kind + '"><span>' + (sl.start + 1) + '&ndash;' + (sl.start + sl.rows.length) + ' of ' + sl.total + '</span><span class="bss-pgsp"></span>' +
+      '<button type="button" data-pg="first"' + (p <= 1 ? ' disabled' : '') + '>&laquo;</button>' +
+      '<button type="button" data-pg="prev"' + (p <= 1 ? ' disabled' : '') + '>&lsaquo;</button>' +
+      nums.map(function (n) { return '<button type="button" data-pg="' + n + '"' + (n === p ? ' class="cur"' : '') + '>' + n + '</button>'; }).join('') +
+      '<button type="button" data-pg="next"' + (p >= sl.pages ? ' disabled' : '') + '>&rsaquo;</button>' +
+      '<button type="button" data-pg="last"' + (p >= sl.pages ? ' disabled' : '') + '>&raquo;</button>' +
+      '<select class="bss-psize">' + PAGE_SIZES.map(function (z) { return '<option' + (z === st.pgSize ? ' selected' : '') + '>' + z + '</option>'; }).join('') + '</select><span>per page</span></div>';
+  }
+  // Returns true when the click/change was a pager control (and re-renders the table).
+  function handlePager(e, st, pagesFn, refresh) {
+    var t = e.target;
+    if (!t || !t.closest) return false;
+    if (e.type === 'change') {
+      if (!t.classList.contains('bss-psize')) return false;
+      st.pgSize = Number(t.value) || 25; st.pgNo = 1; refresh(true); return true;
+    }
+    var b = t.closest('[data-pg]');
+    if (!b || b.disabled) return !!b;
+    var v = b.getAttribute('data-pg'), pages = pagesFn();
+    st.pgNo = v === 'first' ? 1 : v === 'last' ? pages : v === 'prev' ? st.pgNo - 1 : v === 'next' ? st.pgNo + 1 : Number(v);
+    refresh(true);
+    var w = b.closest('.bss-pg'); var host = w && w.parentNode;
+    if (host && host.scrollIntoView) host.scrollIntoView({ block: 'start' });
+    return true;
+  }
+
   function buildSalesTableHtml() {
     if (state.sales.loading) return '<div class="bss-empty2"><div class="big">⏳</div>Loading consultant profiles…</div>';
     if (state.sales.error) return '<div class="bss-empty2"><div class="big">⚠</div>' + esc(state.sales.error) + '</div>';
@@ -794,14 +842,15 @@
     var head = cols.map(function (c) {
       return '<th' + (c.key === 'techStack' ? ' class="bss-col-tech"' : '') + '>' + esc(salesColLabel(c.key)) + '</th>';
     }).join('');
-    var body = rows.map(function (r) {
+    var sl = pageSlice(state.sales, rows);
+    var body = sl.rows.map(function (r) {
       return '<tr class="bss-tr" data-id="' + r.id + '">' +
         cols.map(function (c) {
           return '<td' + (c.key === 'techStack' ? ' class="bss-col-tech"' : '') + '>' + salesCell(r, c.key) + '</td>';
         }).join('') +
       '</tr>';
     }).join('');
-    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>' + pagerHtml(state.sales, sl, 'sales');
   }
 
   function renderSales() {
@@ -844,7 +893,11 @@
     // Delegated on root, which persists across updateSalesTable()'s partial
     // refresh. File-download buttons stop propagation so a click on one
     // downloads the file instead of also opening the row's detail drawer.
+    root.addEventListener('change', function (e) {
+      handlePager(e, state.sales, null, updateSalesTable);
+    });
     root.addEventListener('click', function (e) {
+      if (handlePager(e, state.sales, function () { return pageSlice(state.sales, filteredSalesRows()).pages; }, updateSalesTable)) return;
       var dc = e.target && e.target.closest ? e.target.closest('[data-dlcertid]') : null;
       if (dc) { e.stopPropagation(); downloadCertificateFile(Number(dc.getAttribute('data-dlcertid')), Number(dc.getAttribute('data-certid')), dc.getAttribute('data-dlname')); return; }
       var dl = e.target && e.target.closest ? e.target.closest('[data-dlslug]') : null;
@@ -855,7 +908,8 @@
     });
   }
 
-  function updateSalesTable() {
+  function updateSalesTable(keepPage) {
+    if (!keepPage) state.sales.pgNo = 1;
     var wrap = document.getElementById('bs-table-wrap');
     if (wrap) wrap.innerHTML = buildSalesTableHtml();
     var countEl = document.querySelector('.bss-count');
@@ -1767,12 +1821,13 @@
       return '<div class="bss-empty2"><div class="big">📋</div>Select at least one column in Manage Columns.</div>';
     }
     var head = cols.map(function (c) { return '<th>' + esc(subColLabel(c.key)) + '</th>'; }).join('');
-    var body = rows.map(function (r, ri) {
+    var sl = pageSlice(state.sub, rows);
+    var body = sl.rows.map(function (r, ri) {
       return '<tr class="bss-tr" data-id="' + r.id + '">' +
-        cols.map(function (c) { return '<td>' + subCell(r, c.key, ri) + '</td>'; }).join('') +
+        cols.map(function (c) { return '<td>' + subCell(r, c.key, sl.start + ri) + '</td>'; }).join('') +
       '</tr>';
     }).join('');
-    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>' + pagerHtml(state.sub, sl, 'sub');
   }
 
   function renderSubmissions() {
@@ -1824,14 +1879,19 @@
     if (newBtn) newBtn.addEventListener('click', function () { openSubmissionModal(null); });
 
     // Delegated on root, which persists across updateTable()'s partial refresh.
+    root.addEventListener('change', function (e) {
+      handlePager(e, state.sub, null, updateTable);
+    });
     root.addEventListener('click', function (e) {
+      if (handlePager(e, state.sub, function () { return pageSlice(state.sub, filteredRows()).pages; }, updateTable)) return;
       var tr = e.target && e.target.closest ? e.target.closest('.bss-tr') : null;
       if (!tr) return;
       openDrawer(Number(tr.getAttribute('data-id')));
     });
   }
 
-  function updateTable() {
+  function updateTable(keepPage) {
+    if (!keepPage) state.sub.pgNo = 1;
     var wrap = document.getElementById('bss-table-wrap');
     if (wrap) wrap.innerHTML = buildTableHtml();
     var countEl = document.querySelector('.bss-count');
@@ -2239,9 +2299,9 @@
           field('bsm-sdate', 'Submission Date', 'date', row.submissionDate || todayIso()) +
           field('bsm-name', 'Candidate Name', 'text', row.name, true) +
           techField +
-          field('bsm-ccontact', 'Candidate Contact', 'text', row.candidateContact, true) +
+          field('bsm-ccontact', 'Candidate Contact', 'text', row.candidateContact, false) +
           field('bsm-cemail', 'Candidate Email', 'email', row.candidateEmail, true) +
-          (indiaForm ? field('bsm-client', 'Client Name', 'text', row.clientName, true) + workTypeField : visaField + workTypeField) +
+          (indiaForm ? field('bsm-client', 'Client Name', 'text', row.clientName, false) + workTypeField : visaField + workTypeField) +
           (indiaForm ? '' :
             secHead('Vendor') +
             field('bsm-vendor', L('vendorPrimeVendor', 'Vendor / Prime Vendor'), 'text', row.vendorPrimeVendor, true) +
@@ -2251,7 +2311,7 @@
             field('bsm-impl', 'Implementation Partner', 'text', row.implementationPartner, true) +
             field('bsm-rate', 'Rate', 'text', row.rate, true)) +
           secHead('Submission') +
-          (indiaForm ? '' : field('bsm-client', L('clientName', 'Client Name'), 'text', row.clientName, true)) +
+          (indiaForm ? '' : field('bsm-client', L('clientName', 'Client Name'), 'text', row.clientName, false)) +
           '<div><label class="bss-lb">Location</label><div id="bsm-loc-host"></div><input type="hidden" id="bsm-location" value="' + esc(row.location || '') + '"></div>' +
           (indiaForm ? field('bsm-rate', 'Rate', 'text', row.rate, true) : '') +
           '<div><label class="bss-lb">Recruiter Name</label><input class="bss-in" id="bsm-recruiter" type="text" placeholder="Recruiter name" value="' + esc(row.recruiterName || sessionName()) + '"></div>' +
@@ -2305,11 +2365,11 @@
       var e = ov.querySelector('#bsm-e');
       var v = function (id) { return ov.querySelector('#' + id).value.trim(); };
       var required = indiaForm ? [
-        ['bsm-name', 'Candidate Name'], ['bsm-client', 'Client Name'], ['bsm-tech', 'Technology'],
-        ['bsm-ccontact', 'Candidate Contact'], ['bsm-cemail', 'Candidate Email'], ['bsm-worktype', 'Type of Work'], ['bsm-rate', 'Rate'],
+        ['bsm-name', 'Candidate Name'], ['bsm-tech', 'Technology'],
+        ['bsm-cemail', 'Candidate Email'], ['bsm-worktype', 'Type of Work'], ['bsm-rate', 'Rate'],
       ] : [
-        ['bsm-name', 'Candidate Name'], ['bsm-client', 'Client Name'], ['bsm-tech', 'Technology'],
-        ['bsm-ccontact', 'Candidate Contact'], ['bsm-cemail', 'Candidate Email'], ['bsm-vendor', 'Vendor / Prime Vendor'],
+        ['bsm-name', 'Candidate Name'], ['bsm-tech', 'Technology'],
+        ['bsm-cemail', 'Candidate Email'], ['bsm-vendor', 'Vendor / Prime Vendor'],
         ['bsm-vperson', 'Vendor person Name/Client'], ['bsm-vemail', 'Vendor Email'],
         ['bsm-vcontact', 'Vendor contact'], ['bsm-impl', 'Implementation Partner'], ['bsm-worktype', 'Type of Work'], ['bsm-rate', 'Rate'],
       ];
