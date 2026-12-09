@@ -1561,6 +1561,13 @@
       '.haa-back .haa-empty{text-align:center;color:var(--haa-faint);padding:28px;font-size:13px}',
       '.haa-back .haa-pill{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;',
       'font-weight:700}',
+      '.haa-back .haa-home-status-tbl th:nth-child(2),.haa-back .haa-home-status-tbl td:nth-child(2){text-align:center}',
+      '.haa-back .haa-home-status-tbl .haa-pill{display:inline-flex;align-items:center;justify-content:center;',
+      'width:132px;box-sizing:border-box;text-align:center}',
+      '.haa-back .haa-home-status-tbl td:nth-child(3){overflow-wrap:anywhere}',
+      '.haa-back .haa-arrangements-tbl th:nth-child(2),.haa-back .haa-arrangements-tbl td:nth-child(2){text-align:center}',
+      '.haa-back .haa-arrangements-tbl .haa-pill{display:inline-flex;align-items:center;justify-content:center;',
+      'width:100px;box-sizing:border-box;text-align:center}',
       /* ── map & toolbar chrome ───────────────────────────────────────── */
       '.haa-back .haa-tiles, .haa-back .haa-map-tiles-layer{filter:var(--haa-map-filter)}',
       '.haa-back .haa-map-tiles-layer.no-filter{filter:none!important}',
@@ -2463,7 +2470,7 @@
 
     return errorBanner('arrangements') + form +
       (state.arrangements.length
-        ? '<table class="haa-tbl"><thead><tr><th>Employee</th><th>Arrangement</th>' +
+        ? '<table class="haa-tbl haa-arrangements-tbl"><thead><tr><th>Employee</th><th>Arrangement</th>' +
           '<th>Remote entitlement</th><th>Since</th><th></th></tr></thead><tbody>' +
           rows + '</tbody></table>'
         : (state.errors.arrangements ? ''
@@ -2509,7 +2516,7 @@
     }).join(' ');
     return '<div class="haa-card" style="margin-top:16px"><div style="font-weight:700;font-size:14px;margin-bottom:10px">Home location status</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' + chips + '</div>' +
-      (shown.length ? '<table class="haa-tbl"><thead><tr><th>Employee</th><th>Status</th><th>Last decision</th></tr></thead><tbody>' +
+      (shown.length ? '<table class="haa-tbl haa-home-status-tbl"><thead><tr><th>Employee</th><th>Status</th><th>Last decision</th></tr></thead><tbody>' +
         shown.map(function (r) {
           return '<tr><td>' + esc(r.name) + '<div style="font-size:11px;color:var(--haa-faint)">' + esc(r.email) + '</div></td>' +
             '<td><span class="haa-pill" style="background:' + (HOME_TONES[r.status] || HOME_TONES['Not set up']) + '">' + esc(r.status) + '</span></td>' +
