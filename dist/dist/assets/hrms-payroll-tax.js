@@ -845,9 +845,9 @@
     var proofs = (d.proofs || []).filter(function (p) { return p.item_id === 'hra'; });
     var annual = num(h.monthly_rent) * 12;
     box.innerHTML =
-      '<div class="ptax-row"><div class="ptax-field"><label>Monthly rent (₹)</label><input type="text" class="input-field" inputmode="decimal" pattern="[0-9]*[.]?[0-9]*" maxlength="12" data-h="monthly_rent" value="' + esc(h.monthly_rent) + '"' + (ed ? '' : ' disabled') + '></div>' +
+      '<div class="ptax-row"><div class="ptax-field"><label>Monthly rent (₹)</label><input type="text" class="input-field" inputmode="decimal" pattern="[0-9]*[.]?[0-9]*" maxlength="12" data-h="monthly_rent" placeholder="e.g. 25000" value="' + esc(h.monthly_rent) + '"' + (ed ? '' : ' disabled') + '></div>' +
       '<div class="ptax-field"><label class="ptax-check" style="margin-top:22px"><input type="checkbox" data-h="metro"' + (h.metro ? ' checked' : '') + (ed ? '' : ' disabled') + '> Metro city (Delhi, Mumbai, Kolkata, Chennai)</label></div></div>' +
-      '<div class="ptax-row"><div class="ptax-field"><label>Landlord name</label><input class="input-field" data-h="landlord_name" maxlength="120" value="' + esc(h.landlord_name) + '"' + (ed ? '' : ' disabled') + '></div>' +
+      '<div class="ptax-row"><div class="ptax-field"><label>Landlord name</label><input class="input-field" data-h="landlord_name" maxlength="120" placeholder="e.g. Ramesh Kumar" value="' + esc(h.landlord_name) + '"' + (ed ? '' : ' disabled') + '></div>' +
       '<div class="ptax-field"><label>Landlord PAN' + (annual > 100000 ? ' (required)' : '') + '</label><input class="input-field" data-h="landlord_pan" maxlength="10" autocomplete="off" style="text-transform:uppercase" placeholder="' +
         esc(saved.landlord_pan ? saved.landlord_pan + ' (saved — type to replace)' : 'AAAAA9999A') + '"' + (ed ? '' : ' disabled') + '></div></div>' +
       '<div class="ptax-hint" data-hhint="1">' + hraHint(annual) + '</div>' +
