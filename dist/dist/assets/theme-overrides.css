@@ -110,6 +110,7 @@ html[data-theme="light"] .input-field::placeholder {
 }
 html[data-theme="light"] .input-field:hover:not(:disabled) {
   border-color: #c2cce0;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
 }
 html[data-theme="light"] .input-field:focus {
   border-color: var(--accent);
@@ -288,7 +289,6 @@ html[data-theme="light"] .ob-in,
 html[data-theme="light"] .ob-sel,
 html[data-theme="light"] .ob-ta,
 html[data-theme="light"] .ob-search {
-  background: #ffffff;
   border-color: #d6deeb;
 }
 
@@ -1371,7 +1371,6 @@ div:has(> #hrms-kpi-btn) button,
 html[data-theme="light"] .hrms-toolbar-btn,
 html[data-theme="light"] #hrms-kpi-btn,
 html[data-theme="light"] div:has(> #hrms-kpi-btn) button {
-  background: #ffffff !important;
   border-color: #cbd5e1 !important;
   color: #0f172a !important;
 }
@@ -2427,7 +2426,6 @@ html[data-theme="light"] .hrms-filter-clear-btn:hover {
 
 /* Light mode styling for filter chips in drawers & toolbars */
 html[data-theme="light"] .chip {
-  background: var(--surface, #ffffff) !important;
   border: 1px solid var(--border2, #cbd5e1) !important;
   color: var(--text, #0f172a) !important;
   font-weight: 500 !important;
@@ -3355,7 +3353,7 @@ body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#
   transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border2));
   /* background-color: color-mix(in srgb, var(--accent) 5%, var(--bg2)); */
-  box-shadow: 0 10px 24px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .08);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
 }
 body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) .ts-day:not(.locked):hover {
   transform: none;
@@ -3363,7 +3361,8 @@ body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#
 body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) :is(.card, .ob-card, .ob-panel, .ob-wrap):hover {
   transform: none;
   border-color: color-mix(in srgb, var(--accent) 42%, var(--border2));
-  box-shadow: 0 8px 22px rgba(15, 23, 42, .12), 0 1px 4px rgba(15, 23, 42, .06);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+  
 }
 :root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) :is(.kanban-card, .stat-card, .kpi-card, .hram-card, .hrms-iv-status-card, .ob-card, .ts-day:not(.locked)):hover { box-shadow: 0 10px 24px rgba(0, 0, 0, .38); }
 :root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page)) :is(.content, .main > :not(.topbar):not(.content)) :is(.card, .ob-card, .ob-panel, .ob-wrap):hover { box-shadow: 0 8px 22px rgba(0, 0, 0, .30); }
@@ -3438,9 +3437,7 @@ body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#
 /* --- 1b. plain buttons, tabs and chips: accent tint, border and full-strength text --- */
 :is(.hrms-toolbar-btn, .hrms-toolbar-btn ~ button, .hram-pill, .hcx-chip, .tk-tab, .tk-kpi,
     .ts-tab, .cc-toggle-tab, .hrms-dir-page-btn, .oc-chip, .ob-row):not(.active):not(.on):not(:disabled):hover {
-  background-color: color-mix(in srgb, var(--accent) 14%, var(--bg2)) !important;
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--border2)) !important;
-  color: var(--text) !important;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
 }
 :is(.tk-check, .hrms-drawer-signout):hover { color: var(--accent) !important; }
 /* column headers that sort or filter: a tinted cell, not just lighter text */
@@ -3481,9 +3478,9 @@ body:has(.sidebar a.nav-item.active[href^="/recruit"]) #hrms-kpi-overlay :is(.ka
    inline border kept its colour, so nothing visible changed. */
 div:has(> #hrms-kpi-btn) button:hover, #hrms-kpi-btn:hover,
 html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme="light"] #hrms-kpi-btn:hover {
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg2)) !important;
   border-color: color-mix(in srgb, var(--accent) 60%, var(--border2)) !important;
   color: var(--text) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
 }
 
 /* touch screens have no hover: leave everything at rest */
@@ -3509,7 +3506,7 @@ html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme=
 :is(.card.haa-ci-card, .card.haa-scope) { transition: border-color .2s ease, box-shadow .2s ease; }
 :is(.card.haa-ci-card, .card.haa-scope):hover {
   border-color: color-mix(in srgb, var(--accent) 42%, var(--border2)) !important;
-  box-shadow: 0 8px 22px rgba(15, 23, 42, .12), 0 1px 4px rgba(15, 23, 42, .06) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
 }
 :root[data-theme="dark"] :is(.card.haa-ci-card, .card.haa-scope):hover {
   border-color: color-mix(in srgb, var(--accent) 62%, var(--border2)) !important;
@@ -3521,8 +3518,7 @@ html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme=
 }
 :is(.haa-ci-stat, .haa-stat):hover {
   transform: translateY(-2px);
-  background-color: color-mix(in srgb, var(--accent) 10%, var(--bg3, var(--bg2))) !important;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, .16) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
 }
 :root[data-theme="dark"] :is(.haa-ci-stat, .haa-stat):hover {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent),
@@ -3546,10 +3542,7 @@ html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme=
 .wsq :is(.wsq-card, .wsq-bar) { transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease; }
 .wsq :is(.wsq-card, .wsq-bar):hover {
   border-color: var(--accent) !important;
-  background-color: color-mix(in srgb, var(--accent) 4%, var(--bg2)) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
-              0 14px 34px color-mix(in srgb, var(--accent) 26%, transparent),
-              0 2px 6px rgba(15, 23, 42, .10) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 14px 34px color-mix(in srgb, var(--accent) 26%, transparent),0 2px 6px rgba(15, 23, 42, .10) !important;
 }
 :root[data-theme="dark"] .wsq :is(.wsq-card, .wsq-bar):hover {
   border-color: var(--accent) !important;
@@ -3562,9 +3555,7 @@ html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme=
 }
 .wsq .wsq-kpis > *:hover {
   transform: translateY(-4px);
-  background-color: color-mix(in srgb, var(--accent) 12%, var(--bg2)) !important;
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent),
-              0 14px 28px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
 }
 :root[data-theme="dark"] .wsq .wsq-kpis > *:hover {
   background-color: color-mix(in srgb, var(--accent) 16%, var(--bg2)) !important;
@@ -3594,7 +3585,7 @@ html[data-theme="light"] div:has(> #hrms-kpi-btn) button:hover, html[data-theme=
   #hrms-live-dashboard-wrap .hrms-dash-3col-row > .hrms-dash-pro-card:nth-child(3):hover {
     transform: none !important;
     border-color: #899FCC !important;
-    box-shadow: 0 10px 26px rgba(12, 20, 40, .10) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
   }
   :root[data-theme="dark"] body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"])):not(:has(#hrms-chat-page))
   :is(.content, .main > :not(.topbar):not(.content)) #hrms-live-dashboard-wrap
@@ -3682,3 +3673,67 @@ html body #hrms-live-dashboard-wrap .stat-card:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
               0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
 }
+
+/* --- Global search-bar hover --------------------------------------------
+   Applies to native search inputs and text inputs named with a Search/Find
+   placeholder. Covers search bars across modules while leaving non-search
+   form fields unchanged. */
+:is(input[type="search"], input[placeholder*="Search" i], input[placeholder*="Find " i]) {
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+
+:is(input[type="search"], input[placeholder*="Search" i], input[placeholder*="Find " i]):hover:not(:disabled):not(:focus) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border2, #c1c3c5)) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
+              0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+}
+
+/* Keep the topbar search as one bordered control. */
+.topbar-search {
+  border-radius: 12px;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.topbar-search:hover,
+.topbar-search:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
+              0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+}
+.topbar .topbar-search input[placeholder*="Search" i],
+.topbar .topbar-search input[placeholder*="Search" i]:hover,
+.topbar .topbar-search input[placeholder*="Search" i]:focus {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: 0 !important;
+}
+
+/* Status filter dropdowns get the accent hover; location pickers stay unchanged. */
+select:is([id*="status" i], [name*="status" i], [class*="status" i], [aria-label*="status" i], [data-f="status"], [data-ap="pstatus"]) {
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+select:is([id*="status" i], [name*="status" i], [class*="status" i], [aria-label*="status" i], [data-f="status"], [data-ap="pstatus"]):hover:not(:disabled):not(:focus) {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
+              0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+}
+
+#ob-fauth {
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+#ob-fauth:hover:not(:disabled):not(:focus) {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
+              0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+}
+
+:is(#haa-act-flt, #haa-team-flt) {
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+:is(#haa-act-flt, #haa-team-flt):hover:not(:disabled):not(:focus) {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
+              0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+}
+

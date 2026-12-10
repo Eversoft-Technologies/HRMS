@@ -1167,6 +1167,8 @@
       '.rb-badge.err{background:rgba(239,68,68,.15);color:#ef4444}.rb-badge.info{background:rgba(79,142,247,.16);color:var(--accent,#4f8ef7)}',
       '.rb-link{color:var(--accent,#4f8ef7);font-weight:600;text-decoration:none}.rb-link:hover{text-decoration:underline}',
       '.rb-empty{padding:48px;text-align:center;color:var(--muted,#8a9bb8);background:var(--bg2,#141b26);border:1px solid var(--border,#2a3446);border-radius:12px}',
+      /* hover state for the.rb-empty */
+      '.rb-empty:hover{box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}',
       '.rb-empty .big{font-size:32px;margin-bottom:10px;opacity:.55}',
       '.rb-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9998;display:flex;justify-content:flex-end}',
       '.rb-ov.center{justify-content:center;align-items:center;padding:16px}',
