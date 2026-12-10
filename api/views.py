@@ -1495,7 +1495,23 @@ def recordings(request):
     # saving it by hand.
     link = (InterviewLink.objects.filter(email__iexact=str(body.get('candidateEmail') or '').strip())
             .order_by('-id').first()) if body.get('candidateEmail') else None
-    serializer.save(region=regions.viewer_region(request) or (link.region if link else ''))
+    region = regions.viewer_region(request) or (link.region if link else '')
+    upload_id = serializer.validated_data.get('client_upload_id')
+    if upload_id:
+        # A lost response must not create another interview on retry. The
+        # unique UUID also makes concurrent retries converge on the same row.
+        defaults = dict(serializer.validated_data)
+        defaults.pop('client_upload_id')
+        defaults['region'] = region
+        if not isinstance(defaults.get('responses'), list):
+            defaults['responses'] = []
+        with transaction.atomic():
+            obj, created = InterviewRecording.objects.get_or_create(
+                client_upload_id=upload_id, defaults=defaults,
+            )
+        return Response(InterviewRecordingSerializer(obj).data,
+                        status=201 if created else 200)
+    serializer.save(region=region)
     # Not "taken" yet: the interview counts as completed only once its video
     # is on the server (recording_video below). An interview whose camera was
     # blocked or whose upload failed stays incomplete, and the candidate's
@@ -1691,26 +1707,57 @@ def recording_video(request, pk):
     GET:  Serves streaming video with HTTP Range request support (206 Partial Content).
     """
     if request.method == 'POST':
-        if not InterviewRecording.objects.filter(pk=pk).exists():
+        qs = InterviewRecording.objects.filter(pk=pk)
+        if not qs.exists():
             return err('Recording not found', 404)
-        data = request.body
-        if not data:
-            return err('Invalid or empty video payload')
-        mime = (request.META.get('CONTENT_TYPE') or 'video/webm').split(';')[0]
+        missing = qs.filter(has_video=False)
         try:
-            from . import video_processor
-            result = video_processor.save_interview_video(pk, data, mime)
-            _complete_interview(pk)
+            data = request.body
+            mime = (request.META.get('CONTENT_TYPE') or 'video/webm').split(';')[0].strip().lower()
+            headers = {
+                'video/webm': data.startswith(b'\x1a\x45\xdf\xa3'),
+                'video/mp4': data[4:8] == b'ftyp',
+                'video/quicktime': data[4:8] in (b'ftyp', b'moov', b'mdat', b'wide'),
+                'video/ogg': data.startswith(b'OggS'),
+            }
+            message = ''
+            if not data:
+                message = 'Empty video payload'
+            elif mime not in headers:
+                message = 'Unsupported video type'
+            elif not headers[mime]:
+                message = 'Invalid video file header'
+            if message:
+                missing.update(video_status='failed', video_error=message)
+                return err(message, 400)
+
+            with transaction.atomic():
+                current = qs.select_for_update().values(
+                    'client_upload_id', 'has_video', 'video_status', 'upload_bytes',
+                ).first()
+                if current is None:
+                    return err('Recording not found', 404)
+                if current['client_upload_id'] and current['has_video'] and current['video_status'] == 'ready':
+                    return JsonResponse({
+                        'ok': True, 'videoStatus': 'ready', 'videoBytes': current['upload_bytes'],
+                    })
+                try:
+                    from . import video_processor
+                    with transaction.atomic():
+                        result = video_processor.save_interview_video(pk, data, mime)
+                except Exception:
+                    logger.exception('[RecordingVideo] Disk save failed for recording %s', pk)
+                    qs.update(video_buffer=data, video_mime=mime, has_video=True,
+                              video_size=len(data), video_file=None, thumbnail_file=None)
+                    result = {'ok': True, 'fallback': 'buffer'}
+                qs.update(video_status='ready', video_error='', upload_bytes=len(data))
+                _complete_interview(pk)
             _start_transcription(pk)
-            return JsonResponse(result)
-        except Exception as exc:
-            logger.error(f"[RecordingVideo] Disk save failed: {exc}", exc_info=True)
-            # Fallback direct buffer write if disk save encounters an unexpected error
-            InterviewRecording.objects.filter(pk=pk).update(
-                video_buffer=data, video_mime=mime, has_video=True)
-            _complete_interview(pk)
-            _start_transcription(pk)
-            return JsonResponse({'ok': True, 'fallback': 'buffer'})
+            return JsonResponse({**result, 'videoStatus': 'ready', 'videoBytes': len(data)})
+        except Exception:
+            logger.exception('Video upload failed for recording %s', pk)
+            missing.update(video_status='failed', video_error='Video upload failed. Please retry.')
+            return err('Video upload failed. Please retry.', 500)
 
     if request.method != 'GET':
         return err('Method not allowed', 405)
