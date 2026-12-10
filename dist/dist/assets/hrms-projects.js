@@ -288,7 +288,8 @@
   function personName(t) { return t.assignee || t.assigneeEmail || ''; }
   function avatar(name, key, size) {
     if (!name) return '<span class="gh-av gh-av--none" aria-hidden="true" style="--sz:' + (size || 20) + 'px"></span>';
-    return '<span class="gh-av" aria-hidden="true" style="--h:' + hashHue(key || name) + ';--sz:' + (size || 20) + 'px">' + esc(initials(name)) + '</span>';
+    var mail = /@/.test(String(key || '')) ? ' data-email="' + esc(String(key).toLowerCase()) + '"' : '';
+    return '<span class="gh-av" aria-hidden="true"' + mail + ' style="--h:' + hashHue(key || name) + ';--sz:' + (size || 20) + 'px">' + esc(initials(name)) + '</span>';
   }
   function labelChip(name, extra) {
     return '<span class="gh-label" style="--h:' + labelHue(name) + '">' + esc(name) + (extra || '') + '</span>';
@@ -399,7 +400,7 @@
   function cellInner(t, id) {
     var st, pr, ty, who, v;
     switch (id) {
-      case 'assignees': who = personName(t); return who ? avatar(who, t.assigneeEmail || who, 20) + '<span class="gh-ellip">' + esc(who) + '</span>' : emptyCell();
+      case 'assignees': who = personName(t); return who ? avatarStack(t, 20) + '<span class="gh-ellip">' + esc(peopleLabel(t)) + '</span>' : emptyCell();
       case 'status': st = statusOf(stageOf(t)); return '<span class="gh-pill gh-tone-' + st.tone + '"><span class="gh-dot gh-dot--sm" aria-hidden="true"></span>' + esc(st.label) + '</span>';
       case 'labels': var ls = parseLabels(t.labels); return ls.length ? '<span class="gh-cellchips">' + ls.map(function (l) { return labelChip(l); }).join('') + '</span>' : emptyCell();
       case 'milestone': return t.milestoneTitle ? svg(P.milestone, 14) + '<span class="gh-ellip">' + esc(t.milestoneTitle) + '</span>' : emptyCell();
@@ -1088,6 +1089,7 @@
       if (v === 'open') return !isClosed(t);
       if (v === 'closed' || v === 'done') return isClosed(t);
       if (v === 'overdue') return isOverdue(t);
+      if (v === 'archived') return !!t.archivedAt;
       return stageOf(t) === v.replace(/[\s_-]/g, '');
     },
     status: function (t, v) {
@@ -1153,6 +1155,7 @@
     var pq = parseQuery(S.f.q);
     return S.tasks.filter(function (t) {
       if (S.f.team && String(t.teamId) !== S.f.team) return false;
+      if (!!t.archivedAt !== /(^|\s)is:archived\b/i.test(S.f.q)) return false;
       return matchQuery(t, pq);
     });
   }
@@ -1165,6 +1168,9 @@
   var SRANK = { todo: 0, inprogress: 1, review: 2, done: 3 };
   function sortList(list) {
     var key = S.f.sort, dir = S.f.dir === 'asc' ? 1 : -1;
+    if (key === 'manual') return list.slice().sort(function (a, b) {
+      return ((Number(a.position) || 0) - (Number(b.position) || 0)) || ((Number(b.id) || 0) - (Number(a.id) || 0));
+    });
     // Priority sorts High first when "descending" (rank is inverted).
     var inv = key === 'priority' ? -1 : 1;
     var vals = {};
@@ -1357,6 +1363,19 @@
       '.gh-progress>i{display:block;height:100%;background:var(--gh-green)}',
       '.gh-av{display:inline-flex;align-items:center;justify-content:center;width:var(--sz,20px);height:var(--sz,20px);border-radius:50%;flex:none;background:hsl(var(--h,210),45%,var(--gh-av-l,36%));color:#fff;font-size:calc(var(--sz,20px) * .42);font-weight:700;letter-spacing:.2px}',
       '.gh-av--none{background:transparent;border:1px dashed var(--gh-muted)}',
+      '.gh-avstack{display:inline-flex;align-items:center;flex:none;margin-right:4px}',
+      '.gh-avstack .gh-av{box-shadow:0 0 0 2px var(--gh-bg,#fff)}',
+      '.gh-avstack .gh-av+.gh-av,.gh-avstack .gh-av--more{margin-left:-6px}',
+      '.gh-av--more{background:var(--gh-hover);color:var(--gh-fg);border:1px solid var(--gh-line-soft)}',
+      '.gh-dlg-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px}',
+      '.gh-dlg{background:var(--gh-bg,#fff);color:var(--gh-fg);border:1px solid var(--gh-line-soft);border-radius:12px;width:min(460px,100%);padding:18px;box-shadow:0 18px 48px rgba(0,0,0,.35)}',
+      '.gh-dlg h3{margin:0 0 10px;font-size:16px}',
+      '.gh-ad-sel{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;min-height:28px;align-items:center}',
+      '.gh-ad-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--gh-line-soft);border-radius:999px;padding:3px 6px 3px 4px;font-size:12.5px}',
+      '.gh-ad-x{background:none;border:0;color:var(--gh-muted);cursor:pointer;font-size:14px;line-height:1;padding:0 2px}',
+      '.gh-ad-res{max-height:220px;overflow:auto;margin:8px 0;display:flex;flex-direction:column;gap:2px}',
+      '.gh-picker-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 6px 4px;border-top:1px solid var(--gh-line-soft);margin-top:4px}',
+      '.gh-picker-count{font-size:12px;color:var(--gh-muted)}',
       /* table */
       '.gh-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin-bottom:10px;border:1px solid color-mix(in srgb,var(--gh-accent) 45%,var(--gh-line));background:color-mix(in srgb,var(--gh-accent) 9%,var(--gh-canvas));border-radius:8px;font-size:13px}',
       '.gh-bulk[hidden]{display:none}',
@@ -2286,7 +2305,7 @@
       (vis.milestone && t.milestoneTitle ? '<span class="gh-pill gh-tone-gray">' + svg(P.milestone, 12) + ' ' + esc(t.milestoneTitle) + '</span>' : '') + extra + '</div>' +
       (progress > 0 ? '<div class="gh-progress" title="' + progress + '% complete" role="progressbar" aria-valuenow="' + progress + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + progress + '%"></i></div>' : '') +
       (vis.subissues && si.total ? '<div class="gh-card-top">' + cellInner(t, 'subissues') + '</div>' : '') +
-      '<div class="gh-card-foot">' + (vis.assignees ? '<span class="gh-who">' + avatar(who, t.assigneeEmail || who, 20) + '<span>' + esc(who || 'Unassigned') + '</span></span>' : '<span class="gh-who"></span>') +
+      '<div class="gh-card-foot">' + (vis.assignees ? '<span class="gh-who">' + avatarStack(t, 20) + '<span>' + esc(peopleLabel(t) || 'Unassigned') + '</span></span>' : '<span class="gh-who"></span>') +
       (vis.due && due ? '<span class="gh-meta' + (isOverdue(t) ? ' gh-overdue' : '') + '" title="Due ' + esc(due) + (isOverdue(t) ? ' (overdue)' : '') + '">' + svg(P.calendar, 12) + ' ' + esc(fmtDue(due)) + '</span>' : '') +
       (vis.updated ? '<span class="gh-meta" title="Updated">' + timeEl(t.updatedAt || t.createdAt) + '</span>' : '') +
       (t.commentCount ? '<span class="gh-meta" title="' + t.commentCount + ' comments">' + svg(P.comment, 12) + ' ' + esc(t.commentCount) + '</span>' : '') +
@@ -2611,6 +2630,136 @@
   }
   function assignPatch(p) { return p ? { assigneeEmail: p.email, assignee: p.name || p.email } : { assigneeEmail: '', assignee: '' }; }
 
+  /* Several people per issue: t.assignees is [{email, name}]; the first is the primary. */
+  function peopleOf(t) {
+    var list = Array.isArray(t.assignees) && t.assignees.length ? t.assignees
+      : (t.assigneeEmail || t.assignee ? [{ email: t.assigneeEmail || '', name: t.assignee || t.assigneeEmail || '' }] : []);
+    return list.map(function (p) { return { email: String(p.email || '').toLowerCase(), name: p.name || p.email || '' }; });
+  }
+  function peopleLabel(t) {
+    var p = peopleOf(t);
+    return p.length > 1 ? p[0].name + ' +' + (p.length - 1) : (p[0] ? p[0].name : '');
+  }
+  function avatarStack(t, size) {
+    var people = peopleOf(t);
+    if (!people.length) return avatar('', '', size);
+    var shown = people.slice(0, 4).map(function (p) { return avatar(p.name, p.email || p.name, size); }).join('');
+    var more = people.length > 4 ? '<span class="gh-av gh-av--more" style="--sz:' + size + 'px">+' + (people.length - 4) + '</span>' : '';
+    return '<span class="gh-avstack" title="' + esc(people.map(function (p) { return p.name; }).join(', ')) + '">' + shown + more + '</span>';
+  }
+
+  /* Assignees: a dropdown anchored to the field. Ticking people keeps it open;
+     the list is saved once, when the dropdown closes (Done, Escape or a click
+     outside). Several people can be set this way. */
+  function openMultiPicker(anchor, opts, onDone) {
+    closeMenu();
+    opts = opts || {};
+    var sel = (opts.selected || []).map(function (p) { return { email: p.email, name: p.name || p.email }; });
+    var before = sel.map(function (p) { return p.email; }).join(',');
+    var committed = false;
+    var el = document.createElement('div');
+    el.className = 'gh-layer gh-pop gh-picker gh-picker-multi';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'Choose assignees');
+    el.innerHTML = '<input class="gh-input" type="text" placeholder="Search people by name or email" aria-label="Search people" autocomplete="off">' +
+      '<div class="gh-picker-list" role="listbox" aria-multiselectable="true"></div>' +
+      '<div class="gh-picker-foot"><span class="gh-picker-count"></span><button type="button" class="gh-btn gh-btn-primary" data-done>Done</button></div>';
+    document.body.appendChild(el);
+    var input = el.querySelector('input'), list = el.querySelector('.gh-picker-list'), count = el.querySelector('.gh-picker-count');
+    var token = 0, timer = null, local = knownPeople(opts.teamId), remote = [];
+
+    function isOn(email) { return sel.some(function (p) { return p.email === email; }); }
+    function draw() {
+      var q = input.value.trim().toLowerCase(), seen = {}, rows = [];
+      sel.concat(local, remote).forEach(function (p) {
+        var email = String(p.email || '').toLowerCase();
+        if (!email || seen[email]) return;
+        if (q && email.indexOf(q) === -1 && String(p.name || '').toLowerCase().indexOf(q) === -1) return;
+        seen[email] = 1;
+        rows.push({ email: email, name: p.name || email });
+      });
+      list.innerHTML = rows.slice(0, 40).map(function (p) {
+        var on = isOn(p.email);
+        return '<button type="button" class="gh-menu-item" role="option" aria-selected="' + on + '" data-email="' + esc(p.email) + '" data-name="' + esc(p.name) + '">' +
+          '<span class="gh-check">' + (on ? '✓' : '') + '</span>' + avatar(p.name, p.email, 20) +
+          '<span>' + esc(p.name) + '</span><small>' + esc(p.email) + '</small></button>';
+      }).join('') + (!rows.length ? '<div class="gh-picker-empty">' + (q ? 'No matching people' + (opts.teamId ? ' in this team' : '') + '.' : 'Type to search people.') + '</div>' : '');
+      count.textContent = sel.length ? sel.length + ' assigned' : 'Nobody assigned';
+    }
+    function commit() {
+      if (committed) return;
+      committed = true;
+      if (sel.map(function (p) { return p.email; }).join(',') !== before) onDone(sel.slice());
+    }
+
+    input.addEventListener('input', function () {
+      draw();
+      clearTimeout(timer);
+      var q = input.value.trim();
+      if (!q) return;
+      var my = ++token;
+      timer = setTimeout(function () {
+        req('/api/tasks/assignees?q=' + encodeURIComponent(q) + (opts.teamId ? '&teamId=' + encodeURIComponent(opts.teamId) : '')).then(function (rows) {
+          if (my !== token || !menu || menu.el !== el) return;
+          remote = (rows || []).map(function (p) { return { email: String(p.email || '').toLowerCase(), name: p.name || p.email }; });
+          remote.forEach(function (p) { if (!S.people[p.email]) S.people[p.email] = p.name; });
+          draw();
+        }, function () {});
+      }, 200);
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); var f = list.querySelector('.gh-menu-item'); if (f) f.focus(); }
+    });
+    list.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowUp' && document.activeElement === list.querySelector('.gh-menu-item')) { e.preventDefault(); input.focus(); return; }
+      popKeys(list, e);
+    });
+    list.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-email]') : null;
+      if (!b) return;
+      var email = b.getAttribute('data-email'), at = -1;
+      sel.forEach(function (p, k) { if (p.email === email) at = k; });
+      if (at >= 0) sel.splice(at, 1);
+      else sel.push({ email: email, name: b.getAttribute('data-name') || email });
+      draw();
+    });
+    el.querySelector('[data-done]').addEventListener('click', function () { closeMenu(true); });
+
+    draw();
+    placePop(el, anchor);
+    menu = { el: el, anchor: anchor, onClose: function () { clearTimeout(timer); token++; commit(); } };
+    input.focus();
+  }
+
+  /* Assignees field and card menu: save the whole list in one request. The first
+     person becomes the primary assignee on the server. */
+  function openAssigneesDialog(t, anchor) {
+    if (!t || !canEdit()) { toast("You don't have permission to edit issues.", 'err'); return; }
+    openMultiPicker(anchor || document.body, { teamId: t.teamId, selected: peopleOf(t).filter(function (p) { return !!p.email; }) }, function (list) {
+      var emails = list.map(function (p) { return p.email; });
+      t.assignees = list.slice();   // optimistic; the server row replaces it
+      updateTask(t, { assigneeEmails: emails }).then(function () {
+        toast(ref(t) + ': ' + (list.length ? list.length + ' assignee' + (list.length === 1 ? '' : 's') : 'unassigned') + '.');
+      }, function () {});
+    });
+  }
+
+  /* Move to top / bottom of the card's column. Manual order is what makes this visible. */
+  function moveToEdge(t, where) {
+    if (!canEdit()) { toast("You don't have permission to edit issues.", 'err'); return; }
+    var others = S.tasks.filter(function (x) { return x !== t && stageOf(x) === stageOf(t); })
+      .map(function (x) { return Number(x.position) || 0; });
+    var next = where === 'top'
+      ? (others.length ? Math.min.apply(null, others) : 0) - 1
+      : (others.length ? Math.max.apply(null, others) : 0) + 1;
+    S.f.sort = 'manual';
+    S.f.dir = 'asc';
+    savePrefs();
+    updateTask(t, { position: next }).then(function () {
+      toast(ref(t) + ' moved to the ' + (where === 'top' ? 'top' : 'bottom') + ' of its column.');
+    }, function () {});
+  }
+
   function openCardMenu(anchor, t) {
     var cols = columns(sortList(applyState(baseFiltered())));
     var cur = null;
@@ -2623,6 +2772,12 @@
       items.push({ sep: true }, { header: 'Status' });
       STATUSES.forEach(function (s) { items.push({ v: 'stage:' + s.id, label: s.label, checked: stageOf(t) === s.id, disabled: !canEdit() || stageOf(t) === s.id }); });
     }
+    if (canEdit()) {
+      items.push({ sep: true }, { v: 'top', label: 'Move to top' }, { v: 'bottom', label: 'Move to bottom' },
+        { v: 'transfer', label: 'Transfer to others…' });
+      items.push({ sep: true }, { v: t.archivedAt ? 'unarchive' : 'archive', label: t.archivedAt ? 'Restore from archive' : 'Archive' });
+      if (t.projectId) items.push({ v: 'unproject', label: 'Remove from project' });
+    }
     items.push({ sep: true }, { v: 'open', label: 'Open issue' }, { v: 'copy', label: 'Copy link' });
     if (canEdit()) items.push({ v: isClosed(t) ? 'reopen' : 'close', label: isClosed(t) ? 'Reopen issue' : 'Close issue' });
     openMenu(anchor, items, function (v) {
@@ -2633,6 +2788,11 @@
       } else if (v.indexOf('stage:') === 0) moveTo(t, { field: 'stage', value: v.slice(6), label: statusOf(v.slice(6)).label });
       else if (v === 'open') openIssue(t.id);
       else if (v === 'copy') copyLink(t);
+      else if (v === 'top' || v === 'bottom') moveToEdge(t, v);
+      else if (v === 'transfer') openAssigneesDialog(t, anchor);
+      else if (v === 'archive') updateTask(t, { archivedAt: new Date().toISOString() }).then(function () { toast(ref(t) + ' archived. Find archived issues with is:archived.'); }, function () {});
+      else if (v === 'unarchive') updateTask(t, { archivedAt: null }).then(function () { toast(ref(t) + ' restored from the archive.'); }, function () {});
+      else if (v === 'unproject') updateTask(t, { projectId: null, projectCode: '', projectName: '' }).then(function () { toast(ref(t) + ' removed from the project.'); }, function () {});
       else if (v === 'close') moveTo(t, { field: 'stage', value: 'done', label: 'Done' });
       else if (v === 'reopen') moveTo(t, { field: 'stage', value: 'todo', label: 'To Do' });
     }, 'Actions for ' + ref(t));
@@ -4799,7 +4959,7 @@
     if (!fd || fd.ro) return;
     function upd(patch) { updateTask(t, patch).then(null, function () {}); }
     switch (id) {
-      case 'assignees': openPicker(anchor, { teamId: t.teamId, current: t.assigneeEmail }, function (p) { upd(assignPatch(p)); }); return;
+      case 'assignees': openAssigneesDialog(t, anchor); return;
       case 'reviewers': openPicker(anchor, { current: t.reviewerEmail }, function (p) { upd({ reviewerEmail: p ? p.email : '' }); }); return;
       case 'status':
         openListPop(anchor, { title: 'Status', search: false, items: STATUSES.map(function (s) {

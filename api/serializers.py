@@ -1222,6 +1222,7 @@ class EmployeeTaskSerializer(serializers.ModelSerializer):
     targetDate = serializers.DateField(source='target_date', required=False, allow_null=True)
     effort = serializers.FloatField(required=False, allow_null=True, min_value=0, max_value=1000000)
     parentId = serializers.IntegerField(source='parent_id', required=False, allow_null=True)
+    archivedAt = serializers.DateTimeField(source='archived_at', required=False, allow_null=True)
 
     class Meta:
         model = EmployeeTask
@@ -1233,7 +1234,7 @@ class EmployeeTaskSerializer(serializers.ModelSerializer):
             'reviewTeamId', 'reviewTeamName', 'reviewerEmail', 'watchers', 'labels', 'issueType', 'commentCount', 'blockedByIds',
             'attachmentFileName', 'attachmentFileMime', 'attachmentFileData',
             'imageFileName', 'imageFileMime', 'imageFileData', 'rejectReason',
-            'startDate', 'targetDate', 'effort', 'parentId',
+            'startDate', 'targetDate', 'effort', 'parentId', 'archivedAt', 'position',
         ]
         read_only_fields = ['id']
         extra_kwargs = {
@@ -1316,6 +1317,14 @@ class EmployeeTaskSerializer(serializers.ModelSerializer):
             'imageFileMime': instance.image_file_mime or '',
             'imageFileData': instance.image_file_data or '',
             'rejectReason': instance.reject_reason or '',
+            # Every assignee, with their name. Rows saved before multi-assignee
+            # have only the primary person, so that is the fallback.
+            'assignees': ([{'email': l.email, 'name': l.name or l.email}
+                           for l in instance.assignee_links.all()]
+                          or ([{'email': instance.assignee_email, 'name': instance.assignee or instance.assignee_email}]
+                              if instance.assignee_email else [])),
+            'archivedAt': instance.archived_at.strftime(DATETIME_FMT) if instance.archived_at else None,
+            'position': instance.position,
             'createdAt': instance.created_at.strftime(DATETIME_FMT) if instance.created_at else None,
             # Project tracking fields (Task Tracker board). These are declared
             # above but were dropped by this hand-written representation, so

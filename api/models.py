@@ -690,6 +690,11 @@ class EmployeeTask(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    # Archived issues are hidden from the board unless the query asks for them.
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    # Order inside its column (Move to top / bottom); lower sorts first.
+    position = models.IntegerField(default=0)
+
     DONE_STAGES = ('done', 'complete', 'completed', 'closed')
 
     class Meta:
@@ -707,6 +712,21 @@ class EmployeeTask(models.Model):
         if uf is not None and 'stage' in uf and 'closed_at' not in uf:
             kwargs['update_fields'] = list(uf) + ['closed_at']
         super().save(*args, **kwargs)
+
+
+class TaskAssignee(models.Model):
+    """One person assigned to a task. A task may have several (the Task Tracker's
+    "Assigned To" list). The task's own assignee/assignee_email fields hold the
+    first of them, so single-person filters and notifications keep working."""
+    task = models.ForeignKey(EmployeeTask, on_delete=models.CASCADE, related_name='assignee_links')
+    email = models.CharField(max_length=255, db_index=True)
+    name = models.CharField(max_length=255, default='', blank=True)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'employee_task_assignees'
+        unique_together = (('task', 'email'),)
+        ordering = ['id']
 
 
 class TaskComment(models.Model):
