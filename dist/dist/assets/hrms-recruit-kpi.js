@@ -178,7 +178,7 @@
       '#hrms-kpi-overlay{position:fixed;inset:0;background:rgba(10,14,26,0.6);z-index:9900;display:flex;align-items:stretch;justify-content:stretch;padding:0;backdrop-filter:blur(4px);--card:var(--bg2,#fff);--text1:var(--text,#111);--hover:var(--bg3,#f3f4f6)}',
       /* modal — full page */
       '.kpi-modal{background:var(--card,#fff);border-radius:0;width:100%;height:100%;max-width:none;max-height:none;display:flex;flex-direction:column;overflow:hidden;box-shadow:none;border:none}',
-      '#hrms-kpi-overlay .kpi-card{background:var(--bg,#f8fafc)}',
+      '#hrms-kpi-overlay .kpi-card{}',
       /* per-chart filter */
       '#hrms-kpi-overlay .chart-wrapper{position:relative}',
       '.kpi-cf-btn{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:5px;background:var(--bg3,#f3f4f6);border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:4px 9px;font-size:11px;font-weight:600;color:var(--text2,#666);cursor:pointer;z-index:2}',
@@ -241,7 +241,7 @@
       /* cards grid */
       '.kpi-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:16px;row-gap:16px;margin-bottom:20px}',
       '.kpi-card{min-width:0;background:var(--bg2,#f8fafc);border:1.5px solid var(--border,#e5e7eb);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden;transition:transform .2s, box-shadow .2s, border-color .2s;box-sizing:border-box}',
-      '.kpi-card:hover{transform:none!important;border-color:var(--accent,#4f8ef7)!important;box-shadow:0 6px 16px rgba(79,142,247,.22)!important}',
+      '.kpi-card:hover{transform:none!important;border-color:var(--accent,#4f8ef7)!important;box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}',
       '#hrms-kpi-overlay .kpi-card:hover{background:var(--bg,#f8fafc)!important}',
       '.kpi-card::before{content:"";position:absolute;top:0;left:0;right:0;height:4px}',
       '.kpi-card.c-green::before{background:linear-gradient(90deg,#10b981,#34d399)}',
@@ -255,7 +255,7 @@
       /* Recruitment pipeline board: highlight the entire stage column and
          candidate card on hover, not only the card border. */
       '.kanban-col{border:1px solid transparent;transition:border-color .15s ease;}',
-      '.kanban-col:hover{transform:none!important;border-color:var(--accent,#4f8ef7)!important;}',
+      '.kanban-col:hover{transform:none!important;border-color:var(--accent,#4f8ef7)!important;box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}',
       '.kanban-card{transition:border-color .15s ease;}',
       '.kanban-card:hover{transform:none!important;border-color:var(--accent,#4f8ef7)!important;box-shadow:none!important;background:var(--bg2,#141b26)!important;}',
       'body:has(.sidebar a.nav-item.active[href^="/recruit"]) #root .kanban-card:hover{transform:none!important;border-color:var(--accent,#4f8ef7)!important;box-shadow:none!important;background:var(--bg2,#141b26)!important}',
@@ -314,6 +314,8 @@
       '@media(max-width:768px){.kpi-two{grid-template-columns:minmax(0,1fr)}.kpi-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}',
       '@media(max-width:480px){.kpi-cards{grid-template-columns:minmax(0,1fr)}}',
       '.chart-wrapper{background:var(--bg2,#f8fafc);border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:16px;box-sizing:border-box}',
+      /* hover state for the chart wrapper */
+      '.chart-wrapper:hover{border-color:var(--accent,#6366f1);box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent)}',
       /* trigger button */
       /* --card and --text1 are names this app's palette never defined, so the pill
          always fell through to the #fff/#111 fallbacks and rendered light on the
