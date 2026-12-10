@@ -874,11 +874,11 @@
     display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important; margin-bottom: 12px !important;
   }
-  body #hrms-hris-root .hp-tile { padding: 10px !important; gap: 9px !important; min-width: 0; }
+  body #hrms-hris-root .hp-tile { padding: 12px 10px 10px !important; min-width: 0; }
   body #hrms-hris-root .hp-tile > div:last-child { min-width: 0; }
-  body #hrms-hris-root .hp-tile-ic { width: 34px !important; height: 34px !important; border-radius: 9px !important; }
-  body #hrms-hris-root .hp-tile-ic svg { width: 19px; height: 19px; }
-  body #hrms-hris-root .hp-tl { font-size: 10.5px !important; }
+  body #hrms-hris-root .hp-tile > .hp-tile-ic { width: 16px !important; height: 16px !important; top: 10px !important; right: 10px !important; }
+  body #hrms-hris-root .hp-tile > .hp-tile-ic svg { width: 16px; height: 16px; }
+  body #hrms-hris-root .hp-tl { font-size: 10.5px !important; margin-bottom: 5px !important; padding-right: 22px !important; }
   body #hrms-hris-root .hp-tv { font-size: 18px !important; line-height: 1.2 !important; margin: 1px 0 !important; }
   body #hrms-hris-root .hp-ts { font-size: 10.5px !important; line-height: 1.3 !important; overflow-wrap: anywhere; }
 
@@ -1387,6 +1387,11 @@ body .hrms-dir-pagination .hrms-dir-page-btn { min-width: 44px !important; paddi
    the title to the top and the table to the bottom, leaving a big empty gap between them.
    Only cards that hold a chart keep the spread-out layout. */
 .grid-2 .card:not(:has(.chart-bars)) { justify-content: flex-start !important; }
+/* The one exception: Resume Scoring's empty Match Score box. Its "Upload a PDF or paste a
+   resume..." message and icon (and the "AI scoring..." spinner that replaces them) sit in the
+   middle of the box, not at the top. The rule above was overriding the centering that
+   theme-overrides.css sets for this card, so it is restated here with a stronger selector. */
+.grid-2 > .card[style*="min-height: 340px"]:not(:has(.chart-bars)) { justify-content: center !important; align-items: center !important; }
 
 /* Room for the floating buttons.
    The AI bot (bottom-right, 24px up, 52px tall) and the Guide pill beside it (28px up) are fixed

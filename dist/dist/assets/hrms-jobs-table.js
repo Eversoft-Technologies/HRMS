@@ -247,6 +247,8 @@
       R + ' .jt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px;}',
       R + ' .jt-count{color:var(--text3,#8a9bb8);font-size:12px;}',
       R + ' .jt-search{flex:1;min-width:200px;max-width:280px;background:var(--bg3,#1e293b);border:1px solid var(--border2,#334155);border-radius:9px;padding:9px 12px;color:var(--text,#f8fafc);font:inherit;font-size:13px;}',
+      /* hover state for the jt-search */
+      R + ' .jt-search:hover{box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}',
       /* phones: the same stacked, full-width layout Bench Sales uses */
       '@media(max-width:768px){' + R + ' .jt-search{max-width:none;width:100%;}' +
         R + ' .jt-bar>.jt-btn,' + R + ' .jt-bar>div>.jt-btn{flex:1 1 auto;width:100%;justify-content:center;}' +
