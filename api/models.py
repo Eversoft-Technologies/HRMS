@@ -235,6 +235,12 @@ class InterviewRecording(models.Model):
     video_url = models.CharField(max_length=500, null=True, blank=True)      # direct streaming URL
     video_size = models.BigIntegerField(default=0, null=True, blank=True)    # file size in bytes
     video_mime = models.CharField(max_length=100, null=True, blank=True)     # video/mp4 or video/webm
+    client_upload_id = models.UUIDField(null=True, blank=True, unique=True)
+    upload_bytes = models.PositiveBigIntegerField(null=True, blank=True)
+    video_status = models.CharField(max_length=16, default='pending', choices=[
+        ('pending', 'Pending upload'), ('ready', 'Ready'), ('failed', 'Upload failed'),
+    ])
+    video_error = models.CharField(max_length=255, default='', blank=True)
     thumbnail_file = models.CharField(max_length=500, null=True, blank=True) # relative path to poster thumbnail
     transcript = models.TextField(null=True, blank=True)
     responses = models.JSONField(null=True, blank=True)
