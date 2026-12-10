@@ -7574,7 +7574,7 @@ def tasks(request):
     if request.method == 'GET':
         qs = (EmployeeTask.objects.all()
               .select_related('team', 'project', 'milestone', 'review_team', 'parent')
-              .prefetch_related('blocked_by')
+              .prefetch_related('blocked_by', 'assignee_links')
               .annotate(comment_count=Count('comments', filter=Q(comments__comment_type='comment'))))
         # A caller holding the plain 'Employee' role sees only their own
         # perspective: tasks assigned to them, created by them, or naming them
@@ -7583,6 +7583,7 @@ def tasks(request):
         own = _employee_caller_email(request)
         if own:
             qs = qs.filter(Q(assignee_email__iexact=own)
+                           | Q(id__in=_assignee_task_ids(own))
                            | Q(created_by__iexact=own)
                            | Q(reviewer_email__iexact=own))
         assignee = request.GET.get('assignee')
@@ -7590,7 +7591,8 @@ def tasks(request):
             qs = qs.filter(assignee=assignee)
         assignee_email = norm_email(request.GET.get('assigneeEmail'))
         if assignee_email:
-            qs = qs.filter(assignee_email=assignee_email)
+            qs = qs.filter(Q(assignee_email=assignee_email)
+                           | Q(id__in=_assignee_task_ids(assignee_email)))
         stage = request.GET.get('stage')
         if stage:
             qs = qs.filter(stage=stage)
@@ -7616,6 +7618,13 @@ def tasks(request):
             return err(f'{label} exceeds the 50 MB limit')
     if not body.get('taskCode'):
         body = {**body, 'taskCode': f'TASK-{int(local_now().timestamp() * 1000)}'}
+    multi = None
+    if isinstance(body.get('assigneeEmails'), list):
+        multi, why = _assignee_entries(body.get('assigneeEmails'))
+        if why:
+            return err(why)
+        if multi:
+            body = {**body, 'assigneeEmail': multi[0][0], 'assignee': multi[0][1]}
     if body.get('assigneeEmail'):
         # The picker only offers registered users; hold the API to the same
         # rule so a hand-built request cannot assign a task to a stranger.
@@ -7644,6 +7653,8 @@ def tasks(request):
     if not serializer.is_valid():
         return serializer_err(serializer)
     obj = serializer.save(team=team, team_lead_email=lead_email)
+    _sync_task_assignees(obj, multi if multi is not None
+                         else ([(obj.assignee_email, obj.assignee)] if obj.assignee_email else []))
     # Assignee + @mentions in the title/description: in-app and email, once
     # per person (api/task_notify.py).
     from . import task_notify
@@ -7663,6 +7674,13 @@ def task_detail(request, pk):
         obj.delete()
         return Response({'ok': True})
     body = dict(request.data or {})
+    multi = None
+    if isinstance(body.get('assigneeEmails'), list):
+        multi, why = _assignee_entries(body.get('assigneeEmails'))
+        if why:
+            return err(why)
+        body['assigneeEmail'] = multi[0][0] if multi else ''
+        body['assignee'] = multi[0][1] if multi else ''
     # Re-assigned through the picker: the new assignee must be a registered,
     # active user. An unchanged email is left alone, so a task whose assignee
     # was later disabled can still have its other fields edited.
@@ -7718,6 +7736,17 @@ def task_detail(request, pk):
     from . import task_notify
     before = task_notify.snapshot(obj)
     serializer.save(**save_kw)
+    if multi is not None:
+        before_emails = set(obj.assignee_links.values_list('email', flat=True))
+        _sync_task_assignees(obj, multi)
+        for e, _n in multi:
+            if e not in before_emails and e != norm_email(_employee_caller_email(request) or ''):
+                create_notification(e, 'Task Assigned',
+                                    f'You were assigned "{obj.title}".', 'info',
+                                    focus_link('/employees/tasks', obj.title))
+    elif obj.assignee_email and not obj.assignee_links.filter(email=obj.assignee_email).exists():
+        # Rows from before multi-assignee: the single person becomes the first link.
+        _sync_task_assignees(obj, [(obj.assignee_email, obj.assignee)])
     if 'projectId' in body:
         # Project fields belong to one project: values of the old one go.
         from .models import TaskFieldValue
@@ -7742,7 +7771,50 @@ def task_detail(request, pk):
     return Response(EmployeeTaskSerializer(obj).data)
 
 
-# --- Work Submissions ------------------------------------------------------
+# --- Task assignees (several people per issue) -------------------------------
+def _assignee_task_ids(email):
+    """Subquery of task ids the given person is assigned to (any position)."""
+    from .models import TaskAssignee
+    return TaskAssignee.objects.filter(email__iexact=email).values('task_id')
+
+
+def _assignee_entries(emails):
+    """Validate a list of emails as registered, active users.
+
+    Returns ``([(email, name), ...], error)``. Duplicates are dropped, and the
+    order given is kept (the first person is the primary assignee)."""
+    out, seen = [], set()
+    for raw in emails or []:
+        e = norm_email(raw)
+        if not e or e in seen:
+            continue
+        user = AppUser.objects.filter(email=e, status='active').first()
+        if not user:
+            return [], 'Assigned To must be a registered employee'
+        seen.add(e)
+        out.append((norm_email(user.email), user.full_name or user.email))
+    return out, ''
+
+
+def _sync_task_assignees(obj, entries):
+    """Make the task's assignees exactly ``entries`` [(email, name)].
+
+    The first entry is also written to the task's own assignee/assignee_email,
+    which the filters, the board and notifications read as the primary person."""
+    from .models import TaskAssignee
+    wanted = [e for e, _ in entries]
+    obj.assignee_links.exclude(email__in=wanted).delete()
+    have = set(obj.assignee_links.values_list('email', flat=True))
+    for e, n in entries:
+        if e not in have:
+            TaskAssignee.objects.create(task=obj, email=e, name=n)
+    first_email, first_name = entries[0] if entries else ('', '')
+    if (obj.assignee_email or '', obj.assignee or '') != (first_email, first_name):
+        EmployeeTask.objects.filter(pk=obj.pk).update(assignee=first_name, assignee_email=first_email)
+        obj.assignee, obj.assignee_email = first_name, first_email
+
+
+# --- Work Submissions ------------------------------------------------
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'employee.view', 'POST': 'employee.create'}, or_self=True)
 def submissions(request):
