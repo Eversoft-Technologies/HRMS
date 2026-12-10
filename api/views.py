@@ -2618,17 +2618,58 @@ def user_detail(request, email):
     return Response({'ok': True})
 
 
+def _employee_display_name(profile):
+    return f'{profile.first_name} {profile.last_name}'.strip()
+
+
+def _resolve_manager(raw):
+    """Turn the Manager entry into ``(display name, manager email)``.
+
+    HR may type a manager's email or an existing employee's name. An email, or a
+    name that matches exactly one directory employee, links the record to that
+    person through ``managerEmail``. Anything else is kept as typed, unlinked.
+    """
+    text = str(raw or '').strip()
+    if not text:
+        return '', ''
+    if '@' in text:
+        mail = norm_email(text)
+        prof = UserProfile.objects.filter(email__iexact=mail).first()
+        return (_employee_display_name(prof) if prof else '') or mail, mail
+    wanted = text.lower()
+    matches = [p for p in UserProfile.objects.filter(directory_entry__isnull=False)
+               if _employee_display_name(p).lower() == wanted]
+    if len(matches) == 1:
+        return _employee_display_name(matches[0]), matches[0].email
+    return text, ''
+
+
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'employee.view', 'POST': 'employee.create'})
 def employees(request):
     """List and create employee profiles used by the HR employee directory."""
+    from decimal import Decimal, InvalidOperation
+    from django.db.models.functions import Lower
+
     if request.method == 'GET':
         profiles = UserProfile.objects.filter(
             directory_entry__isnull=False,
         ).order_by('first_name', 'last_name', 'email')
         data = UserProfileSerializer(profiles, many=True).data
+        # One query for every listed employee's compensation rows, newest first,
+        # keeping the latest per lowercase email. The old code ran one query per
+        # employee inside this loop (N+1).
+        emails = {str(item.get('email') or '').strip().lower() for item in data} - {''}
+        latest_comp = {}
+        if emails:
+            comp_rows = (EmployeeCompensation.objects
+                         .annotate(email_key=Lower('email'))
+                         .filter(email_key__in=emails)
+                         .order_by('email_key', '-effective_from', '-id'))
+            for comp in comp_rows:
+                latest_comp.setdefault(comp.email_key, comp)
         for item in data:
-            comp = EmployeeCompensation.objects.filter(email__iexact=item.get('email', '')).order_by('-effective_from').first()
+            comp = latest_comp.get(str(item.get('email') or '').strip().lower())
             if comp:
                 # Identifiers are masked on the server; the full value only via
                 # the audited POST /api/sensitive/compensation/<id>/reveal.
@@ -2653,6 +2694,36 @@ def employees(request):
     if EmployeeDirectoryEntry.objects.filter(profile__email__iexact=email).exists():
         return err('An employee with this email already exists', 409)
 
+    # Everything that can be refused is checked before the first write, so a
+    # rejected request leaves no half-created profile behind.
+    create_account = bool(body.get('createAccount'))
+    login_serializer = None
+    if create_account:
+        password = str(body.get('password') or '')
+        if not password:
+            return err('password is required when createAccount is true')
+        if AppUser.objects.filter(email__iexact=email).exists():
+            return err('A login with this email already exists', 409)
+        login_serializer = AppUserSerializer(data={
+            'name': full_name, 'email': email, 'password': password,
+            'role': 'employee', 'status': 'active',
+        })
+        if not login_serializer.is_valid():
+            return serializer_err(login_serializer)
+
+    # A blank CTC means "not known yet": no compensation row is created (the
+    # old code silently booked the Rs 2,40,000 fallback). A value of zero or a
+    # non-number is treated the same way.
+    ctc_text = str(body.get('annualCtc', body.get('salary')) or '').replace(',', '').strip()
+    ctc_value = None
+    if ctc_text:
+        try:
+            ctc_value = Decimal(ctc_text)
+        except InvalidOperation:
+            ctc_value = None
+
+    manager_name, manager_email = _resolve_manager(body.get('manager') or body.get('managerEmail'))
+
     name_parts = full_name.split()
     data = {
         'email': email,
@@ -2661,11 +2732,12 @@ def employees(request):
         'lastName': ' '.join(name_parts[1:]),
         'department': str(body.get('department') or '').strip(),
         'designation': str(body.get('jobTitle') or '').strip(),
-        'manager': str(body.get('manager') or '').strip(),
+        'manager': manager_name,
+        'managerEmail': manager_email,
         'level': str(body.get('level') or 'L4').strip(),
         'employmentType': str(body.get('employmentType') or body.get('type') or 'Full-time').strip(),
         'location': str(body.get('location') or '').strip(),
-        'annualCtc': body.get('annualCtc', body.get('salary')) or None,
+        'annualCtc': ctc_text or None,
         'startDate': body.get('startDate') or None,
     }
     profile = UserProfile.objects.filter(email__iexact=email).first()
@@ -2673,10 +2745,7 @@ def employees(request):
                   if profile else UserProfileSerializer(data=data))
     if not serializer.is_valid():
         return serializer_err(serializer)
-    profile = serializer.save()
-    EmployeeDirectoryEntry.objects.get_or_create(profile=profile)
 
-    # Automatically generate Indian Payroll Compensation record
     from api.services.payroll_service import sync_employee_compensation
     from .sensitive import clean_incoming
     # A masked value (e.g. a form re-submitting what it was shown) keeps the
@@ -2690,21 +2759,47 @@ def employees(request):
     except Exception as e:
         detail = getattr(e, 'detail', None)
         return err(str(detail[0] if isinstance(detail, list) and detail else e))
-    sync_employee_compensation(
-        email=email,
-        annual_ctc=body.get('annualCtc', body.get('salary')),
-        employee_code=data.get('employeeId', ''),
-        start_date=data.get('startDate'),
-        pan_number=_ids['pan_number'],
-        uan_number=_ids['uan_number'],
-        pf_account_number=_ids['pf_account_number'],
-        bank_name=body.get('bankName', ''),
-        bank_account_number=_ids['bank_account_number'],
-        designation=data.get('designation', ''),
-        department=data.get('department', '')
-    )
 
-    return Response(serializer.data, status=201)
+    with transaction.atomic():
+        profile = serializer.save()
+        EmployeeDirectoryEntry.objects.get_or_create(profile=profile)
+
+        if ctc_value is not None and ctc_value > 0:
+            sync_employee_compensation(
+                email=email,
+                annual_ctc=ctc_text,
+                employee_code=data.get('employeeId', ''),
+                start_date=data.get('startDate'),
+                pan_number=_ids['pan_number'],
+                uan_number=_ids['uan_number'],
+                pf_account_number=_ids['pf_account_number'],
+                bank_name=body.get('bankName', ''),
+                bank_account_number=_ids['bank_account_number'],
+                designation=data.get('designation', ''),
+                department=data.get('department', '')
+            )
+
+        if login_serializer is not None:
+            # Optional one-step login: an ordinary 'employee' login, sharing the
+            # employee ID with the profile. A named access profile (roleName) is
+            # applied only to callers who may manage settings, so HR cannot hand
+            # out roles it does not hold. Super Admin is never assignable here.
+            emp_id = profile.employee_id or generate_next_employee_id()
+            if profile.employee_id != emp_id:
+                UserProfile.objects.filter(pk=profile.pk).update(employee_id=emp_id)
+                profile.employee_id = emp_id
+            created = login_serializer.save(employee_id=emp_id)
+            role_name = str(body.get('roleName') or '').strip().lower()
+            can_set_role, _, _ = check_perm(request, 'settings.manage')
+            if can_set_role and role_name and role_name != 'super admin':
+                rbac_role = next((r for r in Role.objects.filter(is_active=True)
+                                  if r.name.strip().lower() == role_name), None)
+                if rbac_role:
+                    created.role_ref = rbac_role
+                    created.role = _legacy_from_role(rbac_role.name)
+                    created.save(update_fields=['role_ref', 'role'])
+
+    return Response(UserProfileSerializer(profile).data, status=201)
 
 
 # ---------------------------------------------------------------------------
