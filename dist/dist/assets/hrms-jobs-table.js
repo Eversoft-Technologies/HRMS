@@ -430,7 +430,7 @@
         '<span class="jt-count" id="jt-count"></span>' +
       '</div>' +
       '<div class="jt-wrap"><table class="jt-table"><thead id="jt-thead"></thead><tbody id="jt-tbody"></tbody></table></div>' +
-      '<div class="jt-pg" id="jt-pg"></div>';
+      '<div id="jt-pg"></div>';
     root.querySelector('#jt-search').addEventListener('input', function (e) { state.search = e.target.value; state.page = 1; renderTable(); });
     root.querySelector('#jt-export').addEventListener('click', function (e) { e.stopPropagation(); toggleExportMenu(e.currentTarget); });
     root.querySelector('#jt-editfilters').addEventListener('click', openFiltersDrawer);
@@ -485,19 +485,16 @@
     var pg = document.getElementById('jt-pg'); if (!pg) return;
     if (!total) { pg.innerHTML = ''; return; }   // the toolbar count already says '0 of N jobs'
     var from = start + 1, to = start + shown;
-    var nums = [], p = state.page;
-    var lo = Math.max(1, p - 2), hi = Math.min(pages, lo + 4); lo = Math.max(1, hi - 4);
-    for (var i = lo; i <= hi; i++) nums.push(i);
-    pg.innerHTML =
-      '<span>' + from + '–' + to + ' of ' + total + '</span>' +
-      '<span class="jt-pgspacer"></span>' +
-      '<button data-pg="first"' + (p <= 1 ? ' disabled' : '') + '>«</button>' +
-      '<button data-pg="prev"' + (p <= 1 ? ' disabled' : '') + '>‹</button>' +
-      nums.map(function (n) { return '<button data-pg="' + n + '"' + (n === p ? ' class="cur"' : '') + '>' + n + '</button>'; }).join('') +
-      '<button data-pg="next"' + (p >= pages ? ' disabled' : '') + '>›</button>' +
-      '<button data-pg="last"' + (p >= pages ? ' disabled' : '') + '>»</button>' +
-      '<select id="jt-psize">' + PAGE_SIZES.map(function (s) { return '<option' + (s === state.pageSize ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
-      '<span>per page</span>';
+    var p = state.page;
+    // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+    pg.innerHTML = '<div class="hrms-dir-pagination hrms-pg-split">' +
+      '<div class="hrms-pg-count">' + from + '\u2013' + to + ' of ' + total + '</div>' +
+      '<div class="hrms-dir-pagination-controls">' +
+        '<label class="hrms-dir-page-size"><select id="jt-psize" aria-label="Rows per page">' + PAGE_SIZES.map(function (s) { return '<option value="' + s + '"' + (s === state.pageSize ? ' selected' : '') + '>' + s + ' / page</option>'; }).join('') + '</select></label>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="prev" aria-label="Previous page"' + (p <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<span class="hrms-dir-page-current" aria-current="page">' + p + '</span>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="next" aria-label="Next page"' + (p >= pages ? ' disabled' : '') + '>Next</button>' +
+      '</div></div>';
     pg.querySelectorAll('[data-pg]').forEach(function (b) {
       b.addEventListener('click', function () {
         var v = b.getAttribute('data-pg');

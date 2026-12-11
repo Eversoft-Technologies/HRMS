@@ -990,6 +990,10 @@ class EmployeeAttendanceSerializer(serializers.ModelSerializer):
                     else:
                         display_late = 0
                         display_status = 'present'
+            # A day closed short of the half-day threshold (attendance_ext/day_status.py)
+            # stays a half-day; the check-in-vs-shift rule above only decides late / present.
+            if instance.status == 'half-day' and instance.check_out:
+                display_status = 'half-day'
 
         return {
             'id': instance.id,

@@ -891,7 +891,7 @@
       '</div>' +
       '<div class="cc-mobile-hint"><span>⟵ Swipe table horizontally to view scores &amp; actions ⟶</span></div>' +
       '<div class="cc-wrap"><table class="cc-table"><thead id="cc-thead"></thead><tbody id="cc-tbody"></tbody></table></div>' +
-      '<div class="cc-pg" id="cc-pg"></div>';
+      '<div id="cc-pg"></div>';
     root.querySelector('#cc-search').addEventListener('input', function (e) { state.search = e.target.value; state.page = 1; renderTable(); });
     root.querySelector('#cc-export').addEventListener('click', function (e) { e.stopPropagation(); toggleExportMenu(e.currentTarget); });
     root.querySelector('#cc-filters').addEventListener('click', openFiltersDrawer);
@@ -1045,19 +1045,15 @@
     var pg = document.getElementById('cc-pg'); if (!pg) return;
     if (!total) { pg.innerHTML = '<span>' + (state.loaded ? '0 candidates' : '') + '</span>'; return; }
     var from = start + 1, to = start + shown, p = state.page;
-    var lo = Math.max(1, p - 2), hi = Math.min(pages, lo + 4); lo = Math.max(1, hi - 4);
-    var nums = []; for (var i = lo; i <= hi; i++) nums.push(i);
-    pg.innerHTML =
-      '<span>' + from + '–' + to + ' of ' + total + '</span>' +
-      '<span class="cc-pgspacer"></span>' +
-      '<button data-pg="first"' + (p <= 1 ? ' disabled' : '') + '>«</button>' +
-      '<button data-pg="prev"' + (p <= 1 ? ' disabled' : '') + '>‹</button>' +
-      nums.map(function (n) { return '<button data-pg="' + n + '"' + (n === p ? ' class="cur"' : '') + '>' + n + '</button>'; }).join('') +
-      '<button data-pg="next"' + (p >= pages ? ' disabled' : '') + '>›</button>' +
-      '<button data-pg="last"' + (p >= pages ? ' disabled' : '') + '>»</button>' +
-      '<span class="cc-psizes">' + PAGE_SIZES.map(function (s) { return '<button data-ps="' + s + '"' + (s === state.pageSize ? ' class="cur"' : '') + '>' + s + '</button>'; }).join('') + '</span>' +
-      '<select id="cc-psize">' + PAGE_SIZES.map(function (s) { return '<option' + (s === state.pageSize ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
-      '<span>per page</span>';
+    // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+    pg.innerHTML = '<div class="hrms-dir-pagination hrms-pg-split">' +
+      '<div class="hrms-pg-count">' + from + '\u2013' + to + ' of ' + total + '</div>' +
+      '<div class="hrms-dir-pagination-controls">' +
+        '<label class="hrms-dir-page-size"><select id="cc-psize" aria-label="Rows per page">' + PAGE_SIZES.map(function (s) { return '<option value="' + s + '"' + (s === state.pageSize ? ' selected' : '') + '>' + s + ' / page</option>'; }).join('') + '</select></label>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="prev" aria-label="Previous page"' + (p <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<span class="hrms-dir-page-current" aria-current="page">' + p + '</span>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="next" aria-label="Next page"' + (p >= pages ? ' disabled' : '') + '>Next</button>' +
+      '</div></div>';
     pg.querySelectorAll('[data-pg]').forEach(function (b) {
       b.addEventListener('click', function () {
         var v = b.getAttribute('data-pg');

@@ -215,7 +215,8 @@
     }).join('');
   }
 
-  var PAGE_SIZE = 8;
+  var PAGE_SIZES = [10, 25, 50];
+  var PAGE_SIZE = 10;   // chosen with the "N / page" select
   function pageOf() {
     var total = state.list.length, pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     var page = Math.min(Math.max(1, state.page || 1), pages);
@@ -225,12 +226,13 @@
   }
   function pagerHtml() {
     var pg = pageOf();
-    if (pg.total <= PAGE_SIZE) return '';
-    var nums = '';
-    for (var n = 1; n <= pg.pages; n++) nums += '<button type="button" data-cr-page="' + n + '"' + (n === pg.page ? ' class="on" aria-current="page"' : '') + '>' + n + '</button>';
-    return '<div class="cr-pager"><div class="cr-pager-info">Showing <b>' + (pg.from + 1) + '–' + pg.to + '</b> of <b>' + pg.total + '</b> applications</div>' +
-      '<div class="cr-pager-nav"><button type="button" data-cr-page="' + (pg.page - 1) + '"' + (pg.page <= 1 ? ' disabled' : '') + '>Prev</button>' + nums +
-      '<button type="button" data-cr-page="' + (pg.page + 1) + '"' + (pg.page >= pg.pages ? ' disabled' : '') + '>Next</button></div></div>';
+    if (pg.total <= PAGE_SIZES[0]) return '';
+    // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+    return '<div class="hrms-dir-pagination hrms-pg-split"><div class="hrms-pg-count">Showing <b>' + (pg.from + 1) + '–' + pg.to + '</b> of <b>' + pg.total + '</b> applications</div>' +
+      '<div class="hrms-dir-pagination-controls"><label class="hrms-dir-page-size"><select data-cr-size aria-label="Rows per page">' + PAGE_SIZES.map(function (n) { return '<option value="' + n + '"' + (n === PAGE_SIZE ? ' selected' : '') + '>' + n + ' / page</option>'; }).join('') + '</select></label>' +
+      '<button type="button" class="hrms-dir-page-btn" aria-label="Previous page" data-cr-page="' + (pg.page - 1) + '"' + (pg.page <= 1 ? ' disabled' : '') + '>Prev</button>' +
+      '<span class="hrms-dir-page-current" aria-current="page">' + pg.page + '</span>' +
+      '<button type="button" class="hrms-dir-page-btn" aria-label="Next page" data-cr-page="' + (pg.page + 1) + '"' + (pg.page >= pg.pages ? ' disabled' : '') + '>Next</button></div></div>';
   }
   function draw(box, d) {
       box.innerHTML = '<table class="cr-table"><thead><tr><th>Applicant</th><th>Job</th><th>Source</th><th>Status</th><th>Score</th><th>Applied</th></tr></thead><tbody>' +
@@ -248,6 +250,13 @@
         var open = function () { SC.go(BASE + '/' + tr.getAttribute('data-id')); };
         tr.addEventListener('click', open);
         tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+      box.querySelectorAll('[data-cr-size]').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+          var n = parseInt(sel.value, 10);
+          if (PAGE_SIZES.indexOf(n) === -1) return;
+          PAGE_SIZE = n; state.page = 1; draw(box, d);
+        });
       });
       box.querySelectorAll('[data-cr-page]').forEach(function (b) {
         b.addEventListener('click', function () {

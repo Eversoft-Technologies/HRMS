@@ -58,7 +58,8 @@
     selectedPaymentIds: [],
   };
 
-  var PAGE_SIZE = 8;
+  var PAGE_SIZES = [10, 25, 50];
+  var PAGE_SIZE = 10;   // chosen with the "N / page" select (all payroll lists share it)
 
   function pageOf(key, list) {
     list = list || [];
@@ -72,19 +73,40 @@
   }
 
   function pagerHtml(key, pg, noun) {
-    if (!pg || pg.total <= PAGE_SIZE) return '';
-    var nums = '';
-    for (var n = 1; n <= pg.pages; n++) {
-      nums += '<button type="button" data-pr-page="' + n + '" data-pr-list="' + key + '"' +
-        (n === pg.page ? ' class="on" aria-current="page"' : '') + '>' + n + '</button>';
-    }
-    return '<div class="pr-pager">' +
-      '<div class="pr-pager-info">Showing <b>' + (pg.from + 1) + '–' + pg.to + '</b> of <b>' + pg.total + '</b> ' + noun + '</div>' +
-      '<div class="pr-pager-nav">' +
-      '<button type="button" data-pr-page="' + (pg.page - 1) + '" data-pr-list="' + key + '"' + (pg.page <= 1 ? ' disabled' : '') + '>Prev</button>' +
-      nums +
-      '<button type="button" data-pr-page="' + (pg.page + 1) + '" data-pr-list="' + key + '"' + (pg.page >= pg.pages ? ' disabled' : '') + '>Next</button>' +
+    if (!pg || pg.total <= PAGE_SIZES[0]) return '';
+    // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+    return '<div class="hrms-dir-pagination hrms-pg-split">' +
+      '<div class="hrms-pg-count">Showing <b>' + (pg.from + 1) + '–' + pg.to + '</b> of <b>' + pg.total + '</b> ' + noun + '</div>' +
+      '<div class="hrms-dir-pagination-controls">' +
+      '<label class="hrms-dir-page-size"><select data-pr-size aria-label="Rows per page">' + PAGE_SIZES.map(function (n) { return '<option value="' + n + '"' + (n === PAGE_SIZE ? ' selected' : '') + '>' + n + ' / page</option>'; }).join('') + '</select></label>' +
+      '<button type="button" class="hrms-dir-page-btn" aria-label="Previous page" data-pr-page="' + (pg.page - 1) + '" data-pr-list="' + key + '"' + (pg.page <= 1 ? ' disabled' : '') + '>Prev</button>' +
+      '<span class="hrms-dir-page-current" aria-current="page">' + pg.page + '</span>' +
+      '<button type="button" class="hrms-dir-page-btn" aria-label="Next page" data-pr-page="' + (pg.page + 1) + '" data-pr-list="' + key + '"' + (pg.page >= pg.pages ? ' disabled' : '') + '>Next</button>' +
       '</div></div>';
+  }
+
+  /* The open tab lives in the URL (?tab=runs) so a refresh, a shared link or the back
+     button lands on the same tab. The Dashboard tab is the default and keeps a clean URL. */
+  var TAB_IDS = ['dashboard', 'wizard', 'runs', 'compensations', 'structures', 'payslips', 'approvals', 'payments', 'reports'];
+  var tabRestored = false;
+  function restoreTab() {
+    if (tabRestored) return;
+    tabRestored = true;
+    try {
+      var t = new URLSearchParams(location.search).get('tab');
+      if (t && TAB_IDS.indexOf(t) !== -1) state.activeTab = t;
+    } catch (_) {}
+  }
+  function rememberTab() {
+    try {
+      if (!isPayrollRoute()) return;
+      var q = new URLSearchParams(location.search);
+      var cur = q.get('tab') || 'dashboard';
+      if (cur === state.activeTab) return;
+      if (state.activeTab && state.activeTab !== 'dashboard') q.set('tab', state.activeTab); else q.delete('tab');
+      var qs = q.toString();
+      history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    } catch (_) {}
   }
 
   function isPayrollRoute() {
@@ -377,6 +399,7 @@
   function render() {
     var root = document.getElementById(ID.root);
     if (!root) return;
+    restoreTab();
 
     var html = [];
     html.push('<div class="pr-header">');
@@ -433,6 +456,7 @@
     }
 
     root.innerHTML = html.join('\n');
+    rememberTab();
     labelTableCells(root);
     bindEvents(root);
     if (state.activeTab === 'dashboard') {
@@ -493,7 +517,12 @@
     out.push('  <div class="pr-table-wrap"><table class="pr-table">');
     out.push('    <thead><tr><th>Period</th><th>Status</th><th>Employees</th><th>Net Disbursed</th><th>Created Date</th><th>Action</th></tr></thead><tbody>');
 
-    var recents = (d.recent_runs && d.recent_runs.length) ? d.recent_runs : state.runs.slice(0, 5);
+    // Newest first, a page at a time (same pager as the rest of the site).
+    var recentsAll = ((state.runs && state.runs.length) ? state.runs : (d.recent_runs || [])).slice().sort(function (a, b) {
+      return String(b.period_label || '').localeCompare(String(a.period_label || ''));
+    });
+    var recentsPg = pageOf('dashboard', recentsAll);
+    var recents = recentsPg.items;
     if (!recents.length) {
       out.push('<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--text2);">No payroll runs executed yet. Click "Process Payroll Wizard" to generate.</td></tr>');
     } else {
@@ -510,6 +539,7 @@
       });
     }
     out.push('  </tbody></table></div>');
+    out.push(pagerHtml('dashboard', recentsPg, 'pay runs'));
     out.push('</div>');
 
     return out.join('\n');
@@ -1246,6 +1276,17 @@
           state.wizardStep = 6;
           render();
         });
+      });
+    });
+
+    // Rows-per-page select (shared by every payroll list)
+    root.querySelectorAll('[data-pr-size]').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        var n = parseInt(sel.value, 10);
+        if (PAGE_SIZES.indexOf(n) === -1) return;
+        PAGE_SIZE = n;
+        Object.keys(state.pages).forEach(function (k) { state.pages[k] = 1; });
+        render();
       });
     });
 
