@@ -290,6 +290,8 @@
       '.hrms-filter-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }',
       '.hrms-search-box { position: relative; display: inline-flex; align-items: center; min-width: 260px; max-width: 380px; flex: 1; }',
       '.hrms-search-box input { width: 100%; padding: 8px 36px 8px 34px; font-size: 13px; border: 1px solid var(--border2); border-radius: 10px; background: var(--bg3); color: var(--text); outline: none; transition: all 0.2s ease; }',
+      /* hover state for the hrms-search-box */
+      '.hrms-search-box:hover input { border-color: #6366f1; background: var(--bg2); }',
       '.hrms-search-box input:focus { border-color: #6366f1; background: var(--bg2); box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15); }',
       '.hrms-search-icon { position: absolute; left: 11px; font-size: 13px; color: var(--text3); pointer-events: none; }',
       '.hrms-clear-search { position: absolute; right: 10px; cursor: pointer; color: var(--text3); font-size: 13px; border: none; background: transparent; padding: 2px 4px; border-radius: 4px; }',

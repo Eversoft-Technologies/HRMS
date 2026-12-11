@@ -565,6 +565,8 @@ class InterviewRecordingSerializer(serializers.ModelSerializer):
     """Recording metadata (the list/create shape). The heavy ``recording_data``
     base64 blob is write-only here; the detail view adds it back explicitly."""
     candidateName = serializers.CharField(source='candidate_name')
+    clientUploadId = serializers.UUIDField(source='client_upload_id', required=False,
+                                           allow_null=True, write_only=True)
     candidateEmail = serializers.CharField(source='candidate_email', required=False, allow_blank=True, default='')
     totalScore = serializers.IntegerField(source='total_score', required=False, default=0)
     techScore = serializers.IntegerField(source='tech_score', required=False, default=0)
@@ -580,7 +582,7 @@ class InterviewRecordingSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'candidateName', 'candidateEmail', 'role', 'duration', 'verdict',
             'totalScore', 'techScore', 'commScore', 'integrityScore',
-            'transcript', 'responses', 'recordingData',
+            'transcript', 'responses', 'recordingData', 'clientUploadId',
             'aiEvaluation', 'executiveSummary', 'round2Questions',
         ]
         read_only_fields = ['id']
@@ -612,6 +614,8 @@ class InterviewRecordingSerializer(serializers.ModelSerializer):
                 'integrityScore': instance.integrity_score,
                 'hasVideo': bool(has_video),
                 'hasRecording': bool(has_recording),
+                'videoStatus': 'ready' if has_video else instance.video_status,
+                'videoError': '' if has_video else instance.video_error,
                 'videoUrl': f"/api/interview-recordings/{instance.id}/video" if has_video else None,
                 'thumbnailUrl': f"/api/interview-recordings/{instance.id}/thumbnail" if getattr(instance, 'thumbnail_file', None) else None,
                 'videoSize': getattr(instance, 'video_size', 0) or 0,
@@ -633,6 +637,8 @@ class InterviewRecordingSerializer(serializers.ModelSerializer):
             'integrityScore': instance.integrity_score,
             'hasVideo': bool(has_video),
             'hasRecording': bool(has_recording),
+            'videoStatus': 'ready' if has_video else instance.video_status,
+            'videoError': '' if has_video else instance.video_error,
             'videoUrl': f"/api/interview-recordings/{instance.id}/video" if has_video else None,
             'thumbnailUrl': f"/api/interview-recordings/{instance.id}/thumbnail" if getattr(instance, 'thumbnail_file', None) else None,
             'videoSize': getattr(instance, 'video_size', 0) or 0,
@@ -1226,6 +1232,7 @@ class EmployeeTaskSerializer(serializers.ModelSerializer):
     targetDate = serializers.DateField(source='target_date', required=False, allow_null=True)
     effort = serializers.FloatField(required=False, allow_null=True, min_value=0, max_value=1000000)
     parentId = serializers.IntegerField(source='parent_id', required=False, allow_null=True)
+    archivedAt = serializers.DateTimeField(source='archived_at', required=False, allow_null=True)
 
     class Meta:
         model = EmployeeTask
@@ -1237,7 +1244,7 @@ class EmployeeTaskSerializer(serializers.ModelSerializer):
             'reviewTeamId', 'reviewTeamName', 'reviewerEmail', 'watchers', 'labels', 'issueType', 'commentCount', 'blockedByIds',
             'attachmentFileName', 'attachmentFileMime', 'attachmentFileData',
             'imageFileName', 'imageFileMime', 'imageFileData', 'rejectReason',
-            'startDate', 'targetDate', 'effort', 'parentId',
+            'startDate', 'targetDate', 'effort', 'parentId', 'archivedAt', 'position',
         ]
         read_only_fields = ['id']
         extra_kwargs = {
@@ -1320,6 +1327,14 @@ class EmployeeTaskSerializer(serializers.ModelSerializer):
             'imageFileMime': instance.image_file_mime or '',
             'imageFileData': instance.image_file_data or '',
             'rejectReason': instance.reject_reason or '',
+            # Every assignee, with their name. Rows saved before multi-assignee
+            # have only the primary person, so that is the fallback.
+            'assignees': ([{'email': l.email, 'name': l.name or l.email}
+                           for l in instance.assignee_links.all()]
+                          or ([{'email': instance.assignee_email, 'name': instance.assignee or instance.assignee_email}]
+                              if instance.assignee_email else [])),
+            'archivedAt': instance.archived_at.strftime(DATETIME_FMT) if instance.archived_at else None,
+            'position': instance.position,
             'createdAt': instance.created_at.strftime(DATETIME_FMT) if instance.created_at else None,
             # Project tracking fields (Task Tracker board). These are declared
             # above but were dropped by this hand-written representation, so

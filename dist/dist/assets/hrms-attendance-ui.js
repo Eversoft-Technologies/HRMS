@@ -440,7 +440,7 @@
               '<th>Employee</th><th>Date</th><th>Day</th><th>Check In</th><th>Check Out</th><th>Working</th>' +
               '<th>Break</th><th>OT</th><th>Status</th><th>Mode</th>' +
             '</tr></thead><tbody>' +
-            list.slice(hp.start(list), hp.start(list) + histSize).map(function (r) {
+            list.slice(hp.start(list), hp.start(list) + HIST_PAGE).map(function (r) {
               return '<tr>' +
                 '<td class="hram-emp-cell"><div class="hram-emp-row">' +
                   '<span class="hram-avatar hram-avatar-sm">' + esc(initials(r.employee || r.email)) + '</span>' +
@@ -451,11 +451,11 @@
                 '</div></td>' +
                 '<td>' + esc(r.date) + '</td><td>' + dayShort(r.date) + '</td>' +
                 '<td>' + esc(fmtTime(r.checkInTime)) + '</td>' + pendingCells(r) +
-                '<td class="hram-status-cell"><span class="hram-status-badge ' + esc(effStatus(r)) + '">' + esc(statusLabel(r)) + '</span></td>' +
+                '<td class="hram-status-cell"><span class="hram-status-badge ' + esc((r.status || '').toLowerCase()) + '">' + esc(r.status || '--') + '</span></td>' +
                 '<td>' + (r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')) + '</td>' +
                 '</tr>';
             }).join('') +
-            '</tbody></table></div>' +
+            '</div></div></div>' +
             hp.html(list)));
 
       hp.wire(el, render);
@@ -1024,25 +1024,45 @@
       '.hram-range-err{font-size:11px;color:var(--danger,#ef4444);flex-basis:100%}' +
       '.hram-btn{padding:6px 12px;border-radius:6px;border:1px solid var(--border2,#d1d5db);background:var(--bg,#fff);color:var(--text,#111827);font-size:12px;font-weight:600;cursor:pointer}' +
       '.hram-btn:hover{background:var(--bg3,#f3f4f6)}' +
-      '.hram-table-wrap{overflow-x:auto;overflow-y:auto;max-height:480px}' +
-      '.hram-table{width:100%;border-collapse:collapse;font-size:12px}' +
+      '.hram-history-grid{overflow-x:auto!important;overflow-y:auto!important;max-height:480px}' +
+      '.hram-grid-table{min-width:925px}' +
+      '.hram-history-row{display:grid!important;grid-template-columns:205px 95px 60px 85px 95px 80px 70px 60px 100px 75px!important;align-items:center!important;min-width:925px}' +
+      '.hram-history-row *{text-overflow:clip!important}' +
+      '.hram-grid-head{position:sticky;top:0;z-index:5;background:var(--bg3,#f9fafb);border-bottom:1px solid var(--border2,#e5e7eb)}' +
+      '.hram-grid-head{height:40px}' +
+      '.hram-grid-head>div{height:40px;padding:0 9px;font-size:11px;line-height:40px;font-weight:700;color:var(--text3,#6b7280);text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;overflow:visible;text-overflow:clip;box-sizing:border-box}' +
+      '.hram-grid-row{height:52px;min-height:52px;border-bottom:1px solid var(--border2,#f3f4f6)}' +
+      '.hram-grid-row>div{height:52px;padding:0 9px;font-size:12px;line-height:52px;white-space:nowrap;overflow:hidden;text-overflow:clip;text-align:left;box-sizing:border-box}' +
+      '.hram-grid-row>div:nth-child(n+3):nth-child(-n+10),.hram-grid-head>div:nth-child(n+3):nth-child(-n+10){text-align:center}' +
+      '.hram-grid-row>div:nth-child(9),.hram-grid-head>div:nth-child(9){overflow:hidden!important}' +
+      '.hram-table{width:100%;min-width:925px;table-layout:fixed;border-collapse:collapse;font-size:12px}.hram-table:not(:has(th:nth-child(5))){min-width:0}' +
+      '.hram-table:not(:has(th:nth-child(5))) th:nth-child(1),.hram-table:not(:has(th:nth-child(5))) td:nth-child(1){width:54px;text-align:center}.hram-table:has(th:nth-child(5)) th:nth-child(1),.hram-table:has(th:nth-child(5)) td:nth-child(1){width:205px}' +
+      '.hram-table:not(:has(th:nth-child(5))) th:nth-child(2),.hram-table:not(:has(th:nth-child(5))) td:nth-child(2){width:38%;text-align:left}.hram-table:has(th:nth-child(5)) th:nth-child(2),.hram-table:has(th:nth-child(5)) td:nth-child(2){width:95px}' +
+      '.hram-table:not(:has(th:nth-child(5))) th:nth-child(3),.hram-table:not(:has(th:nth-child(5))) td:nth-child(3){width:24%;text-align:left}.hram-table:has(th:nth-child(5)) th:nth-child(3),.hram-table:has(th:nth-child(5)) td:nth-child(3){width:60px}' +
+      '.hram-table:not(:has(th:nth-child(5))) th:nth-child(4),.hram-table:not(:has(th:nth-child(5))) td:nth-child(4){width:auto;text-align:left}.hram-table:has(th:nth-child(5)) th:nth-child(4),.hram-table:has(th:nth-child(5)) td:nth-child(4){width:85px}' +
+      '.hram-table th:nth-child(5),.hram-table td:nth-child(5){width:95px}' +
+      '.hram-table th:nth-child(6),.hram-table td:nth-child(6){width:80px}' +
+      '.hram-table th:nth-child(7),.hram-table td:nth-child(7){width:70px}' +
+      '.hram-table th:nth-child(8),.hram-table td:nth-child(8){width:60px}' +
+      '.hram-table th:nth-child(9),.hram-table td:nth-child(9){width:100px}' +
+      '.hram-table th:nth-child(10),.hram-table td:nth-child(10){width:75px}' +
       '.hram-table thead{background:var(--bg3,#f9fafb)}' +
-      '.hram-table th{text-align:left;padding:9px;font-weight:600;color:var(--text3,#6b7280);text-transform:uppercase;font-size:10px;letter-spacing:.03em;white-space:nowrap;position:sticky;top:0;background:var(--bg3,#f9fafb);z-index:1}' +
-      '.hram-table td{padding:9px;border-bottom:1px solid var(--border2,#f3f4f6);white-space:nowrap;text-align:left}' +
+      '.hram-table th{text-align:left;padding:9px;font-weight:600;color:var(--text3,#6b7280);text-transform:uppercase;font-size:10px;letter-spacing:.03em;white-space:nowrap;position:sticky;top:0;background:var(--bg3,#f9fafb);z-index:1;vertical-align:middle;box-sizing:border-box}' +
+      '.hram-table td{padding:9px;border-bottom:1px solid var(--border2,#f3f4f6);white-space:nowrap;text-align:left;vertical-align:middle;box-sizing:border-box}' +
       '.hram-strong{font-weight:600;color:var(--text,#111827)}' +
       '.hram-emp-cell{white-space:normal}' +
-      '.hram-emp-row{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:170px;text-align:left}' +
-      '.hram-ta-identity{text-align:left}' +
+      '.hram-emp-row{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:0;width:187px;min-width:187px;max-width:187px;height:52px;text-align:left;box-sizing:border-box}' +
+      '.hram-ta-identity{text-align:left!important;display:flex!important;flex-direction:column!important;justify-content:center!important;gap:1px!important;height:52px!important;line-height:normal!important}' +
+      '.hram-ta-identity strong{display:block!important;width:187px!important;font-size:12.5px!important;line-height:16px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}' +
+      '.hram-ta-email{display:block!important;width:187px!important;font-size:11.5px!important;line-height:15px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}' +
       '.hram-avatar-sm{width:26px;height:26px;font-size:10px}' +
       '.hram-status-badge{display:inline-block;padding:3px 8px;border-radius:4px;font-weight:600;font-size:10px;text-transform:capitalize;background:var(--bg3,#f3f4f6);color:var(--text2,#374151)}' +
       '.hram-status-badge.late{background:#fef3c7;color:#92400e}' +
       '.hram-status-badge.present{background:#dcfce7;color:#166534}' +
       '.hram-status-badge.absent{background:#fee2e2;color:#991b1b}' +
-      '.hram-status-badge.half-day{background:rgba(124,92,252,.12);color:#7c5cfc}' +
-      '.hram-status-badge.working{background:#dbeafe;color:#1d4ed8}' +
-      '.hram-status-badge.weekend{background:#f1f5f9;color:#475569}' +
       '.hram-table td.hram-status-cell{text-align:center;vertical-align:middle}' +
-      '.hram-status-cell .hram-status-badge{display:inline-flex;align-items:center;justify-content:center;width:90px;height:24px;padding:0 6px;box-sizing:border-box;line-height:1}' +
+      '.hram-status-cell{text-align:center!important;line-height:52px!important;overflow:hidden!important}' +
+      '.hram-status-cell .hram-status-badge{display:inline-flex;align-items:center;justify-content:center;width:84px;height:24px;padding:0 6px;font-size:11px;box-sizing:border-box;line-height:24px;vertical-align:middle}' +
       '.hram-caption{font-size:11px;color:var(--text3,#9ca3af);margin-top:8px}' +
       '.hram-grid{margin-top:14px}' +
       '.hram-ring-row{display:flex;gap:16px;margin-bottom:8px}' +
@@ -1082,7 +1102,7 @@
       '.hram-ta-num{width:16px;flex-shrink:0;font-size:11px;text-align:right}' +
       '.hram-ta-identity{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}' +
       '.hram-ta-identity strong{font-size:13px;font-weight:700;color:var(--text,#111827)}' +
-      '.hram-ta-email{font-size:12px;color:var(--accent,#2563eb);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '.hram-ta-email{font-size:12px;color:var(--accent,#2563eb);overflow:visible;text-overflow:clip;white-space:nowrap}' +
       '.hram-ta-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}' +
       '.hram-row-click{cursor:pointer}' +
       '.hram-row-click:hover td{background:var(--bg3,#f9fafb)}' +

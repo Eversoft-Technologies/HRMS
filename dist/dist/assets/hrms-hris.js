@@ -215,12 +215,22 @@
       '.hp-chips { display: flex; gap: 6px; flex-wrap: wrap; }',
       '.hp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }',
       /* strip */
-      '.hp-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }',
-      '.hp-tile { background: var(--bg2, #fff); border: 1px solid var(--border2, #e5e7eb); border-radius: var(--radius, 12px); padding: 14px 16px; }',
+      '.hp-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }',
+      '.hp-tile { position: relative; background: var(--bg2, #fff); border: 1px solid var(--border2, #e5e7eb); border-top: 3px solid var(--border2, #e5e7eb); border-radius: var(--radius, 12px); padding: 16px 18px; }',
+      '.hp-tile.green { border-top-color: var(--success, #16a34a); }',
+      '.hp-tile.blue { border-top-color: var(--accent, #2563eb); }',
+      '.hp-tile.orange { border-top-color: #f59e0b; }',
+      '.hp-tile.purple { border-top-color: var(--accent2, #7c3aed); }',
+      '.hp-tile-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }',
+      '.hp-tile-ic { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }',
+      '.hp-tile-ic.green { background: rgba(34,197,94,.12); color: var(--success, #16a34a); }',
+      '.hp-tile-ic.blue { background: rgba(79,142,247,.12); color: var(--accent, #2563eb); }',
+      '.hp-tile-ic.orange { background: rgba(247,149,79,.14); color: #f59e0b; }',
+      '.hp-tile-ic.purple { background: rgba(124,92,252,.12); color: var(--accent2, #7c3aed); }',
       '.hp-tl { font-size: 10.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--text3, #64748b); }',
-      '.hp-tv { font-size: 22px; font-weight: 800; color: var(--text, #0f172a); margin-top: 4px; line-height: 1.15; font-family: var(--font-d, "Syne", sans-serif); }',
+      '.hp-tv { font-size: 22px; font-weight: 800; color: var(--text, #0f172a); margin-top: 10px; line-height: 1.15; font-family: var(--font-d, "Syne", sans-serif); }',
       '.hp-tv small { font-size: 12px; font-weight: 600; color: var(--text3, #64748b); }',
-      '.hp-ts { font-size: 11.5px; color: var(--text3, #64748b); margin-top: 3px; }',
+      '.hp-ts { font-size: 11.5px; color: var(--text3, #64748b); margin-top: 4px; }',
       /* tabs */
       '.hp-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border2, #e5e7eb); margin-bottom: 18px; overflow-x: auto; }',
       '.hp-tab { flex: 0 0 auto; background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 14px; font: inherit; font-size: 13px; font-weight: 600; color: var(--text2, #475569); cursor: pointer; white-space: nowrap; }',
@@ -422,25 +432,37 @@
       R + ' .hp-chip.purple{background:rgba(124,92,252,.12);color:var(--accent2,#7c3aed);border-color:rgba(124,92,252,.25);}',
       R + ' .hp-edit{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:9px;font-size:14px;}',
       /* stat tiles */
-      R + ' .hp-strip{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:16px;margin-bottom:22px;}',
-      R + ' .hp-tile{display:flex;align-items:center;gap:18px;padding:18px 20px;border-radius:12px;box-shadow:0 1px 3px rgba(15,23,42,.06);border:1px solid transparent;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;cursor:default;}',
-      R + ' .hp-tile:hover{transform:translateY(-3px);box-shadow:0 10px 22px rgba(15,23,42,.12);}',
-      R + ' .hp-tile.green{background:rgba(34,197,94,.07);}',
-      R + ' .hp-tile.green:hover{border-color:rgba(34,197,94,.35);}',
-      R + ' .hp-tile.blue{background:rgba(79,142,247,.07);}',
-      R + ' .hp-tile.blue:hover{border-color:rgba(79,142,247,.35);}',
-      R + ' .hp-tile.orange{background:rgba(247,149,79,.08);}',
-      R + ' .hp-tile.orange:hover{border-color:rgba(247,149,79,.4);}',
-      R + ' .hp-tile.purple{background:rgba(124,92,252,.07);}',
-      R + ' .hp-tile.purple:hover{border-color:rgba(124,92,252,.35);}',
-      R + ' .hp-tile-ic{width:58px;height:58px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:transform .18s ease;}',
-      R + ' .hp-tile:hover .hp-tile-ic{transform:scale(1.08);}',
+      /* stat tiles: same look as the shared .stat-card KPI cards (HRIS list, dashboard):
+         thin colored top bar, soft tinted wash, label top-left, icon top-right, big value. */
+      R + ' .hp-strip{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px;margin-bottom:20px;}',
+      R + ' .hp-tile{position:relative;overflow:hidden;display:block;padding:18px;border-radius:var(--radius,12px);background:var(--bg2,#fff);border:1px solid var(--border2,#e5e7eb);box-shadow:none;transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease;cursor:default;}',
+      R + ' .hp-tile::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--border2,#e5e7eb);}',
+      R + ' .hp-tile.blue{background:linear-gradient(158deg,color-mix(in srgb,var(--accent,#2563eb) 9%,var(--bg2,#fff)),var(--bg2,#fff) 62%);}',
+      R + ' .hp-tile.green{background:linear-gradient(158deg,color-mix(in srgb,var(--accent3,#16a34a) 9%,var(--bg2,#fff)),var(--bg2,#fff) 62%);}',
+      R + ' .hp-tile.orange{background:linear-gradient(158deg,color-mix(in srgb,var(--accent4,#f59e0b) 9%,var(--bg2,#fff)),var(--bg2,#fff) 62%);}',
+      R + ' .hp-tile.purple{background:linear-gradient(158deg,color-mix(in srgb,var(--accent2,#7c3aed) 9%,var(--bg2,#fff)),var(--bg2,#fff) 62%);}',
+      R + ' .hp-tile.blue::before{background:var(--accent,#2563eb);}',
+      R + ' .hp-tile.green::before{background:var(--accent3,#16a34a);}',
+      R + ' .hp-tile.orange::before{background:var(--accent4,#f59e0b);}',
+      R + ' .hp-tile.purple::before{background:var(--accent2,#7c3aed);}',
+      R + ' .hp-tile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent,#2563eb) 55%,var(--border2,#e5e7eb));box-shadow:0 10px 24px rgba(15,23,42,.16),0 2px 6px rgba(15,23,42,.08);background-image:none;}',
+      /* icon boxes: tinted squares, still used by the Team & Reporting stats (.hp-ostat) */
+      R + ' .hp-tile-ic{display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:transform .18s ease;}',
       R + ' .hp-tile-ic.green{background:rgba(34,197,94,.13);color:var(--success,#16a34a);}',
       R + ' .hp-tile-ic.blue{background:rgba(79,142,247,.13);color:var(--accent,#2563eb);}',
       R + ' .hp-tile-ic.orange{background:rgba(247,149,79,.14);color:#f59e0b;}',
       R + ' .hp-tile-ic.purple{background:rgba(124,92,252,.13);color:var(--accent2,#7c3aed);}',
-      R + ' .hp-tv{font-size:28px;margin:2px 0;}',
-      R + ' .hp-ts{font-size:13px;}',
+      /* in a stat tile the icon is a bare 20px glyph in the top-right corner */
+      R + ' .hp-tile>.hp-tile-ic{position:absolute;top:15px;right:15px;width:20px;height:20px;border-radius:0;opacity:.85;transition:transform .2s cubic-bezier(.22,1,.36,1),opacity .2s ease;}',
+      R + ' .hp-tile>.hp-tile-ic.blue{background:none;color:var(--accent,#2563eb);}',
+      R + ' .hp-tile>.hp-tile-ic.green{background:none;color:var(--accent3,#16a34a);}',
+      R + ' .hp-tile>.hp-tile-ic.orange{background:none;color:var(--accent4,#f59e0b);}',
+      R + ' .hp-tile>.hp-tile-ic.purple{background:none;color:var(--accent2,#7c3aed);}',
+      R + ' .hp-tile:hover>.hp-tile-ic{transform:scale(1.12);opacity:1;}',
+      R + ' .hp-tl{font-size:10px;font-weight:600;letter-spacing:.5px;margin-bottom:8px;padding-right:26px;}',
+      R + ' .hp-tv{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:0;line-height:1;}',
+      R + ' .hp-ts{font-size:11px;margin-top:6px;}',
+      '@media (hover:none),(prefers-reduced-motion:reduce){' + R + ' .hp-tile:hover{transform:none;box-shadow:none;}' + R + ' .hp-tile:hover>.hp-tile-ic{transform:none;}}',
       /* tabs */
       R + ' .hp-tabs{gap:6px;margin-bottom:20px;}',
       R + ' .hp-tab{display:inline-flex;align-items:center;gap:8px;padding:12px 16px;font-size:14px;font-weight:500;border-bottom-width:3px;}',
@@ -454,7 +476,21 @@
       R + ' .hp-ch-t .hp-ic{color:var(--accent,#4f8ef7);}',
       R + ' .hp-ch .hp-chlink{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--accent,#4f8ef7);cursor:pointer;text-decoration:none;}',
       R + ' .hp-cb{padding:8px 18px 14px;}',
-      R + ' .hp-ov .hp-row{grid-template-columns:minmax(110px,40%) 1fr;padding:9px 0;font-size:13px;}',
+      R + ' .hp-ov .hp-card{transition:border-color .25s ease,box-shadow .25s ease;}',
+      R + ' .hp-ov .hp-card:hover{border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.12),0 6px 16px rgba(59,130,246,.14);}',
+      R + ' .hp-ov .hp-card:hover .hp-ch{background:#EFF6FF;}',
+      R + ' .hp-ov .hp-row{grid-template-columns:minmax(110px,40%) 1fr;padding:9px 10px;margin:0 -10px;font-size:13px;border-left:3px solid transparent;transition:background-color .2s ease,border-color .2s ease;}',
+      R + ' .hp-ov .hp-row:hover{background:#EFF6FF;border-left-color:#3B82F6;border-bottom-color:#3B82F6;}',
+      R + ' .hp-stack-payroll .hp-card{transition:border-color .2s ease;}',
+      R + ' .hp-stack-payroll .hp-card:hover{border-color:#2563EB;}',
+      R + ' .hp-card-documents{transition:border-color .2s ease;}',
+      R + ' .hp-card-documents:hover{border-color:#2563EB;}',
+      R + ' .hp-stack-onboarding .hp-card{transition:border-color .2s ease;}',
+      R + ' .hp-stack-onboarding .hp-card:hover{border-color:#2563EB;}',
+      R + ' .hp-stack-team .hp-card{transition:border-color .2s ease;}',
+      R + ' .hp-stack-team .hp-card:hover{border-color:#2563EB;}',
+      R + ' .hp-stack-access .hp-card{transition:border-color .2s ease;}',
+      R + ' .hp-stack-access .hp-card:hover{border-color:#2563EB;}',
       R + ' .hp-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--success,#16a34a);margin-right:7px;vertical-align:middle;}',
       R + ' .hp-dot.off{background:var(--danger,#dc2626);}',
       R + ' .hp-today-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:26px 10px;color:var(--text2,#475569);font-size:14px;}',
@@ -463,13 +499,15 @@
       R + ' .hp-org{padding:0;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.06);}',
       R + ' .hp-org .hp-ch{margin:0;padding:16px 20px;font-size:17px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--text,#0f172a);}',
       R + ' .hp-org-body{display:grid;grid-template-columns:230px 1fr;gap:20px;padding:4px 20px 20px;align-items:start;}',
-      R + ' .hp-org-stats{border:1px solid var(--border2,#e5e7eb);border-radius:12px;background:var(--bg3,#f8fafc);}',
-      R + ' .hp-ostat{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border2,#e5e7eb);transition:background-color .18s ease,transform .18s ease;}',
+      R + ' .hp-org-stats{border:1px solid var(--border2,#e5e7eb);border-radius:12px;background:var(--bg3,#f8fafc);transition:border-color .25s ease,box-shadow .25s ease,background-color .25s ease;}',
+      /* hover on the whole stats box: white card, blue border and a soft blue ring (same as the overview cards) */
+      R + ' .hp-org-stats:hover{border-color:#3B82F6;background:var(--bg2,#fff);box-shadow:0 0 0 3px rgba(59,130,246,.12),0 6px 16px rgba(59,130,246,.14);}',
+      'html[data-theme="light"] ' + R + ' .hp-org-stats:hover{background:#fff;}',
+      R + ' .hp-ostat{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border2,#e5e7eb);outline:2px solid transparent;outline-offset:-2px;transition:background-color .18s ease,outline-color .18s ease,border-color .18s ease,border-radius .18s ease;}',
       R + ' .hp-ostat:last-child{border-bottom:none;}',
-      R + ' .hp-ostat:hover{transform:translateX(2px);}',
-      R + ' .hp-ostat.green:hover{background:rgba(34,197,94,.08);}',
-      R + ' .hp-ostat.blue:hover{background:rgba(79,142,247,.08);}',
-      R + ' .hp-ostat.purple:hover{background:rgba(124,92,252,.08);}',
+      /* hover: a plain white card with a blue border, the same for every row (no per-color tint) */
+      R + ' .hp-ostat:hover{background:var(--bg2,#fff);outline-color:#3B82F6;border-color:transparent;border-radius:11px;}',
+      'html[data-theme="light"] ' + R + ' .hp-ostat:hover{background:#fff;}',
       R + ' .hp-ostat small{display:block;font-size:12.5px;color:var(--text2,#475569);}',
       R + ' .hp-ostat b{display:block;font-size:26px;font-weight:800;color:var(--text,#0f172a);margin-top:2px;}',
       R + ' .hp-ostat .hp-tile-ic{width:42px;height:42px;border-radius:10px;transition:transform .18s ease;}',
@@ -506,7 +544,7 @@
       '@media (max-width:640px){' + R + ' .hp-ov{grid-template-columns:1fr;}' + R + ' .hp-who h2{font-size:24px;}' + R + ' .hp-av{width:72px;height:72px;font-size:24px;}' +
         R + ' .hp-head{flex-direction:column;align-items:flex-start;gap:12px;}' + R + ' .hp-who{min-width:0;width:100%;}' +
         R + ' .hp-sub a{word-break:break-all;}' + R + ' .hp-actions{width:100%;}' + R + ' .hp-actions .hp-edit{flex:1;justify-content:center;}' +
-        R + ' .hp-tile{padding:14px;gap:14px;}' + R + ' .hp-tile-ic{width:48px;height:48px;}' + R + ' .hp-kid{min-width:0;flex-basis:100%;max-width:none;}' +
+        R + ' .hp-kid{min-width:0;flex-basis:100%;max-width:none;}' +
         R + ' .hp-root{min-width:0;width:100%;max-width:none;}' + R + ' .hp-ov .hp-row{grid-template-columns:1fr;gap:2px;}' + R + ' .hp-v{word-break:break-word;}}',
       R + '{max-width:100%;box-sizing:border-box;}' + R + ' .hp-card{min-width:0;}'
     ].join('\n');
@@ -542,7 +580,7 @@
   function stripHtml(d) {
     var s = d.stats || {}, t = d.today, sec = d.sections || {};
     function tile(ic, color, label, value, subtext) {
-      return '<div class="hp-tile ' + color + '"><div class="hp-tile-ic ' + color + '">' + icon(ic, 30) + '</div><div><div class="hp-tl">' + esc(label) + '</div>' +
+      return '<div class="hp-tile ' + color + '"><div class="hp-tile-ic ' + color + '">' + icon(ic, 20) + '</div><div><div class="hp-tl">' + esc(label) + '</div>' +
         '<div class="hp-tv">' + value + '</div>' + (subtext ? '<div class="hp-ts">' + esc(subtext) + '</div>' : '') + '</div></div>';
     }
     var html = '<div class="hp-strip">';
@@ -656,8 +694,9 @@
       R + ' .hp-ws{margin-bottom:18px;padding:0;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.06);}',
       R + ' .hp-ws .hp-ch{margin:0;padding:15px 18px;border-bottom:1px solid var(--border2,#e5e7eb);background:var(--bg3,#f8fafc);font-size:15px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--text,#0f172a);}',
       R + ' .hp-ws-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));}',
-      R + ' .hp-ws-cell{padding:14px 16px;border-right:1px solid var(--border2,#e5e7eb);min-width:0;}',
+      R + ' .hp-ws-cell{padding:14px 16px;border-right:1px solid var(--border2,#e5e7eb);min-width:0;position:relative;transition:box-shadow .2s ease;}',
       R + ' .hp-ws-cell:last-child{border-right:none;}',
+      R + ' .hp-ws-cell:hover{box-shadow:inset 0 0 0 1px #2563EB;}',
       R + ' .hp-ws-k{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--text3,#64748b);margin-bottom:8px;display:flex;align-items:center;gap:6px;}',
       R + ' .hp-ws-v{font-size:14px;font-weight:700;color:var(--text,#0f172a);margin-bottom:3px;}',
       R + ' .hp-ws-s{font-size:12px;color:var(--text2,#475569);line-height:1.5;}',
@@ -857,7 +896,7 @@
   }
   function teamHtml(d) {
     var org = d.org || {}, reports = org.reports || [];
-    var html = '<div class="hp-stack">';
+    var html = '<div class="hp-stack hp-stack-team">';
     html += '<div class="hp-card"><div class="hp-ch">Reports to</div>' +
       (org.manager ? '<div class="hp-people">' + personCard(org.manager) + '</div>' : '<div class="hp-empty" style="padding:10px 0">No manager recorded.</div>') + '</div>';
     html += '<div class="hp-card"><div class="hp-ch">Direct reports <span>' + reports.length + '</span></div>' +
@@ -880,7 +919,7 @@
     var a = d.access;
     if (!a) return '<div class="hp-empty">Access details are visible to the employee and administrators.</div>';
     var you = d.isSelf ? 'You' : esc((d.person || {}).name || 'This person');
-    var html = '<div class="hp-stack">';
+    var html = '<div class="hp-stack hp-stack-access">';
     html += '<div class="hp-card"><div class="hp-ch"><span class="hp-ch-t">' + icon('shield', 18) + 'Role</span>' +
       (a.superAdmin ? '<span class="badge purple" style="font-size:12px">Super Admin · full access</span>' : '') + '</div>' +
       '<div style="font-size:15px;font-weight:700;margin-bottom:4px">' + esc(a.role || 'No role assigned') + '</div>' +
@@ -908,7 +947,7 @@
     var ob = d.onboarding;
     if (!ob) return '<div class="hp-empty">No onboarding record is linked to this email.</div>';
     var pct = ob.total ? Math.round((ob.completed || 0) / ob.total * 100) : 0;
-    var html = '<div class="hp-stack">';
+    var html = '<div class="hp-stack hp-stack-onboarding">';
     html += '<div class="hp-card"><div class="hp-ch">Onboarding progress <a href="/onboarding/candidates">Open in Onboarding &rarr;</a></div>' +
       '<div style="display:flex;justify-content:space-between;font-size:12.5px"><span><b>' + esc(ob.status || '') + '</b>' + (ob.candidateCode ? ' · ' + esc(ob.candidateCode) : '') + '</span><span>' + ob.completed + ' / ' + ob.total + ' stages</span></div>' +
       '<div class="hp-prog"><i style="width:' + pct + '%"></i></div>' +
@@ -950,7 +989,7 @@
       return;
     }
     var c = pr.comps.slice().sort(function (a, b) { return String(b.effective_from || '').localeCompare(String(a.effective_from || '')); })[0];
-    var html = '<div class="hp-stack">';
+    var html = '<div class="hp-stack hp-stack-payroll">';
     html += '<div class="hp-card"><div class="hp-ch">Compensation</div>' + (c
       ? '<div class="hp-grid">' +
         '<div>' + row('Annual CTC', money(c.annual_ctc)) + row('Basic (monthly)', money(c.base_amount)) + row('Pay frequency', dash(c.pay_frequency)) + row('Effective from', dash(fmtDate(c.effective_from))) + row('Status', dash(c.status)) + '</div>' +
@@ -988,7 +1027,7 @@
       body.innerHTML = '<div class="hp-empty">' + esc(state.docs.error.status === 403 ? 'You do not have access to this employee\'s documents.' : state.docs.error.message) + '</div>';
       return;
     }
-    body.innerHTML = '<div class="hp-card"><div class="hp-ch">Documents <span>' + rows.length + '</span></div>' + manage +
+    body.innerHTML = '<div class="hp-card hp-card-documents"><div class="hp-ch">Documents <span>' + rows.length + '</span></div>' + manage +
       (rows.length ? '<div class="hp-table-wrap"><table class="hp-table"><thead><tr><th>Type</th><th>File</th><th>Uploaded</th><th></th></tr></thead><tbody>' +
         rows.map(function (doc) {
           return '<tr><td><b>' + esc(doc.docType) + '</b></td><td>' + dash(doc.fileName) + '</td><td>' + dash(fmtDate(doc.uploadedAt)) + '</td>' +
@@ -1469,6 +1508,40 @@
     var name = nameEl ? (nameEl.textContent || '').trim() : email;
     showDeleteConfirmation(tr, email, name);
   }
+  function listNameOf(u) {
+    return ((u.firstName || '') + ' ' + (u.lastName || '')).trim() || u.email || '';
+  }
+  // listCache: name key -> [{ name, email, dept, level }]. Two employees can share a
+  // name, so every candidate is kept; the last one no longer overwrites the rest.
+  function cacheOptions(key) {
+    return listCache && Object.prototype.hasOwnProperty.call(listCache, key) ? listCache[key] : [];
+  }
+  function addListEntry(entry) {
+    var key = listNameKey(entry.name);
+    var email = String(entry.email || '').trim().toLowerCase();
+    if (!key || !email) return;
+    if (!listCache) listCache = {};
+    var bucket = cacheOptions(key).filter(function (o) { return o.email !== email; });
+    bucket.push({ name: entry.name, email: email, dept: entry.dept || '', level: entry.level || '' });
+    listCache[key] = bucket;
+  }
+  // Email for one list row. The React row's own data-hris-email is exact and wins. The
+  // name cache is the fallback, and only when it resolves to a single employee once
+  // department and level are compared. An ambiguous name stays unbound rather than
+  // opening the wrong profile.
+  function listRowEmail(tr, key) {
+    var bound = tr.getAttribute('data-hris-email');
+    if (bound) return bound;
+    var options = cacheOptions(key);
+    if (options.length === 1) return options[0].email;
+    if (!options.length) return '';
+    var dept = tr.children[1] ? (tr.children[1].textContent || '').trim() : '';
+    var level = tr.children[3] ? (tr.children[3].textContent || '').trim() : '';
+    var matches = options.filter(function (o) {
+      return (!dept || !o.dept || o.dept === dept) && (!level || !o.level || o.level === level);
+    });
+    return matches.length === 1 ? matches[0].email : '';
+  }
   function decorateList() {
     var table = document.querySelector('.content table');
     if (!table) return;
@@ -1481,41 +1554,65 @@
     loadListPermissions();
     var unmatched = false;
     rows.forEach(function (tr) {
-      if (tr.hasAttribute('data-hris-email') || tr.hasAttribute('data-hris-skip')) return;
+      if (tr.hasAttribute('data-hris-skip')) return;
       var nameEl = tr.querySelector('td .av-row span') || tr.querySelector('td');
-      var name = nameEl ? (nameEl.textContent || '').trim().toLowerCase() : '';
+      var name = listNameKey(nameEl ? nameEl.textContent : '');
       if (!name || tr.children.length < 3) { tr.setAttribute('data-hris-skip', '1'); return; }   // the "no employees" placeholder row
-      var email = listCache && listCache[name];
+      var email = listRowEmail(tr, name);
       if (!email) { unmatched = true; return; }
-      tr.setAttribute('data-hris-email', email);
-      tr.style.cursor = 'pointer';
-      tr.title = 'Open employee profile';
-      tr.addEventListener('click', function (ev) {
-        if (ev.target.closest('a, button, input, select')) return;
-        navTo(profileUrl(email));
-      });
+      if (tr.getAttribute('data-hris-email') !== email) tr.setAttribute('data-hris-email', email);
+      if (!tr.hasAttribute('data-hris-bound')) {
+        tr.setAttribute('data-hris-bound', '1');
+        tr.style.cursor = 'pointer';
+        tr.title = 'Open employee profile';
+        tr.addEventListener('click', function (ev) {
+          if (ev.target.closest && ev.target.closest('a, button, input, select')) return;
+          var target = tr.getAttribute('data-hris-email');   // read at click time: React may reuse this row
+          if (target) navTo(profileUrl(target));
+        });
+      }
+      if (listCanDelete) addDeleteAction(table, tr);
     });
     if ((!listCache || unmatched) && !listLoading && Date.now() - listFetchedAt > 5000) {
       listLoading = true;
       api('/api/employees').then(function (list) {
         listCache = {};
         listOf(list).forEach(function (u) {
-          var nm = ((u.firstName || '') + ' ' + (u.lastName || '')).trim() || u.email || '';
-          if (nm && u.email) listCache[listNameKey(nm)] = u.email;
+          addListEntry({ name: listNameOf(u), email: u.email, dept: u.department, level: u.level });
         });
       }).catch(function () { listCache = listCache || {}; })
         .then(function () { listLoading = false; listFetchedAt = Date.now(); schedule(); });
     }
   }
+  function showSavedToast(name, email) {
+    var old = document.getElementById('hris-saved-toast');
+    if (old) old.remove();
+    var el = document.createElement('div');
+    el.id = 'hris-saved-toast';
+    el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:10000;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:var(--bg2,#fff);color:var(--text,#0f172a);border:1px solid var(--border2,#e5e7eb);box-shadow:0 8px 24px rgba(15,23,42,.18);font-size:13px;';
+    var text = document.createElement('span');
+    text.textContent = name + ' was added to Employee Records.';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Open Profile';
+    btn.style.cssText = 'height:30px;padding:0 12px;border-radius:8px;border:0;background:var(--accent,#2563eb);color:#fff;font:inherit;font-weight:600;cursor:pointer;';
+    btn.addEventListener('click', function () { el.remove(); navTo(profileUrl(email)); });
+    el.appendChild(text);
+    el.appendChild(btn);
+    document.body.appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.remove(); }, 8000);
+  }
   document.addEventListener('click', deleteListRecord);
   window.addEventListener('hrmsEmployeeSaved', function (e) {
-    var saved = e && e.detail || {};
-    var name = listNameKey(saved.name);
+    var saved = (e && e.detail) || {};
     var email = String(saved.email || '').trim().toLowerCase();
-    if (!name || !email) return;
-    if (!listCache) listCache = {};
-    listCache[name] = email;
+    if (!email) return;
+    // Upsert the new row now, and let the next redraw refetch without the 5-second wait.
+    addListEntry({ name: saved.name, email: email, dept: saved.dept, level: saved.level });
+    listFetchedAt = 0;
     schedule();
+    showSavedToast(saved.name || email, email);
   });
 
   /* ── mount / unmount ────────────────────────────────────────────────────── */

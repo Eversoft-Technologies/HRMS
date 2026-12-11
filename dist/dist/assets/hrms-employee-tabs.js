@@ -141,16 +141,23 @@
       '.het-ringlbl{font-size:12px;color:var(--text3,#64748b);}',
       '.het-cv{font-size:17px;font-weight:800;color:var(--text,#0f172a);margin-top:2px;}',
       '.het-cl{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--text3,#64748b);}',
-      '.het-break{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:6px 0 4px;}',
-      '.het-bk{background:var(--bg3,#f1f5f9);border:1px solid var(--border2,#e5e7eb);border-radius:10px;padding:10px 8px;text-align:center;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background-color .18s ease;cursor:default;}',
-      '.het-bk:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(15,23,42,.1);}',
-      '.het-bk:nth-child(1):hover{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.35);}',
-      '.het-bk:nth-child(2):hover{background:rgba(247,201,79,.12);border-color:rgba(247,201,79,.4);}',
-      '.het-bk:nth-child(3):hover{background:rgba(247,95,79,.1);border-color:rgba(247,95,79,.35);}',
-      '.het-bk:nth-child(4):hover{background:rgba(79,142,247,.1);border-color:rgba(79,142,247,.35);}',
-      '.het-bk:nth-child(5):hover{background:rgba(124,92,252,.1);border-color:rgba(124,92,252,.35);}',
-      '.het-bk b{display:block;font-size:18px;font-weight:800;color:var(--text,#0f172a);}',
-      '.het-bk small{font-size:10.5px;color:var(--text3,#64748b);text-transform:uppercase;letter-spacing:.3px;}',
+      /* Present / Late / Absent / Leave / Half-day: same look as the shared .stat-card KPI cards
+         (thin colored top bar, soft tinted wash, label top-left, icon top-right, big value). */
+      '.het-break{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:6px 0 12px;}',
+      '.het-bk{--bk:var(--accent,#2563eb);position:relative;overflow:hidden;min-width:0;background:linear-gradient(158deg,color-mix(in srgb,var(--bk) 9%,var(--bg2,#fff)),var(--bg2,#fff) 62%);border:1px solid var(--border2,#e5e7eb);border-radius:var(--radius,12px);padding:18px;text-align:left;transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease;cursor:default;}',
+      '.het-bk::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--bk);}',
+      '.het-bk.green{--bk:var(--accent3,#16a34a);}',
+      '.het-bk.orange{--bk:var(--accent4,#f59e0b);}',
+      '.het-bk.red{--bk:var(--danger,#dc2626);}',
+      '.het-bk.blue{--bk:var(--accent,#2563eb);}',
+      '.het-bk.purple{--bk:var(--accent2,#7c3aed);}',
+      '.het-bk:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent,#2563eb) 55%,var(--border2,#e5e7eb));box-shadow:0 10px 24px rgba(15,23,42,.16),0 2px 6px rgba(15,23,42,.08);background-image:none;}',
+      '.het-bk-ic{position:absolute;top:15px;right:15px;width:20px;height:20px;color:var(--bk);opacity:.85;transition:transform .2s cubic-bezier(.22,1,.36,1),opacity .2s ease;}',
+      '.het-bk-ic svg{display:block;width:100%;height:100%;}',
+      '.het-bk:hover .het-bk-ic{transform:scale(1.12);opacity:1;}',
+      '.het-bk small{display:block;font-size:10px;font-weight:600;color:var(--text3,#64748b);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;padding-right:26px;}',
+      '.het-bk b{display:block;font-family:var(--font-d,inherit);font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1;color:var(--text,#0f172a);}',
+      '@media (hover:none),(prefers-reduced-motion:reduce){.het-bk:hover{transform:none;box-shadow:none;}.het-bk:hover .het-bk-ic{transform:none;}}',
       '.het-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}',
       '.het-tile{background:var(--bg3,#f1f5f9);border:1px solid var(--border2,#e5e7eb);border-radius:12px;padding:12px;}',
       '.het-hrs{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--text3,#64748b);margin-bottom:12px;align-items:center;}',
@@ -185,6 +192,8 @@
       '.het-colempty{color:var(--text3,#94a3b8);font-size:11px;text-align:center;padding:8px;}',
       '.het-list{display:flex;flex-direction:column;gap:10px;}',
       '.het-item{background:var(--bg3,#f1f5f9);border:1px solid var(--border2,#e5e7eb);border-radius:12px;padding:12px;}',
+      '[data-het-tab="leave"] .het-item{transition:border-color .2s ease;}',
+      '[data-het-tab="leave"] .het-item:hover{border-color:#2563EB;}',
       '.het-itop{display:flex;align-items:center;justify-content:space-between;gap:10px;}',
       '.het-it{font-size:13px;font-weight:700;color:var(--text,#0f172a);}',
       '.het-imeta{font-size:11.5px;color:var(--text3,#64748b);margin-top:4px;}',
@@ -192,11 +201,9 @@
       '.het-note{font-size:12px;color:var(--text2,#475569);margin-top:8px;background:var(--bg2,#fff);border:1px solid var(--border2,#e5e7eb);border-left:3px solid var(--accent,#4f8ef7);border-radius:8px;padding:8px 10px;}',
       '.het-bal{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px;}',
       '.het-bal .het-tile{transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background-color .18s ease;cursor:default;}',
-      '.het-bal .het-tile:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(15,23,42,.1);}',
-      '.het-bal .het-tile:nth-child(1):hover{background:rgba(79,142,247,.1);border-color:rgba(79,142,247,.35);}',
-      '.het-bal .het-tile:nth-child(2):hover{background:rgba(247,95,79,.1);border-color:rgba(247,95,79,.35);}',
-      '.het-bal .het-tile:nth-child(3):hover{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.35);}',
-      '.het-bal .het-tile:nth-child(n+4):hover{background:rgba(124,92,252,.1);border-color:rgba(124,92,252,.35);}',
+      /* hover: a white card with a blue border, the same for every leave type (no per-type tint) */
+      '.het-bal .het-tile:hover{transform:translateY(-3px);background:var(--bg2,#fff);border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.12),0 8px 18px rgba(15,23,42,.1);}',
+      'html[data-theme="light"] .het-bal .het-tile:hover{background:#fff;}',
       '.het-bal .het-tile b{display:block;font-size:20px;font-weight:800;color:var(--text,#0f172a);}',
       '.het-bal .het-tile small{font-size:11px;color:var(--text3,#64748b);}',
       '.het-ahbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-bottom:10px;}',
@@ -246,9 +253,8 @@
       '@media(max-width:720px){.het-ahbar{flex-direction:column;}.het-ahwrap{max-height:360px;}}',
       '.attendance-layout{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;width:100%;}',
       '.attendance-layout .het-two{grid-column:1/-1;margin-bottom:16px;}',
-      '.attendance-details{grid-column:1;grid-row:2;width:100%;box-sizing:border-box;margin-bottom:0;}',
-      '.attendance-history{grid-column:2;grid-row:2;min-width:0;box-sizing:border-box;margin-bottom:0;display:flex;flex-direction:column;}',
-      '.attendance-history > .ah-card{flex:1 1 auto;}',
+      '.attendance-details{grid-column:1;width:100%;box-sizing:border-box;}',
+      '.attendance-history{grid-column:2;grid-row:2;min-width:0;box-sizing:border-box;margin-bottom:12px;}',
       '.attendance-history-title{font-size:13px;font-weight:700;cursor:pointer;padding:4px 0 12px;}',
       '.attendance-history-day{border-bottom:1px solid var(--border2,#e5e7eb);}',
       '.attendance-history-day{display:block;width:100%;}',
@@ -324,7 +330,7 @@
       '.ah-popup-close{position:absolute;right:16px;top:12px;background:none;border:0;color:var(--text3,#a4b0c8);font-size:27px;cursor:pointer;}',
       '@media(max-width:700px){.ah-stats{grid-template-columns:1fr 1fr;}.ah-columns{grid-template-columns:1fr;}.ah-range-inputs{grid-template-columns:1fr;}.ah-card{padding:16px;}}',
       '@media(max-width:600px){.attendance-layout{grid-template-columns:1fr;}.attendance-history{grid-column:1;grid-row:auto;}}',
-      '@media(max-width:720px){.het-pipe{grid-template-columns:1fr 1fr;}.het-break{grid-template-columns:1fr 1fr;}}',
+      '@media(max-width:720px){.het-pipe{grid-template-columns:1fr 1fr;}.het-break{grid-template-columns:1fr 1fr;gap:8px;}.het-bk{padding:12px 10px 10px;}.het-bk small{margin-bottom:5px;padding-right:22px;}.het-bk b{font-size:20px;}.het-bk-ic{top:10px;right:10px;width:16px;height:16px;}}',
       '@media(max-width:480px){.het-pipe{grid-template-columns:1fr;}.het-two{grid-template-columns:1fr;}}'
       
     ].join('');
@@ -365,7 +371,7 @@
         '<div><div class="het-cv">' + (pct == null ? 'No records' : 'Attendance') + '</div><div class="het-ringlbl">' + esc(label) + '</div></div>' +
       '</div>' +
       '<div class="het-break">' +
-        bk(sum.present || 0, 'Present') + bk(sum.late || 0, 'Late') + bk(sum.absent || 0, 'Absent') + bk(sum.leave || 0, 'Leave') + bk(sum.half_day || 0, 'Half-day') +
+        bk(sum.present || 0, 'Present', 'green', 'present') + bk(sum.late || 0, 'Late', 'orange', 'late') + bk(sum.absent || 0, 'Absent', 'red', 'absent') + bk(sum.leave || 0, 'Leave', 'blue', 'leave') + bk(sum.half_day || 0, 'Half-day', 'purple', 'half') +
       '</div>' +
       '<div class="het-hrs"><span>Worked <b>' + fmtMins(sum.total_worked_minutes) + '</b></span>' +
         '<span>Breaks <b>' + fmtMins(sum.total_break_minutes) + '</b></span>' +
@@ -519,7 +525,17 @@
       }).catch(function (e) { alert(e.message); }).then(function () { csv.disabled = false; });
     };
   }
-  function bk(v, l) { return '<div class="het-bk"><b>' + v + '</b><small>' + esc(l) + '</small></div>'; }
+  var BK_ICONS = {
+    present: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
+    late: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    absent: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+    leave: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    half: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>'
+  };
+  function bk(v, l, color, ic) {
+    var svg = BK_ICONS[ic] ? '<span class="het-bk-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + BK_ICONS[ic] + '</svg></span>' : '';
+    return '<div class="het-bk' + (color ? ' ' + color : '') + '">' + svg + '<small>' + esc(l) + '</small><b>' + v + '</b></div>';
+  }
 
   /* ── Check In / Out ─────────────────────────────────────────────────────── */
   function ahEventClass(event) {

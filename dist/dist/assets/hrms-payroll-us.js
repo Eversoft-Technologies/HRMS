@@ -158,7 +158,7 @@
       '.pus-bar .input-field{width:auto;min-width:110px;padding:7px 10px}',
       '.pus-grow{flex:1}',
       '.pus-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:16px;margin-bottom:16px;min-width:0;box-shadow:0 2px 8px rgba(0,0,0,.15);transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease}',
-      '.pus-card:hover{transform:none;box-shadow:0 10px 26px rgba(0,0,0,.28);border-color:var(--accent,#4f8ef7)}',
+      '.pus-card:hover{transform:none;box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;;border-color:var(--accent,#4f8ef7)}',
       '.pus-card h4{margin:0 0 10px;font-size:14px;font-weight:700}',
       '.pus-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}',
       '.pus-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}',
