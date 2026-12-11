@@ -2374,16 +2374,14 @@
     var sizeOpts = [10, 25, 50].map(function (n) {
       return '<option value="' + n + '"' + (n === size ? ' selected' : '') + '>' + n + ' / page</option>';
     }).join('');
-    var nav = '<button type="button" class="haa-btn sec" data-asg-pg="prev"' + (state.asgPage <= 1 ? ' disabled' : '') + '>Prev</button>';
-    pageNumberList(state.asgPage, pages).forEach(function (p) {
-      nav += p ? '<button type="button" class="haa-btn' + (p === state.asgPage ? ' on' : ' sec') + '" data-asg-pg="' + p + '">' + p + '</button>'
-               : '<span class="haa-pager-gap">…</span>';
-    });
-    nav += '<button type="button" class="haa-btn sec" data-asg-pg="next"' + (state.asgPage >= pages ? ' disabled' : '') + '>Next →</button>';
-
-    pagerBox.className = 'haa-pager';
-    pagerBox.innerHTML = '<select class="haa-in haa-pager-sz" id="haa-asg-pagesize">' + sizeOpts + '</select>' +
-      '<div class="haa-pager-nav">' + nav + '</div>';
+    // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+    pagerBox.className = 'hrms-dir-pagination';
+    pagerBox.innerHTML = '<div class="hrms-dir-pagination-controls">' +
+      '<label class="hrms-dir-page-size"><select id="haa-asg-pagesize" aria-label="Rows per page">' + sizeOpts + '</select></label>' +
+      '<button type="button" class="hrms-dir-page-btn" data-asg-pg="prev" aria-label="Previous page"' + (state.asgPage <= 1 ? ' disabled' : '') + '>Prev</button>' +
+      '<span class="hrms-dir-page-current" aria-current="page">' + state.asgPage + '</span>' +
+      '<button type="button" class="hrms-dir-page-btn" data-asg-pg="next" aria-label="Next page"' + (state.asgPage >= pages ? ' disabled' : '') + '>Next</button>' +
+      '</div>';
 
     pagerBox.querySelector('#haa-asg-pagesize').onchange = function (e) {
       state.asgPageSize = parseInt(e.target.value, 10) || 10;

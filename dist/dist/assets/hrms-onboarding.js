@@ -1171,17 +1171,18 @@
         (can('onboarding.create') ? '<button class="ob-btn primary" id="ob-new">+ New Candidate</button>' : '') +
       '</div>' +
       '<div class="ob-wrap"><table class="ob-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>' +
-      '<div class="ob-pg">' +
-        '<span>Showing ' + from + '–' + to + ' of ' + total + ' records</span>' +
-        '<select class="ob-sel" id="ob-psize" style="width:auto;padding:4px 8px">' +
-          PAGE_SIZES.map(function (n) {
-            return '<option' + (state.pageSize === n ? ' selected' : '') + '>' + n + '</option>';
-          }).join('') + '</select>' +
-        '<span>rows per page</span>' +
-        '<span class="sp"></span>' +
-        '<button class="ob-btn" id="ob-prev"' + (state.pg <= 1 ? ' disabled' : '') + '>‹ Previous</button>' +
-        '<span>Page ' + state.pg + ' / ' + pages + '</span>' +
-        '<button class="ob-btn" id="ob-next"' + (state.pg >= pages ? ' disabled' : '') + '>Next ›</button>' +
+      // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+      '<div class="hrms-dir-pagination hrms-pg-split">' +
+        '<div class="hrms-pg-count">Showing ' + from + '–' + to + ' of ' + total + ' records</div>' +
+        '<div class="hrms-dir-pagination-controls">' +
+          '<label class="hrms-dir-page-size"><select id="ob-psize" aria-label="Rows per page">' +
+            PAGE_SIZES.map(function (n) {
+              return '<option value="' + n + '"' + (state.pageSize === n ? ' selected' : '') + '>' + n + ' / page</option>';
+            }).join('') + '</select></label>' +
+          '<button type="button" class="hrms-dir-page-btn" id="ob-prev" aria-label="Previous page"' + (state.pg <= 1 ? ' disabled' : '') + '>Prev</button>' +
+          '<span class="hrms-dir-page-current" aria-current="page">' + state.pg + '</span>' +
+          '<button type="button" class="hrms-dir-page-btn" id="ob-next" aria-label="Next page"' + (state.pg >= pages ? ' disabled' : '') + '>Next</button>' +
+        '</div>' +
       '</div>';
   }
 

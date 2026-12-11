@@ -204,13 +204,16 @@
       '.het-ahc{border:1px solid var(--border2,#e5e7eb);background:var(--bg2,#fff);color:var(--text2,#475569);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:transform .15s ease,border-color .15s ease,background-color .15s ease,color .15s ease;}',
       '.het-ahc span{display:inline-block;min-width:18px;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--bg3,#f1f5f9);color:var(--text,#0f172a);font-size:11px;}',
       '.het-ahc:hover{border-color:var(--accent,#4f8ef7);transform:translateY(-1px);}',
-      '.het-ahc.present:hover{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.45);color:var(--success,#16a34a);}',
-      '.het-ahc.late:hover{background:rgba(247,201,79,.16);border-color:rgba(247,201,79,.5);color:var(--warn,#b7791f);}',
-      '.het-ahc.absent:hover{background:rgba(247,95,79,.12);border-color:rgba(247,95,79,.45);color:var(--danger,#dc2626);}',
-      '.het-ahc.leave:hover{background:rgba(79,142,247,.12);border-color:rgba(79,142,247,.45);color:var(--accent,#2563eb);}',
-      '.het-ahc.half-day:hover{background:rgba(124,92,252,.12);border-color:rgba(124,92,252,.45);color:var(--accent2,#7c3aed);}',
-      '.het-ahc.on{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff;}',
-      '.het-ahc.on span{background:rgba(255,255,255,.25);color:#fff;}',
+      '.het-ahc.present:hover,.het-ahc.present.on{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.45);color:#059669;}',
+      '.het-ahc.late:hover,.het-ahc.late.on{background:rgba(245,158,11,.16);border-color:rgba(245,158,11,.5);color:#b45309;}',
+      '.het-ahc.half-day:hover,.het-ahc.half-day.on{background:rgba(124,92,252,.12);border-color:rgba(124,92,252,.45);color:var(--accent2,#7c5cfc);}',
+      '.het-ahc.absent:hover,.het-ahc.absent.on{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.45);color:#dc2626;}',
+      '.het-ahc.leave:hover,.het-ahc.leave.on{background:rgba(139,92,246,.15);border-color:rgba(139,92,246,.45);color:#7c3aed;}',
+      '.het-ahc.holiday:hover,.het-ahc.holiday.on{background:rgba(14,165,233,.15);border-color:rgba(14,165,233,.45);color:#0284c7;}',
+      '.het-ahc.weekend:hover,.het-ahc.weekend.on,.het-ahc.pending:hover,.het-ahc.pending.on{background:var(--bg3,#f1f5f9);border-color:var(--text3,#94a3b8);color:var(--text,#0f172a);}',
+      'html[data-theme="dark"] .het-ahc.present:hover,html[data-theme="dark"] .het-ahc.present.on{color:#34d399;}html[data-theme="dark"] .het-ahc.late:hover,html[data-theme="dark"] .het-ahc.late.on{color:#fbbf24;}html[data-theme="dark"] .het-ahc.half-day:hover,html[data-theme="dark"] .het-ahc.half-day.on{color:#a78bfa;}html[data-theme="dark"] .het-ahc.absent:hover,html[data-theme="dark"] .het-ahc.absent.on{color:#f87171;}html[data-theme="dark"] .het-ahc.leave:hover,html[data-theme="dark"] .het-ahc.leave.on{color:#a78bfa;}html[data-theme="dark"] .het-ahc.holiday:hover,html[data-theme="dark"] .het-ahc.holiday.on{color:#38bdf8;}',
+      '.het-ahc.all.on{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff;}',
+      '.het-ahc.all.on span{background:rgba(255,255,255,.25);color:#fff;}',
       '.het-ahctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}',
       '.het-ahiss{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text2,#475569);cursor:pointer;}',
       '.het-ahlink{background:none;border:0;color:var(--accent,#4f8ef7);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:4px;}',
@@ -227,28 +230,25 @@
       '.het-ahs{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:var(--bg3,#f1f5f9);color:var(--text2,#475569);}',
       '.het-ahs.present{background:rgba(16,185,129,.14);color:#059669;}',
       '.het-ahs.late{background:rgba(245,158,11,.16);color:#b45309;}',
-      '.het-ahs.half-day{background:rgba(249,115,22,.15);color:#c2410c;}',
+      '.het-ahs.half-day{background:rgba(124,92,252,.12);color:#7c5cfc;}',
       '.het-ahs.absent{background:rgba(239,68,68,.14);color:#dc2626;}',
       '.het-ahs.leave{background:rgba(139,92,246,.15);color:#7c3aed;}',
       '.het-ahs.holiday{background:rgba(14,165,233,.15);color:#0284c7;}',
       '.het-ahs.working{background:rgba(79,142,247,.15);color:var(--accent,#4f8ef7);}',
-      'html[data-theme="dark"] .het-ahs.present{color:#34d399;}html[data-theme="dark"] .het-ahs.late{color:#fbbf24;}html[data-theme="dark"] .het-ahs.half-day{color:#fb923c;}html[data-theme="dark"] .het-ahs.absent{color:#f87171;}html[data-theme="dark"] .het-ahs.leave{color:#a78bfa;}html[data-theme="dark"] .het-ahs.holiday{color:#38bdf8;}',
+      'html[data-theme="dark"] .het-ahs.present{color:#34d399;}html[data-theme="dark"] .het-ahs.late{color:#fbbf24;}html[data-theme="dark"] .het-ahs.half-day{color:#a78bfa;}html[data-theme="dark"] .het-ahs.absent{color:#f87171;}html[data-theme="dark"] .het-ahs.leave{color:#a78bfa;}html[data-theme="dark"] .het-ahs.holiday{color:#38bdf8;}',
       '.het-ahm{display:inline-block;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:600;border:1px solid var(--border2,#e5e7eb);color:var(--text2,#475569);}',
       '.het-ahm.wfh{border-color:rgba(139,92,246,.4);color:#7c3aed;}',
       '.het-ahwarn{color:#dc2626;font-weight:600;}',
       '.het-ahlive{color:var(--accent,#4f8ef7);font-weight:600;}',
       '.het-ahpg{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:12px;color:var(--text3,#64748b);}',
       '.het-ahpg b{color:var(--text,#0f172a);}',
-      '.het-ahnav{display:flex;align-items:center;gap:4px;}',
-      '.het-ahnav button{min-width:30px;height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--border2,#e5e7eb);background:var(--bg2,#fff);color:var(--text,#0f172a);font:inherit;font-size:12px;font-weight:600;cursor:pointer;}',
-      '.het-ahnav button.on{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff;}',
-      '.het-ahnav button:disabled{opacity:.45;cursor:default;}',
       '.het-ahdots{padding:0 4px;}',
       '@media(max-width:720px){.het-ahbar{flex-direction:column;}.het-ahwrap{max-height:360px;}}',
       '.attendance-layout{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;width:100%;}',
       '.attendance-layout .het-two{grid-column:1/-1;margin-bottom:16px;}',
-      '.attendance-details{grid-column:1;width:100%;box-sizing:border-box;}',
-      '.attendance-history{grid-column:2;grid-row:2;min-width:0;box-sizing:border-box;margin-bottom:12px;}',
+      '.attendance-details{grid-column:1;grid-row:2;width:100%;box-sizing:border-box;margin-bottom:0;}',
+      '.attendance-history{grid-column:2;grid-row:2;min-width:0;box-sizing:border-box;margin-bottom:0;display:flex;flex-direction:column;}',
+      '.attendance-history > .ah-card{flex:1 1 auto;}',
       '.attendance-history-title{font-size:13px;font-weight:700;cursor:pointer;padding:4px 0 12px;}',
       '.attendance-history-day{border-bottom:1px solid var(--border2,#e5e7eb);}',
       '.attendance-history-day{display:block;width:100%;}',
@@ -381,6 +381,7 @@
     ['holiday', 'Holiday'], ['weekend', 'Weekly off'], ['working', 'Working'], ['pending', 'Not checked in']
   ];
   var AH_LABEL = {}; AH_STATUS.forEach(function (x) { AH_LABEL[x[0]] = x[1]; });
+  var AH_CHIPS = ['present', 'late', 'half-day', 'absent', 'weekend'];
   function ahQuery(ctx, extra) {
     var s = ctx.state, r = rangeFor(s.attRange || '30', s.attFrom, s.attTo);
     var qs = 'email=' + encodeURIComponent(ctx.email) + '&from=' + r.from + '&to=' + r.to +
@@ -439,31 +440,34 @@
       '<div class="het-ahwrap" tabindex="0" aria-label="Attendance history"><table class="het-aht"><thead><tr>' +
         '<th>Date</th><th>Status</th><th>Check in</th><th>Check out</th><th>Worked</th><th>Break</th><th>Overtime</th><th>Mode</th><th>Details</th>' +
       '</tr></thead><tbody>' + body + '</tbody></table></div>' +
-      '<div class="het-ahpg"><span>' + (d.total ? 'Showing <b>' + from + '–' + to + '</b> of <b>' + d.total + '</b> days' : '0 days') + '</span>' +
-        '<span class="het-ahnav">' + pager(d) + '</span></div>';
+      '<div class="hrms-dir-pagination hrms-pg-split"><div class="hrms-pg-count">' + (d.total ? 'Showing <b>' + from + '–' + to + '</b> of <b>' + d.total + '</b> days' : '0 days') + '</div>' +
+        '<div class="hrms-dir-pagination-controls">' + pager(d, s) + '</div></div>';
     wireHistory(box, ctx);
   }
-  function pager(d) {
-    var p = d.page, n = d.pages, out = [];
-    out.push('<button type="button" data-ahpage="' + (p - 1) + '"' + (p <= 1 ? ' disabled' : '') + ' aria-label="Previous page">‹</button>');
-    var pages = [];
-    for (var i = 1; i <= n; i++) if (i === 1 || i === n || Math.abs(i - p) <= 1) pages.push(i);
-    var last = 0;
-    pages.forEach(function (i) {
-      if (i - last > 1) out.push('<span class="het-ahdots">…</span>');
-      out.push('<button type="button" data-ahpage="' + i + '"' + (i === p ? ' class="on" aria-current="page"' : '') + '>' + i + '</button>');
-      last = i;
-    });
-    out.push('<button type="button" data-ahpage="' + (p + 1) + '"' + (p >= n ? ' disabled' : '') + ' aria-label="Next page">›</button>');
-    return out.join('');
+  // The site's one pager (hrms-pager.css, the Dashboard directory's): rows-per-page, Prev, page, Next.
+  function pager(d, s) {
+    var p = d.page, n = Math.max(d.pages || 1, 1);
+    return '<label class="hrms-dir-page-size">' +
+        selOpts('ah-size', String((s && s.ahSize) || 10), [['10', '10 / page'], ['25', '25 / page'], ['50', '50 / page'], ['100', '100 / page']]) + '</label>' +
+      '<button type="button" class="hrms-dir-page-btn" data-ahpage="' + (p - 1) + '"' + (p <= 1 ? ' disabled' : '') + ' aria-label="Previous page">Prev</button>' +
+      '<span class="hrms-dir-page-current" aria-current="page">' + p + '</span>' +
+      '<button type="button" class="hrms-dir-page-btn" data-ahpage="' + (p + 1) + '"' + (p >= n ? ' disabled' : '') + ' aria-label="Next page">Next</button>';
   }
   function ahHead(s, d) {
     var counts = (d && d.counts) || {};
-    var chips = AH_STATUS.filter(function (x) { return !d || counts[x[0]] || (s.ahStatus || {})[x[0]]; }).map(function (x) {
+    // The five main statuses are always offered (a 0 count still shows); Leave, Holiday and
+    // Not checked in appear only when the range has some or one is already picked.
+    var chipList = AH_CHIPS.map(function (k) { return [k, AH_LABEL[k]]; }).concat(AH_STATUS.filter(function (x) {
+      return AH_CHIPS.indexOf(x[0]) === -1 && x[0] !== 'working' && (counts[x[0]] || (s.ahStatus || {})[x[0]]);
+    }));
+    var chips = chipList.map(function (x) {
       var on = (s.ahStatus || {})[x[0]];
       return '<button type="button" class="het-ahc ' + x[0] + (on ? ' on' : '') + '" data-ahst="' + x[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
         esc(x[1]) + (d ? ' <span>' + (counts[x[0]] || 0) + '</span>' : '') + '</button>';
     }).join('');
+    // Like the dashboard pills: an "All" pill, lit while no status is picked.
+    var noneOn = !Object.keys(s.ahStatus || {}).some(function (k) { return s.ahStatus[k]; });
+    chips = '<button type="button" class="het-ahc all' + (noneOn ? ' on' : '') + '" data-ahst="" aria-pressed="' + (noneOn ? 'true' : 'false') + '">All</button>' + chips;
     var any = Object.keys(s.ahStatus || {}).some(function (k) { return s.ahStatus[k]; }) || s.ahMode || s.ahIssues;
     return '<div class="het-sec" style="margin-top:20px">Attendance history</div>' +
       '<div class="het-ahbar">' +
@@ -471,7 +475,6 @@
         '<div class="het-ahctl">' +
           selOpts('ah-mode', s.ahMode || '', [['', 'All work modes'], ['office', 'Office'], ['wfh', 'WFH']]) +
           '<label class="het-ahiss"><input type="checkbox" data-het="ah-issues"' + (s.ahIssues ? ' checked' : '') + '> Needs attention</label>' +
-          selOpts('ah-size', String(s.ahSize || 10), [['10', '10 / page'], ['20', '20 / page'], ['50', '50 / page'], ['100', '100 / page']]) +
           (any ? '<button type="button" class="het-ahlink" data-ahclear="1">Clear filters</button>' : '') +
           '<button type="button" class="het-filter" data-ahcsv="1" title="Download these days as CSV">Export CSV</button>' +
         '</div>' +
@@ -482,7 +485,14 @@
     if (!host) return;
     var reload = function (keepPage) { s.ahData = null; if (!keepPage) s.ahPage = 1; renderHistory(box, ctx); };
     host.querySelectorAll('[data-ahst]').forEach(function (b) {
-      b.onclick = function () { s.ahStatus = s.ahStatus || {}; var k = b.getAttribute('data-ahst'); s.ahStatus[k] = !s.ahStatus[k]; reload(); };
+      b.onclick = function () {
+        // One status at a time (as on the dashboard): picking a pill replaces the
+        // previous pick; picking the lit pill again, or "All", clears it.
+        var k = b.getAttribute('data-ahst'), was = !!(s.ahStatus && s.ahStatus[k]);
+        s.ahStatus = {};
+        if (k && !was) s.ahStatus[k] = true;
+        reload();
+      };
     });
     var m = q(host, 'ah-mode'); if (m) m.onchange = function () { s.ahMode = this.value; reload(); };
     var sz = q(host, 'ah-size'); if (sz) sz.onchange = function () { s.ahSize = parseInt(this.value, 10) || 10; reload(); };

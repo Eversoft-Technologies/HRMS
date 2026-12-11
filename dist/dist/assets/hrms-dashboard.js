@@ -159,13 +159,45 @@
     }
   }
 
+  /* Departments shown on the dashboard: the same ten as Employee Records. A department that
+     shares a word with one of them is counted under it (Sales -> Bench Sales, HR -> HR
+     Department, Operations -> Operations Head), in the chart, the list, the pills and the
+     directory filter. A department that matches none keeps its own entry. */
+  var DEPT_GROUPS = ['Bench Sales', 'Data', 'Design', 'Engineering', 'Finance', 'HR Department', 'IT',
+                     'Operations Head', 'Product', 'Recruitment'];
+  function deptWords(x) { return String(x || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }
+  function deptGroup(name) {
+    var n = String(name || '').trim(), lc = n.toLowerCase(), i, w;
+    if (!n) return n;
+    for (i = 0; i < DEPT_GROUPS.length; i++) if (DEPT_GROUPS[i].toLowerCase() === lc) return DEPT_GROUPS[i];
+    w = deptWords(n);
+    for (i = 0; i < DEPT_GROUPS.length; i++) {
+      if (deptWords(DEPT_GROUPS[i]).some(function (x) { return w.indexOf(x) !== -1; })) return DEPT_GROUPS[i];
+    }
+    return n;
+  }
+  function groupDepartments(d) {
+    if (!d || !Array.isArray(d.departments)) return d;
+    var by = {}, order = [];
+    d.departments.forEach(function (x) {
+      var g = deptGroup(x && x.department);
+      if (!g) return;
+      if (!by[g]) { by[g] = Object.assign({}, x, { department: g, count: 0 }); order.push(g); }
+      by[g].count += Number(x.count) || 0;
+    });
+    d.departments = order.map(function (g) { return by[g]; }).sort(function (a, b) {
+      return (b.count - a.count) || a.department.localeCompare(b.department);
+    });
+    return d;
+  }
+
   function getCachedStats() {
     try {
       var raw = localStorage.getItem(CACHE_KEY);
       if (!raw) return null;
       var parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && (parsed.totalEmployees !== undefined || parsed.attendance)) {
-        return parsed;
+        return groupDepartments(parsed);
       }
     } catch (_) {}
     return null;
@@ -199,6 +231,12 @@
          a phone screen; min-width:0 lets Chart.js resize to the card instead. */
       '.hrms-dash-charts > .card, .hrms-dash-charts > .hrms-dash-pro-card { min-width: 0; overflow: hidden; }',
       '.hrms-dash-charts canvas { max-width: 100% !important; }',
+      /* Side by side: the headcount chart fills its card, so it is as tall as the
+         department card next to it instead of stopping at a fixed 250px. */
+      '@media (min-width: 769px) {' +
+        '.hrms-dash-charts > .card { display: flex; flex-direction: column; }' +
+        '.hrms-dash-charts > .card > .hrms-dash-chart-box { flex: 1 1 0; height: auto !important; min-height: 250px; }' +
+      '}',
       '.hrms-dept-body { min-width: 0; }',
       '.hrms-dept-body > div { min-width: 0; }',
       '@media (max-width: 768px) {' +
@@ -384,6 +422,7 @@
       })
       .then(function (data) {
         state.retryAfter = 0;
+        groupDepartments(data);
         state.data = data;
         setCachedStats(data);
         state.lastUpdated = new Date();
@@ -444,7 +483,7 @@
     var empDept = typeof emp.department === 'object' && emp.department !== null
         ? (emp.department.name || emp.department.title || '')
         : (emp.department || '');
-    if (deptFlt && deptFlt !== 'all' && empDept.toLowerCase() !== deptFlt.toLowerCase()) {
+    if (deptFlt && deptFlt !== 'all' && deptGroup(empDept).toLowerCase() !== deptFlt.toLowerCase()) {
         return false;
     }
       if (statusFlt !== 'all' && (emp.status || '').toLowerCase() !== statusFlt.toLowerCase()) {
@@ -902,15 +941,8 @@
           '</div>' +
 
           // Department Quick Filter Pills
-          '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px dashed var(--border,#e2e8f0);">' +
-            '<span style="font-size:12px;font-weight:600;color:var(--text2,#64748b);margin-right:4px;">Department:</span>' +
-            '<button type="button" class="hrms-filter-pill' + (state.deptFilter === 'all' ? ' active' : '') + '" data-dept-filter="all">All Departments <span class="hrms-pill-count">' + (d.employees || []).length + '</span></button>' +
-            departments.map(function (dp) {
-              var isAct = state.deptFilter.toLowerCase() === dp.department.toLowerCase();
-              return '<button type="button" class="hrms-filter-pill' + (isAct ? ' active' : '') + '" data-dept-filter="' + esc(dp.department) + '">' +
-                esc(dp.department) + ' <span class="hrms-pill-count">' + dp.count + '</span>' +
-              '</button>';
-            }).join('') +
+          '<div id="hrms-dept-pills" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px dashed var(--border,#e2e8f0);">' +
+            deptPillsInner(d, departments) +
           '</div>' +
         '</div>' +
 
@@ -991,6 +1023,11 @@
       deptListEl.innerHTML = renderDeptListHtml(departments, totalDeptEmployees);
       wireDeptListEvents();
     }
+    var deptPillsEl = document.getElementById('hrms-dept-pills');
+    if (deptPillsEl) {
+      deptPillsEl.innerHTML = deptPillsInner(d, departments);
+      wirePillClicks(deptPillsEl);
+    }
 
     // 3. Pending Actions & Highlights
     var pendingEl = document.getElementById('dash-pending-actions-list');
@@ -1048,6 +1085,30 @@
     } else if (document.getElementById('dash-chart-attendance')) {
       initAttendanceChart(d);
     }
+  }
+
+  function deptPillsInner(d, departments) {
+    return '<span style="font-size:12px;font-weight:600;color:var(--text2,#64748b);margin-right:4px;">Department:</span>' +
+      '<button type="button" class="hrms-filter-pill' + (state.deptFilter === 'all' ? ' active' : '') + '" data-dept-filter="all">All Departments <span class="hrms-pill-count">' + (d.employees || []).length + '</span></button>' +
+      departments.map(function (dp) {
+        var isAct = state.deptFilter.toLowerCase() === dp.department.toLowerCase();
+        return '<button type="button" class="hrms-filter-pill' + (isAct ? ' active' : '') + '" data-dept-filter="' + esc(dp.department) + '">' +
+          esc(dp.department) + ' <span class="hrms-pill-count">' + dp.count + '</span>' +
+        '</button>';
+      }).join('');
+  }
+  function wirePillClicks(root) {
+    root.querySelectorAll('[data-dept-filter]').forEach(function (el) {
+      el.addEventListener('click', function (e) {
+        e.preventDefault();
+        var targetDept = el.getAttribute('data-dept-filter');
+        if (targetDept) {
+          state.deptFilter = (state.deptFilter.toLowerCase() === targetDept.toLowerCase()) ? 'all' : targetDept;
+          state.page = 1;
+          updateEmployeeTable();
+        }
+      });
+    });
   }
 
   function wireDeptListEvents() {

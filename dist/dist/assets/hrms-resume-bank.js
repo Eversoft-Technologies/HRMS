@@ -301,16 +301,16 @@
   }
   var PAGE_SIZES = [10, 25, 50, 100];
   function pagerHtml(total, start, shown, pages) {
-    var p = state.pgNo, nums = [];
-    var lo = Math.max(1, p - 2), hi = Math.min(pages, lo + 4); lo = Math.max(1, hi - 4);
-    for (var i = lo; i <= hi; i++) nums.push(i);
-    return '<div class="rb-pg" id="rb-pg"><span>' + (start + 1) + '&ndash;' + (start + shown) + ' of ' + total + '</span><span class="rb-pgsp"></span>' +
-      '<button data-pg="first"' + (p <= 1 ? ' disabled' : '') + '>&laquo;</button>' +
-      '<button data-pg="prev"' + (p <= 1 ? ' disabled' : '') + '>&lsaquo;</button>' +
-      nums.map(function (n) { return '<button data-pg="' + n + '"' + (n === p ? ' class="cur"' : '') + '>' + n + '</button>'; }).join('') +
-      '<button data-pg="next"' + (p >= pages ? ' disabled' : '') + '>&rsaquo;</button>' +
-      '<button data-pg="last"' + (p >= pages ? ' disabled' : '') + '>&raquo;</button>' +
-      '<select id="rb-psize">' + PAGE_SIZES.map(function (z) { return '<option' + (z === state.pgSize ? ' selected' : '') + '>' + z + '</option>'; }).join('') + '</select><span>per page</span></div>';
+    var p = state.pgNo;
+    // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+    return '<div id="rb-pg" class="hrms-dir-pagination hrms-pg-split">' +
+      '<div class="hrms-pg-count">' + (start + 1) + '&ndash;' + (start + shown) + ' of ' + total + '</div>' +
+      '<div class="hrms-dir-pagination-controls">' +
+        '<label class="hrms-dir-page-size"><select id="rb-psize" aria-label="Rows per page">' + PAGE_SIZES.map(function (z) { return '<option value="' + z + '"' + (z === state.pgSize ? ' selected' : '') + '>' + z + ' / page</option>'; }).join('') + '</select></label>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="prev" aria-label="Previous page"' + (p <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<span class="hrms-dir-page-current" aria-current="page">' + p + '</span>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="next" aria-label="Next page"' + (p >= pages ? ' disabled' : '') + '>Next</button>' +
+      '</div></div>';
   }
 
   function render() {
