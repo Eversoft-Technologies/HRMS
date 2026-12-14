@@ -177,6 +177,20 @@
     });
   }
 
+  /* The open tab lives in the URL (?tab=attendance) so a refresh, a shared link or the
+     back button lands on the same tab. Overview is the default and keeps a clean URL. */
+  function tabFromUrl() {
+    try { return new URLSearchParams(location.search).get('tab') || 'overview'; } catch (_) { return 'overview'; }
+  }
+  function rememberTab(tab) {
+    try {
+      var q = new URLSearchParams(location.search);
+      if (tab && tab !== 'overview') q.set('tab', tab); else q.delete('tab');
+      var qs = q.toString();
+      history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    } catch (_) {}
+  }
+
   /* ── styles ─────────────────────────────────────────────────────────────── */
   function ensureStyle() {
     if (document.getElementById(ID.style)) return;
@@ -326,7 +340,7 @@
   function load(key) {
     state.key = key;
     state.data = null; state.error = null; state.loading = true;
-    state.tab = 'overview'; state.tabCtx = null; state.payroll = null; state.docs = null;
+    state.tab = tabFromUrl(); state.tabCtx = null; state.payroll = null; state.docs = null;
     render();
     api('/api/employees/' + encodeURIComponent(key) + '/profile').then(function (d) {
       if (state.key !== key) return;
@@ -334,7 +348,7 @@
       state.tabCtx = { email: d.email, state: {} };
       if (d.isSelf && trimSlash(location.pathname) !== MY_PATH) {
         armed = true;
-        history.replaceState({}, '', MY_PATH);
+        history.replaceState({}, '', MY_PATH + location.search);
       }
       render();
     }).catch(function (e) {
@@ -595,7 +609,7 @@
     var body = root.querySelector('[data-hp="body"]');
     var d = state.data;
     if (!body || !d) return;
-    if (!tabsFor(d).some(function (t) { return t.id === state.tab; })) state.tab = 'overview';
+    if (!tabsFor(d).some(function (t) { return t.id === state.tab; })) { state.tab = 'overview'; rememberTab('overview'); }
     root.querySelectorAll('.hp-tab').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === state.tab); });
 
     var module = window.HRMSEmployeeTabs && window.HRMSEmployeeTabs.tabs.indexOf(state.tab) !== -1;
@@ -1250,7 +1264,7 @@
     if (!el) return;
     var act = el.getAttribute('data-act');
     if (act === 'back') { e.preventDefault(); navTo(HRIS_PATH); }
-    else if (act === 'tab') { e.preventDefault(); state.tab = el.getAttribute('data-tab'); renderTab(); }
+    else if (act === 'tab') { e.preventDefault(); state.tab = el.getAttribute('data-tab'); rememberTab(state.tab); renderTab(); }
     else if (act === 'person') { var k = el.getAttribute('data-key'); if (k) { e.preventDefault(); navTo(profileUrl(k)); } }
     else if (act === 'message') { e.preventDefault(); navTo('/employees/chat'); }
     else if (act === 'edit') { openEdit(); }
@@ -1605,7 +1619,7 @@
   function ensureLayout() {
     var here = trimSlash(location.pathname);
     if (armed && (here === '' || here === '/')) {
-      history.replaceState({}, '', MY_PATH);   // React bounced /my-profile to '/'
+      history.replaceState({}, '', MY_PATH + location.search);   // React bounced /my-profile to '/'
       here = MY_PATH;
       if (window.__hrmsApplyGuard) window.__hrmsApplyGuard();
     } else if (armed && here !== MY_PATH) {
@@ -1643,7 +1657,7 @@
     else if (state.data && state.data.isSelf && trimSlash(location.pathname) !== MY_PATH) {
       // Your own profile reached by its HRIS URL (email or id): show it as /my-profile.
       armed = true;
-      history.replaceState({}, '', MY_PATH);
+      history.replaceState({}, '', MY_PATH + location.search);
     }
     else if (!root.childNodes.length) render();
   }

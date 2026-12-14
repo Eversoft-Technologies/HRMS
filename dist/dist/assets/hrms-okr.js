@@ -56,6 +56,9 @@
       '.okr-sub{font-size:13px;color:var(--text3);margin-top:4px}',
       '.okr-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
       '.okr-actions .input-field{width:auto;padding:7px 10px}',
+      // Period picker, "Copy unfinished" and "+ New objective" are one size: the primary button's.
+      '.okr-actions .input-field,.okr-actions .btn-sm,.okr-actions .btn-primary{box-sizing:border-box;height:40px;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:0 16px;font-size:13px;font-weight:600;line-height:1;border-radius:8px;white-space:nowrap}',
+      '.okr-actions .input-field{justify-content:flex-start;padding-right:10px}',
       '.okr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}',
       '.okr-kpi{background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:12px 16px}',
       '.okr-kpi span{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.8px}',
