@@ -73,6 +73,7 @@
        bare row id, and a correction id can collide with a leave id, which
        would expand a row in the other list at the same time. */
     const[isAp,sIsAp]=g.useState(!1),[cflt,scflt]=g.useState("Pending"),[crj,scrj]=g.useState(null),[crn,scrn]=g.useState(""),[cre,scre]=g.useState(""),[cexp,scexp]=g.useState(null);
+    const[pf,spf]=g.useState({}),[pfe,spfe]=g.useState({}),[pfb,spfb]=g.useState(null);
     /* Our overlay panels live in empty divs this component renders and never
        re-renders children into: regRef = the ONE missed-punch / regularize
        panel (hrms-regularize.js, the same one Check In / Out shows), ledRef =
@@ -344,6 +345,37 @@
               n.jsx("span",{style:{fontWeight:700,letterSpacing:"-.02em"},children:txt})]})};
   var msgSt={fontSize:12,color:"var(--text3)",padding:"26px 0",textAlign:"center"};
   
+  /* ---- sick-leave proof ----
+     A sick leave needs a PDF or photo from the day after it ends. The file sits
+     behind /api/leave/<id>/proof (api/views.py leave_proof). pf holds the proof
+     per leave id: undefined while loading, null when none, false when the status
+     could not load. pfe is the last error per id; pfb is the id now uploading. */
+  var isSick=function(z){return/sick/i.test((z&&z.type)||"")&&z.status!=="Rejected"};
+  var proofDue=function(z){return isSick(z)&&(z.toDate||"")<TODAY};
+  var proofOwn=function(z){return(z.email||"").toLowerCase()===myEmail};
+  var loadProof=function(id){fetch("/api/leave/"+id+"/proof?meta=1").then(readJson).then(function(r){spf(function(p){var o={...p};o[id]=r.ok?(r.j||null):false;return o})}).catch(function(){spf(function(p){var o={...p};o[id]=false;return o})})};
+  g.useEffect(function(){if(exp==null)return;var z=null;for(var i=0;i<L.length;i++){if(L[i].id===exp){z=L[i];break}}if(z&&isSick(z)&&pf[exp]===undefined)loadProof(exp)},[exp,L]);
+  var uploadProof=function(id,file){if(!file)return;var fd=new FormData();fd.append("file",file);spfb(id);spfe(function(p){var o={...p};o[id]="";return o});fetch("/api/leave/"+id+"/proof",{method:"POST",body:fd}).then(readJson).then(function(r){spfb(null);if(!r.ok||!r.j){spfe(function(p){var o={...p};o[id]=apiErr(r.j,"Couldn't upload the proof. Please try again.");return o});return}spf(function(p){var o={...p};o[id]=r.j;return o})}).catch(function(){spfb(null);spfe(function(p){var o={...p};o[id]="Couldn't reach the server. Please try again.";return o})})};
+  var viewProof=function(id){var w=window.open("","_blank");fetch("/api/leave/"+id+"/proof").then(function(x){if(!x.ok)throw 0;return x.blob()}).then(function(b){var u=URL.createObjectURL(b);if(w)w.location.href=u;else window.open(u,"_blank");setTimeout(function(){URL.revokeObjectURL(u)},60000)}).catch(function(){if(w)w.close();spfe(function(p){var o={...p};o[id]="Couldn't open the proof.";return o})})};
+  var proofBlock=function(z){
+    if(!isSick(z))return null;
+    var own=proofOwn(z),due=proofDue(z),m=pf[z.id],er2=pfe[z.id],busy=pfb===z.id;
+    var pick=own&&due?n.jsxs("label",{style:{display:"inline-flex",alignItems:"center",gap:8,marginTop:8,fontSize:12,cursor:busy?"wait":"pointer"},children:[
+          n.jsx("input",{type:"file",accept:"application/pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*",disabled:busy,style:{fontSize:12,fontFamily:"inherit",color:"var(--text2)",maxWidth:260},onChange:function(ev){var f=ev.target.files&&ev.target.files[0];ev.target.value="";if(f)uploadProof(z.id,f)}}),
+          n.jsx("span",{style:{color:busy?"var(--text3)":"var(--text2)"},children:busy?"Uploading…":m?"Replace file":"Upload PDF, Word or photo"})]}):null;
+    var body;
+    if(m===undefined)body=n.jsx("div",{style:{fontSize:12,color:"var(--text3)"},children:"Checking proof…"});
+    else if(m===false)body=n.jsx("div",{style:{fontSize:12,color:"var(--danger)"},children:"Couldn't load the proof status."});
+    else if(m)body=n.jsxs("div",{children:[
+          n.jsxs("div",{style:{fontSize:12.5,color:"var(--text)"},children:[n.jsx("strong",{children:"Proof uploaded"}),"  ·  "+m.fileName+" · "+dmy(String(m.uploadedAt).slice(0,10))]}),
+          n.jsxs("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"},children:[n.jsx("button",{className:"btn-sm",style:{fontSize:11,padding:"2px 8px"},onClick:function(){viewProof(z.id)},children:"View"}),pick]})]});
+    else if(!due)body=n.jsx("div",{style:{fontSize:12,color:"var(--text2)"},children:"Proof is due the day after the leave ends, from "+prettyD(shift(z.toDate,1))+". Upload a PDF, Word document or photo then."});
+    else if(own)body=n.jsxs("div",{children:[n.jsx("div",{style:{fontSize:12.5,color:"var(--danger)",fontWeight:600},children:"Proof required. Upload a PDF, Word document or photo for this sick leave."}),pick]});
+    else body=n.jsx("div",{style:{fontSize:12.5,color:"var(--danger)",fontWeight:600},children:"No proof uploaded yet."});
+    return n.jsxs("div",{style:{marginTop:14,padding:"12px 14px",background:"var(--bg2)",borderRadius:8,borderLeft:"3px solid "+(due&&!m?"var(--danger)":"var(--accent4)")},children:[
+          n.jsx("div",{style:{fontSize:11,fontWeight:600,letterSpacing:.5,textTransform:"uppercase",color:"var(--text2)",marginBottom:6},children:"Sick leave proof"}),body,
+          er2?n.jsx("div",{style:{marginTop:8,fontSize:12,color:"var(--danger)"},children:er2}):null]})};
+
   /* ---- table body: loading / error / empty / no-match / rows ---- */
   var body=[];
   if(ld)body.push(
@@ -413,7 +445,7 @@
                                         n.jsx("strong",{children:e.createdAt||"—"})]}),
                                   n.jsx("span",{style:{flex:"0 0 26px",height:1,background:"var(--border2)"}}),dot(decided,e.status==="Approved"?"var(--success)":"var(--danger)"),
                                   n.jsx("span",{style:{fontSize:12,color:"var(--text2)"},children:decided?e.status+(e.approver?" by "+e.approver:""):"Awaiting a decision"})]}),
-                            n.jsxs("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:14},children:[kv("Reason",e.reason||"— none given —"),kv("Approver",e.approver||"— not actioned yet —"),kv("Applied on",e.createdAt||"—"),kv("Duration",(e.days||0)+((e.days||0)===1?" day":" days")+" · "+prettyD(e.fromDate)+" → "+prettyD(e.toDate))]})]})})},e.id+"-d"))}});
+                            n.jsxs("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:14},children:[kv("Reason",e.reason||"— none given —"),kv("Approver",e.approver||"— not actioned yet —"),kv("Applied on",e.createdAt||"—"),kv("Duration",(e.days||0)+((e.days||0)===1?" day":" days")+" · "+prettyD(e.fromDate)+" → "+prettyD(e.toDate))]}),proofBlock(e)]})})},e.id+"-d"))}});
   var selBal=null;
   for(var bi=0;bi<bal.length;bi++){if(bal[bi].type===fm.type){selBal=bal[bi];break}}var dc=dayCount(fm.fromDate,fm.toDate),liveErr=fm.fromDate&&fm.toDate?vErr():"";
   /* Stamp row + hour tiles. Gross is the span between the recorded clock-in and
