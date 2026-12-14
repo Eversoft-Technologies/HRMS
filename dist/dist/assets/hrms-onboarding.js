@@ -363,6 +363,9 @@
       'color:var(--muted,#8a9bb8);cursor:pointer;transition:.15s;margin-bottom:12px;background:var(--bg2,#141b26)}',
       '.ob-dz:hover,.ob-dz.over{border-color:var(--accent,#4f8ef7);background:var(--bg3,#1c2433)}',
       '.ob-dz .big{font-size:26px;margin-bottom:6px}',
+      /* Monthly bars: never wider than their card; tighter on phones so six months fit */
+      '.ob-panel{min-width:0}.ob-mbars{min-width:0;max-width:100%}',
+      '@media (max-width:560px){.ob-mbars{gap:4px!important;padding:10px 0 0!important}.ob-mbars>div>div:last-child{font-size:9.5px!important}}',
       '.ob-bar{height:4px;border-radius:3px;background:var(--bg3,#1c2433);overflow:hidden;margin-top:10px}',
       '.ob-bar i{display:block;height:100%;background:var(--accent,#4f8ef7);width:0;transition:width .2s}',
       /* timeline */
@@ -442,7 +445,7 @@
       '}',
       /* responsive mobile styles */
       '@media (max-width: 640px){',
-      '  #' + ID.root + '{padding:14px 12px!important;width:100%!important;max-width:100vw!important;box-sizing:border-box!important}',
+      '  #' + ID.root + '{padding:14px 12px 140px!important;width:100%!important;max-width:100vw!important;box-sizing:border-box!important}',
       '  .ob-cards{grid-template-columns:repeat(2,1fr)!important;gap:8px!important;width:100%!important}',
       '  .ob-card{padding:12px 10px!important}',
       '  .ob-card .n{font-size:22px!important}',
@@ -540,7 +543,7 @@
   function bars(data) {
     if (!data || !data.length) return '<div class="ob-empty" style="padding:26px">No monthly data yet</div>';
     var max = Math.max.apply(null, data.map(function (d) { return d.count; }).concat([1]));
-    return '<div style="display:flex;align-items:flex-end;gap:14px;height:160px;padding:10px 10px 0;width:100%;box-sizing:border-box">' + data.map(function (d) {
+    return '<div class="ob-mbars" style="display:flex;align-items:flex-end;gap:14px;height:160px;padding:10px 10px 0;width:100%;box-sizing:border-box">' + data.map(function (d) {
       var h = Math.round((d.count / max) * 110);
       var monthName = fmtMonth(d.month);
       return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0">' +
@@ -1206,17 +1209,18 @@
         (can('onboarding.create') ? '<button class="ob-btn primary" id="ob-new">+ New Candidate</button>' : '') +
       '</div>' +
       '<div class="ob-wrap"><table class="ob-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>' +
-      '<div class="ob-pg">' +
-        '<span>Showing ' + from + '–' + to + ' of ' + total + ' records</span>' +
-        '<select class="ob-sel" id="ob-psize" style="width:auto;padding:4px 8px">' +
-          PAGE_SIZES.map(function (n) {
-            return '<option' + (state.pageSize === n ? ' selected' : '') + '>' + n + '</option>';
-          }).join('') + '</select>' +
-        '<span>rows per page</span>' +
-        '<span class="sp"></span>' +
-        '<button class="ob-btn" id="ob-prev"' + (state.pg <= 1 ? ' disabled' : '') + '>‹ Previous</button>' +
-        '<span>Page ' + state.pg + ' / ' + pages + '</span>' +
-        '<button class="ob-btn" id="ob-next"' + (state.pg >= pages ? ' disabled' : '') + '>Next ›</button>' +
+      // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+      '<div class="hrms-dir-pagination hrms-pg-split">' +
+        '<div class="hrms-pg-count">Showing ' + from + '–' + to + ' of ' + total + ' records</div>' +
+        '<div class="hrms-dir-pagination-controls">' +
+          '<label class="hrms-dir-page-size"><select id="ob-psize" aria-label="Rows per page">' +
+            PAGE_SIZES.map(function (n) {
+              return '<option value="' + n + '"' + (state.pageSize === n ? ' selected' : '') + '>' + n + ' / page</option>';
+            }).join('') + '</select></label>' +
+          '<button type="button" class="hrms-dir-page-btn" id="ob-prev" aria-label="Previous page"' + (state.pg <= 1 ? ' disabled' : '') + '>Prev</button>' +
+          '<span class="hrms-dir-page-current" aria-current="page">' + state.pg + '</span>' +
+          '<button type="button" class="hrms-dir-page-btn" id="ob-next" aria-label="Next page"' + (state.pg >= pages ? ' disabled' : '') + '>Next</button>' +
+        '</div>' +
       '</div>';
   }
 

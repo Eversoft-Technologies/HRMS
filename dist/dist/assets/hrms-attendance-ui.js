@@ -72,6 +72,24 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
   function todayStr() { return ymd(new Date()); }
+  /* The same status options as the employee profile's Attendance History chips. */
+  var STATUS_OPTS = [['present', 'Present'], ['late', 'Late'], ['half-day', 'Half-day'], ['absent', 'Absent'],
+                     ['working', 'Working'], ['weekend', 'Weekly off']];
+  var STATUS_LABEL = { 'present': 'Present', 'late': 'Late', 'half-day': 'Half-day', 'absent': 'Absent', 'working': 'Working', 'weekend': 'Weekly off' };
+  // A record's status as the user reads it: checked in today and not out yet = Working;
+  // a weekend day with no check-in = Weekly off; otherwise the stored status.
+  function effStatus(r) {
+    var st = String((r && r.status) || '').toLowerCase().replace(/^half[\s_]?day$/, 'half-day');
+    var d = r && r.date ? new Date(r.date + 'T00:00:00') : null;
+    if (r && r.checkInTime && !r.checkOutTime && r.date === todayStr()) return 'working';
+    if (d && (d.getDay() === 0 || d.getDay() === 6) && !(r && r.checkInTime) && (!st || st === 'absent')) return 'weekend';
+    return st || 'present';
+  }
+  function statusLabel(r) { var k = effStatus(r); return STATUS_LABEL[k] || (r && r.status) || '--'; }
+  function statusSelectHtml(cur) {
+    return '<select class="hram-status"><option value="all">All statuses</option>' +
+      STATUS_OPTS.map(function (o) { return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+  }
   function daysAgoStr(n) { var d = new Date(); d.setDate(d.getDate() - n); return ymd(d); }
   function monthStartStr() { var d = new Date(); d.setDate(1); return ymd(d); }
   function hm(mins) { mins = Math.round(mins || 0); return Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm'; }
@@ -194,9 +212,18 @@
      pages as the range needs. The page goes back to 1 whenever the number of
      matching rows changes (new range, search or status filter). */
   var HIST_PAGE = 10;
-  function makePager(size) {
+  var PAGE_SIZES = [10, 25, 50];
+  var histSize = HIST_PAGE;   // chosen with the "N / page" select; shared by every history table
+  function sizeSelect(attr, cur, sizes) {
+    return '<label class="hrms-dir-page-size"><select ' + attr + ' aria-label="Rows per page">' +
+      sizes.map(function (n) { return '<option value="' + n + '"' + (n === cur ? ' selected' : '') + '>' + n + ' / page</option>'; }).join('') +
+      '</select></label>';
+  }
+  function makePager() {
     var p = { page: 0, len: -1 };
+    p.size = function () { return histSize; };
     p.start = function (list) {
+      var size = histSize;
       if (list.length !== p.len) { p.len = list.length; p.page = 0; }
       var pages = Math.max(1, Math.ceil(list.length / size));
       if (p.page > pages - 1) p.page = pages - 1;
@@ -204,21 +231,30 @@
       return p.page * size;
     };
     p.html = function (list) {
-      if (list.length <= size) return '';
+      var size = histSize;
+      if (list.length <= Math.min(size, PAGE_SIZES[0])) return '';
       var s = p.start(list), pages = Math.ceil(list.length / size);
-      return '<div class="hram-ta-pager">' +
-        '<span class="hram-ta-pager-info">Showing ' + (s + 1) + '–' + Math.min(s + size, list.length) + ' of ' + list.length + '</span>' +
-        '<span class="hram-ta-pager-ctl">' +
-          '<button type="button" data-h-page="prev"' + (p.page <= 0 ? ' disabled' : '') + '>‹ Prev</button>' +
-          '<span class="hram-ta-pager-pg">Page ' + (p.page + 1) + ' of ' + pages + '</span>' +
-          '<button type="button" data-h-page="next"' + (p.page >= pages - 1 ? ' disabled' : '') + '>Next ›</button>' +
-        '</span></div>';
+      return '<div class="hrms-dir-pagination hrms-pg-split">' +
+        '<div class="hrms-pg-count">Showing ' + (s + 1) + '–' + Math.min(s + size, list.length) + ' of ' + list.length + '</div>' +
+        '<div class="hrms-dir-pagination-controls">' + sizeSelect('data-h-size', size, PAGE_SIZES) +
+          '<button type="button" class="hrms-dir-page-btn" data-h-page="prev" aria-label="Previous page"' + (p.page <= 0 ? ' disabled' : '') + '>Prev</button>' +
+          '<span class="hrms-dir-page-current" aria-current="page">' + (p.page + 1) + '</span>' +
+          '<button type="button" class="hrms-dir-page-btn" data-h-page="next" aria-label="Next page"' + (p.page >= pages - 1 ? ' disabled' : '') + '>Next</button>' +
+        '</div></div>';
     };
     p.wire = function (el, render) {
       Array.prototype.forEach.call(el.querySelectorAll('[data-h-page]'), function (b) {
         b.addEventListener('click', function () {
           if (b.disabled) return;
           p.page += b.getAttribute('data-h-page') === 'next' ? 1 : -1;
+          render();
+        });
+      });
+      Array.prototype.forEach.call(el.querySelectorAll('[data-h-size]'), function (sel) {
+        sel.addEventListener('change', function () {
+          var n = parseInt(sel.value, 10);
+          if (PAGE_SIZES.indexOf(n) === -1) return;
+          histSize = n; p.page = 0; p.len = -1;
           render();
         });
       });
@@ -332,7 +368,7 @@
     var range = '30';
     var statusFilter = 'all';
     var customFrom = daysAgoStr(30), customTo = todayStr(), rangeErr = '';
-    var hp = makePager(HIST_PAGE);
+    var hp = makePager();
     function rangeFrom() { return range === 'custom' ? customFrom : daysAgoStr(Number(range)); }
     function rangeTo() { return range === 'custom' ? customTo : todayStr(); }
     var search = '';
@@ -343,12 +379,12 @@
 
     function filtered() {
       return rows.filter(function (r) {
-        if (statusFilter !== 'all' && (r.status || '').toLowerCase() !== statusFilter) return false;
+        if (statusFilter !== 'all' && effStatus(r) !== statusFilter) return false;
         if (search) {
           var q = search.toLowerCase();
           // Search matches employee, email, status, location and date — not
           // just the two fields the placeholder used to advertise.
-          var haystack = [r.employee, r.email, r.status, r.isWfh ? 'wfh remote' : 'office', r.date]
+          var haystack = [r.employee, r.email, r.status, statusLabel(r), r.isWfh ? 'wfh remote' : 'office', r.date]
             .filter(Boolean).join(' ').toLowerCase();
           if (haystack.indexOf(q) === -1) return false;
         }
@@ -361,7 +397,7 @@
       var headers = ['Employee', 'Date', 'Day', 'Check In', 'Check Out', 'Working', 'Break', 'OT', 'Status', 'Mode'];
       var lines = [headers].concat(list.map(function (r) {
         return [r.employee, r.date, dayShort(r.date), fmtTime(r.checkInTime), fmtTime(r.checkOutTime),
-          hm(r.workedMinutes), hm(r.breakMinutes), (r.overtimeMinutes || 0) + 'm', r.status, r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')];
+          hm(r.workedMinutes), hm(r.breakMinutes), (r.overtimeMinutes || 0) + 'm', statusLabel(r), r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')];
       }));
       var csv = lines.map(function (row) {
         return row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
@@ -393,12 +429,7 @@
                 '<button type="button" class="hram-btn hram-apply">Apply</button>' +
                 (rangeErr ? '<span class="hram-range-err">' + esc(rangeErr) + '</span>' : '') +
               '</span>') +
-            '<select class="hram-status">' +
-              '<option value="all">All statuses</option>' +
-              '<option value="present"' + (statusFilter === 'present' ? ' selected' : '') + '>Present</option>' +
-              '<option value="late"' + (statusFilter === 'late' ? ' selected' : '') + '>Late</option>' +
-              '<option value="absent"' + (statusFilter === 'absent' ? ' selected' : '') + '>Absent</option>' +
-            '</select>' +
+            statusSelectHtml(statusFilter) +
             '<input type="text" class="hram-search" placeholder="Search by name, status, or mode" value="' + esc(search) + '" autocomplete="off" autocapitalize="off" spellcheck="false" name="hram-history-q" data-lpignore="true" data-1p-ignore>' +
             '<button type="button" class="hram-btn hram-export">Export CSV</button>' +
           '</div>' +
@@ -424,7 +455,7 @@
                 '<td>' + (r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')) + '</td>' +
                 '</tr>';
             }).join('') +
-            '</tbody></table></div>' +
+            '</div></div></div>' +
             hp.html(list)));
 
       hp.wire(el, render);
@@ -602,7 +633,7 @@
     var controls = document.createElement('div');
     controls.className = 'hram-ta-controls';
     var body = document.createElement('div');
-    var search = '', statusFilter = 'all', rows = [], loaded = false, page = 0;
+    var search = '', statusFilter = 'all', rows = [], loaded = false, page = 0, userSize = 0;
 
     /* How many employees fit on one page so this card ends level with the
        Live Team Presence card beside it. That card's own height is the
@@ -622,7 +653,7 @@
           if (r.height && r.bottom > bottom) bottom = r.bottom;
         });
         if (!bottom) return 5;
-        var natural = bottom - pr.top + (parseFloat(getComputedStyle(pres).paddingBottom) || 0);
+        var natural = bottom - pr.top + (parseFloat(getComputedStyle(pres).paddingBottom) || 0) - (window.__hrmsPcExtra || 0);
         var row = body.querySelector('.hram-ta-row');
         var rowH = row ? row.getBoundingClientRect().height : 61;
         var head = body.getBoundingClientRect().top - cr.top;
@@ -645,19 +676,21 @@
 
     function renderBody() {
       var list = filtered();
-      var size = pageSize();
+      var auto = pageSize();
+      var size = userSize || auto;
       var pages = Math.max(1, Math.ceil(list.length / size));
       if (page > pages - 1) page = pages - 1;
       if (page < 0) page = 0;
       var start = page * size, shown = list.slice(start, start + size);
-      var pager = list.length <= size ? '' :
-        '<div class="hram-ta-pager">' +
-          '<span class="hram-ta-pager-info">Showing ' + (start + 1) + '–' + (start + shown.length) + ' of ' + list.length + '</span>' +
-          '<span class="hram-ta-pager-ctl">' +
-            '<button type="button" data-ta-page="prev"' + (page <= 0 ? ' disabled' : '') + '>‹ Prev</button>' +
-            '<span class="hram-ta-pager-pg">Page ' + (page + 1) + ' of ' + pages + '</span>' +
-            '<button type="button" data-ta-page="next"' + (page >= pages - 1 ? ' disabled' : '') + '>Next ›</button>' +
-          '</span>' +
+      var sizeOpts = PAGE_SIZES.concat(auto).filter(function (n, i, a) { return a.indexOf(n) === i; }).sort(function (x, y) { return x - y; });
+      var pager = list.length <= Math.min(size, auto, PAGE_SIZES[0]) ? '' :
+        '<div class="hrms-dir-pagination hrms-pg-split">' +
+          '<div class="hrms-pg-count">Showing ' + (start + 1) + '–' + (start + shown.length) + ' of ' + list.length + '</div>' +
+          '<div class="hrms-dir-pagination-controls">' + sizeSelect('data-ta-size', size, sizeOpts) +
+            '<button type="button" class="hrms-dir-page-btn" data-ta-page="prev" aria-label="Previous page"' + (page <= 0 ? ' disabled' : '') + '>Prev</button>' +
+            '<span class="hrms-dir-page-current" aria-current="page">' + (page + 1) + '</span>' +
+            '<button type="button" class="hrms-dir-page-btn" data-ta-page="next" aria-label="Next page"' + (page >= pages - 1 ? ' disabled' : '') + '>Next</button>' +
+          '</div>' +
         '</div>';
       body.innerHTML = !loaded ? '<div class="hram-empty">Loading…</div>' :
         (!list.length ? '<div class="hram-empty">No attendance records for today.</div>' :
@@ -678,6 +711,12 @@
           }).join('') + pager);
     }
 
+    body.addEventListener('change', function (e) {
+      var sel = e.target && e.target.closest ? e.target.closest('[data-ta-size]') : null;
+      if (!sel) return;
+      userSize = parseInt(sel.value, 10) || 0; page = 0;
+      renderBody();
+    });
     body.addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('[data-ta-page]') : null;
       if (!b || b.disabled) return;
@@ -770,7 +809,7 @@
     controls.className = 'hram-ta-controls';
     var body = document.createElement('div');
     var search = '', rateFilter = 'all', period = 'month', rows = [], loaded = false;
-    var mp = makePager(HIST_PAGE);   // 10 employees a page, as many pages as needed
+    var mp = makePager();   // 10 employees a page, as many pages as needed
     var dateRange = null; // {from, to} for whichever period is currently loaded
 
     function filtered() {
@@ -791,7 +830,7 @@
           '<div class="hram-table-wrap"><table class="hram-table"><thead><tr>' +
             '<th>#</th><th>ID</th><th>Employee</th><th>Period</th>' +
           '</tr></thead><tbody>' +
-          list.slice(mp.start(list), mp.start(list) + HIST_PAGE).map(function (a, j) {
+          list.slice(mp.start(list), mp.start(list) + histSize).map(function (a, j) {
             var i = mp.start(list) + j;
             return '<tr class="hram-row-click" title="View ' + esc(PERIOD_LABEL[period].toLowerCase()) + ' for ' + esc(a.name || a.email || '') + '">' +
               '<td class="hram-muted">' + (i + 1) + '</td><td class="hram-strong">' + esc(a.email || '--') + '</td>' +
@@ -985,29 +1024,52 @@
       '.hram-range-err{font-size:11px;color:var(--danger,#ef4444);flex-basis:100%}' +
       '.hram-btn{padding:6px 12px;border-radius:6px;border:1px solid var(--border2,#d1d5db);background:var(--bg,#fff);color:var(--text,#111827);font-size:12px;font-weight:600;cursor:pointer}' +
       '.hram-btn:hover{background:var(--bg3,#f3f4f6)}' +
-      '.hram-table-wrap{overflow-x:auto;overflow-y:auto;max-height:480px}' +
-      '.hram-table{width:100%;border-collapse:collapse;font-size:12px}' +
+      '.hram-history-grid{overflow-x:auto!important;overflow-y:auto!important;max-height:480px}' +
+      '.hram-grid-table{min-width:925px}' +
+      '.hram-history-row{display:grid!important;grid-template-columns:205px 95px 60px 85px 95px 80px 70px 60px 100px 75px!important;align-items:center!important;min-width:925px}' +
+      '.hram-history-row *{text-overflow:clip!important}' +
+      '.hram-grid-head{position:sticky;top:0;z-index:5;background:var(--bg3,#f9fafb);border-bottom:1px solid var(--border2,#e5e7eb)}' +
+      '.hram-grid-head{height:40px}' +
+      '.hram-grid-head>div{height:40px;padding:0 9px;font-size:11px;line-height:40px;font-weight:700;color:var(--text3,#6b7280);text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;overflow:visible;text-overflow:clip;box-sizing:border-box}' +
+      '.hram-grid-row{height:52px;min-height:52px;border-bottom:1px solid var(--border2,#f3f4f6)}' +
+      '.hram-grid-row>div{height:52px;padding:0 9px;font-size:12px;line-height:52px;white-space:nowrap;overflow:hidden;text-overflow:clip;text-align:left;box-sizing:border-box}' +
+      '.hram-grid-row>div:nth-child(n+3):nth-child(-n+10),.hram-grid-head>div:nth-child(n+3):nth-child(-n+10){text-align:center}' +
+      '.hram-grid-row>div:nth-child(9),.hram-grid-head>div:nth-child(9){overflow:hidden!important}' +
+      '.hram-table{width:100%;min-width:925px;table-layout:fixed;border-collapse:collapse;font-size:12px}.hram-table:not(:has(th:nth-child(5))){min-width:0}' +
+      '.hram-table:not(:has(th:nth-child(5))) th:nth-child(1),.hram-table:not(:has(th:nth-child(5))) td:nth-child(1){width:54px;text-align:center}.hram-table:has(th:nth-child(5)) th:nth-child(1),.hram-table:has(th:nth-child(5)) td:nth-child(1){width:205px}' +
+      '.hram-table:not(:has(th:nth-child(5))) th:nth-child(2),.hram-table:not(:has(th:nth-child(5))) td:nth-child(2){width:38%;text-align:left}.hram-table:has(th:nth-child(5)) th:nth-child(2),.hram-table:has(th:nth-child(5)) td:nth-child(2){width:95px}' +
+      '.hram-table:not(:has(th:nth-child(5))) th:nth-child(3),.hram-table:not(:has(th:nth-child(5))) td:nth-child(3){width:24%;text-align:left}.hram-table:has(th:nth-child(5)) th:nth-child(3),.hram-table:has(th:nth-child(5)) td:nth-child(3){width:60px}' +
+      '.hram-table:not(:has(th:nth-child(5))) th:nth-child(4),.hram-table:not(:has(th:nth-child(5))) td:nth-child(4){width:auto;text-align:left}.hram-table:has(th:nth-child(5)) th:nth-child(4),.hram-table:has(th:nth-child(5)) td:nth-child(4){width:85px}' +
+      '.hram-table th:nth-child(5),.hram-table td:nth-child(5){width:95px}' +
+      '.hram-table th:nth-child(6),.hram-table td:nth-child(6){width:80px}' +
+      '.hram-table th:nth-child(7),.hram-table td:nth-child(7){width:70px}' +
+      '.hram-table th:nth-child(8),.hram-table td:nth-child(8){width:60px}' +
+      '.hram-table th:nth-child(9),.hram-table td:nth-child(9){width:100px}' +
+      '.hram-table th:nth-child(10),.hram-table td:nth-child(10){width:75px}' +
       '.hram-table thead{background:var(--bg3,#f9fafb)}' +
-      '.hram-table th{text-align:left;padding:9px;font-weight:600;color:var(--text3,#6b7280);text-transform:uppercase;font-size:10px;letter-spacing:.03em;white-space:nowrap;position:sticky;top:0;background:var(--bg3,#f9fafb);z-index:1}' +
-      '.hram-table td{padding:9px;border-bottom:1px solid var(--border2,#f3f4f6);white-space:nowrap;text-align:left}' +
+      '.hram-table th{text-align:left;padding:9px;font-weight:600;color:var(--text3,#6b7280);text-transform:uppercase;font-size:10px;letter-spacing:.03em;white-space:nowrap;position:sticky;top:0;background:var(--bg3,#f9fafb);z-index:1;vertical-align:middle;box-sizing:border-box}' +
+      '.hram-table td{padding:9px;border-bottom:1px solid var(--border2,#f3f4f6);white-space:nowrap;text-align:left;vertical-align:middle;box-sizing:border-box}' +
       '.hram-strong{font-weight:600;color:var(--text,#111827)}' +
       '.hram-emp-cell{white-space:normal}' +
-      '.hram-emp-row{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:170px;text-align:left}' +
-      '.hram-ta-identity{text-align:left}' +
+      '.hram-emp-row{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:0;width:187px;min-width:187px;max-width:187px;height:52px;text-align:left;box-sizing:border-box}' +
+      '.hram-ta-identity{text-align:left!important;display:flex!important;flex-direction:column!important;justify-content:center!important;gap:1px!important;height:52px!important;line-height:normal!important}' +
+      '.hram-ta-identity strong{display:block!important;width:187px!important;font-size:12.5px!important;line-height:16px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}' +
+      '.hram-ta-email{display:block!important;width:187px!important;font-size:11.5px!important;line-height:15px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}' +
       '.hram-avatar-sm{width:26px;height:26px;font-size:10px}' +
       '.hram-status-badge{display:inline-block;padding:3px 8px;border-radius:4px;font-weight:600;font-size:10px;text-transform:capitalize;background:var(--bg3,#f3f4f6);color:var(--text2,#374151)}' +
       '.hram-status-badge.late{background:#fef3c7;color:#92400e}' +
       '.hram-status-badge.present{background:#dcfce7;color:#166534}' +
       '.hram-status-badge.absent{background:#fee2e2;color:#991b1b}' +
       '.hram-table td.hram-status-cell{text-align:center;vertical-align:middle}' +
-      '.hram-status-cell .hram-status-badge{display:inline-flex;align-items:center;justify-content:center;width:90px;height:24px;padding:0 6px;box-sizing:border-box;line-height:1}' +
+      '.hram-status-cell{text-align:center!important;line-height:52px!important;overflow:hidden!important}' +
+      '.hram-status-cell .hram-status-badge{display:inline-flex;align-items:center;justify-content:center;width:84px;height:24px;padding:0 6px;font-size:11px;box-sizing:border-box;line-height:24px;vertical-align:middle}' +
       '.hram-caption{font-size:11px;color:var(--text3,#9ca3af);margin-top:8px}' +
       '.hram-grid{margin-top:14px}' +
       '.hram-ring-row{display:flex;gap:16px;margin-bottom:8px}' +
-      '.hram-ring{width:72px;height:72px;border-radius:50%;border:6px solid var(--success,#a7f3d0);display:flex;flex-direction:column;align-items:center;justify-content:center}' +
+      '.hram-ring{width:96px;height:96px;box-sizing:border-box;flex:0 0 auto;border-radius:50%;border:6px solid var(--success,#a7f3d0);display:flex;text-align:center;flex-direction:column;align-items:center;justify-content:center}' +
       '.hram-ring.muted{border-color:var(--border2,#e5e7eb)}' +
-      '.hram-ring-value{font-size:14px;font-weight:700;color:var(--text,#111827)}' +
-      '.hram-ring-label{font-size:9px;color:var(--text3,#6b7280);text-transform:uppercase;margin-top:2px}' +
+      '.hram-ring-value{font-size:16px;font-weight:800;color:var(--text,#111827)}' +
+      '.hram-ring-label{font-size:9px;font-weight:600;color:var(--text,#111827);text-transform:uppercase;margin-top:2px;white-space:nowrap}' +
       '.hram-rate-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;margin-top:10px}' +
       '.hram-rate-tile{background:var(--bg3,#f9fafb);border:1px solid var(--border2,#e5e7eb);border-radius:8px;padding:9px}' +
       '.hram-rate-label{font-size:10px;text-transform:uppercase;color:var(--text3,#9ca3af);margin-bottom:4px}' +
@@ -1040,7 +1102,7 @@
       '.hram-ta-num{width:16px;flex-shrink:0;font-size:11px;text-align:right}' +
       '.hram-ta-identity{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}' +
       '.hram-ta-identity strong{font-size:13px;font-weight:700;color:var(--text,#111827)}' +
-      '.hram-ta-email{font-size:12px;color:var(--accent,#2563eb);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '.hram-ta-email{font-size:12px;color:var(--accent,#2563eb);overflow:visible;text-overflow:clip;white-space:nowrap}' +
       '.hram-ta-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}' +
       '.hram-row-click{cursor:pointer}' +
       '.hram-row-click:hover td{background:var(--bg3,#f9fafb)}' +
@@ -1088,13 +1150,13 @@
     var el = document.createElement('div');
     var range = '30', statusFilter = 'all', rows = [], loaded = false;
     var customFrom = daysAgoStr(30), customTo = todayStr(), rangeErr = '';
-    var hp = makePager(HIST_PAGE);
+    var hp = makePager();
     function rangeFrom() { return range === 'custom' ? customFrom : daysAgoStr(Number(range)); }
     function rangeTo() { return range === 'custom' ? customTo : todayStr(); }
 
     function filtered() {
       return rows.filter(function (r) {
-        if (statusFilter !== 'all' && (r.status || '').toLowerCase() !== statusFilter) return false;
+        if (statusFilter !== 'all' && effStatus(r) !== statusFilter) return false;
         return true;
       });
     }
@@ -1106,7 +1168,7 @@
       var headers = ['Date', 'Day', 'Check In', 'Check Out', 'Working', 'Break', 'OT', 'Status', 'Mode'];
       var lines = [headers].concat(list.map(function (r) {
         return [r.date, dayShort(r.date), fmtTime(r.checkInTime), fmtTime(r.checkOutTime),
-          hm(r.workedMinutes), hm(r.breakMinutes), (r.overtimeMinutes || 0) + 'm', r.status, r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')];
+          hm(r.workedMinutes), hm(r.breakMinutes), (r.overtimeMinutes || 0) + 'm', statusLabel(r), r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')];
       }));
       var csv = lines.map(function (row) {
         return row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
@@ -1138,12 +1200,7 @@
                 '<button type="button" class="hram-btn hram-apply">Apply</button>' +
                 (rangeErr ? '<span class="hram-range-err">' + esc(rangeErr) + '</span>' : '') +
               '</span>') +
-            '<select class="hram-status">' +
-              '<option value="all">All statuses</option>' +
-              '<option value="present"' + (statusFilter === 'present' ? ' selected' : '') + '>Present</option>' +
-              '<option value="late"' + (statusFilter === 'late' ? ' selected' : '') + '>Late</option>' +
-              '<option value="absent"' + (statusFilter === 'absent' ? ' selected' : '') + '>Absent</option>' +
-            '</select>' +
+            statusSelectHtml(statusFilter) +
             '<button type="button" class="hram-btn hram-export">Export CSV</button>' +
           '</div>' +
         '</div>' +
@@ -1153,11 +1210,11 @@
               '<th>Date</th><th>Day</th><th>Check In</th><th>Check Out</th><th>Working</th>' +
               '<th>Break</th><th>OT</th><th>Status</th><th>Mode</th>' +
             '</tr></thead><tbody>' +
-            list.slice(hp.start(list), hp.start(list) + HIST_PAGE).map(function (r) {
+            list.slice(hp.start(list), hp.start(list) + histSize).map(function (r) {
               return '<tr>' +
                 '<td class="hram-strong">' + esc(r.date) + '</td><td>' + dayShort(r.date) + '</td>' +
                 '<td>' + esc(fmtTime(r.checkInTime)) + '</td>' + pendingCells(r) +
-                '<td class="hram-status-cell"><span class="hram-status-badge ' + esc((r.status || '').toLowerCase()) + '">' + esc(r.status || '--') + '</span></td>' +
+                '<td class="hram-status-cell"><span class="hram-status-badge ' + esc(effStatus(r)) + '">' + esc(statusLabel(r)) + '</span></td>' +
                 '<td>' + (r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')) + '</td>' +
                 '</tr>';
             }).join('') +
@@ -1390,13 +1447,12 @@
     // Correct-and-static beats an animation that silently fails.
     var cols = rows.map(function (r) {
       var color = COLORS[r.label] || 'var(--accent,#2563eb)';
-      var barPx = Math.max(6, Math.round((r.count / max) * TRACK_H));
-      var top = TRACK_H - barPx;
+      var barPct = Math.round((r.count / max) * 1000) / 10;
       return (
         '<div class="hrms-pc-col">' +
           '<div class="hrms-pc-val">' + r.count + '</div>' +
           '<div class="hrms-pc-track">' +
-            '<div class="hrms-pc-fill" style="background:' + color + ';top:' + top + 'px;height:' + barPx + 'px" title="' + r.label + ': ' + r.count + '"></div>' +
+            '<div class="hrms-pc-fill" style="background:' + color + ';bottom:0;height:' + barPct + '%;min-height:6px" title="' + r.label + ': ' + r.count + '"></div>' +
           '</div>' +
           '<span class="hrms-pc-chip"><i class="hrms-pc-chip-dot" style="background:' + color + '"></i>' + r.label + '</span>' +
         '</div>'
@@ -1411,7 +1467,7 @@
         '#' + CHART_ID + ' .hrms-pc-bars{display:flex;align-items:flex-end;gap:18px;}' +
         '#' + CHART_ID + ' .hrms-pc-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;}' +
         '#' + CHART_ID + ' .hrms-pc-val{font-family:var(--font-d,inherit);font-weight:700;font-size:16px;color:var(--text,#111827);line-height:1;}' +
-        '#' + CHART_ID + ' .hrms-pc-track{position:relative;width:100%;max-width:56px;height:' + TRACK_H + 'px;}' +
+        '#' + CHART_ID + ' .hrms-pc-track{position:relative;width:100%;max-width:56px;height:var(--pc-track,' + TRACK_H + 'px);}' +
         '#' + CHART_ID + ' .hrms-pc-fill{position:absolute;left:0;width:100%;border-radius:8px 8px 3px 3px;box-shadow:0 3px 8px rgba(0,0,0,.12);}' +
         '#' + CHART_ID + ' .hrms-pc-fill:hover{filter:brightness(1.08);}' +
         '#' + CHART_ID + ' .hrms-pc-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border-radius:999px;background:var(--bg3,rgba(0,0,0,.04));border:1px solid var(--border2,rgba(0,0,0,.08));font-size:11px;font-weight:600;color:var(--text2,#374151);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
@@ -1419,6 +1475,23 @@
       '</style>' +
       '<div class="hrms-pc-bars">' + cols + '</div>';
     return host;
+  }
+
+  /* The presence card is stretched to the height of the card beside it, which is often
+     taller than its own content. Grow the bar track by the spare room so the chart
+     fills the card. The growth is published as window.__hrmsPcExtra so the Today's
+     attendance list can leave it out when it sizes itself to this card (no loop). */
+  function fitTrack(card, chart) {
+    try {
+      if (!card || !chart || !card.contains(chart)) return;
+      var base = 140, cur = parseFloat(chart.style.getPropertyValue('--pc-track')) || base;
+      var cr = card.getBoundingClientRect();
+      var room = cr.bottom - (parseFloat(getComputedStyle(card).paddingBottom) || 0) - chart.getBoundingClientRect().bottom;
+      var next = Math.max(base, Math.min(420, Math.floor(cur + room - 2)));
+      if (Math.abs(next - cur) < 2) return;
+      chart.style.setProperty('--pc-track', next + 'px');
+      window.__hrmsPcExtra = next - base;
+    } catch (e) {}
   }
 
   /* ── mount / refresh ──────────────────────────────────────────────────── */
@@ -1437,6 +1510,7 @@
 
     var signature = rows.map(function (r) { return r.label + ':' + r.count; }).join('|');
     if (existingChart && existingChart.dataset.sig === signature && card.contains(existingChart)) {
+      fitTrack(card, existingChart);
       return; // nothing changed, and our chart is still in place
     }
 
@@ -1455,6 +1529,8 @@
     var chart = buildChart(rows);
     chart.dataset.sig = signature;
     card.appendChild(chart);
+    window.__hrmsPcExtra = 0;
+    fitTrack(card, chart);
   }
 
   function start() {
@@ -1468,6 +1544,7 @@
       setTimeout(function () { scheduled = false; tick(); }, 50);
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
     window.addEventListener('popstate', tick);
+    window.addEventListener('resize', function () { setTimeout(tick, 120); });
     setInterval(tick, POLL_MS);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

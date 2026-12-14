@@ -50,6 +50,9 @@
     wsRoomId: null,
     pollTimer: null,
     loadingContacts: false,
+    contactsLoaded: false,   // first contacts load finished (ok or failed) — ?profile= links wait for it
+    pcard: null,             // open contact card { el, opener, onKey, onDown }
+    pcardShut: null,         // { opener, at }: lets a 2nd click on the same avatar close the card
     loadingRooms: false,
     booted: false,
     editingId: null,
@@ -153,7 +156,10 @@
   function linkify(str) {
     var safe = esc(str);
     return safe.replace(/(https?:\/\/[^\s<]+)/g, function (url) {
-      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer" class="hcx-link">' + url + "</a>";
+      // An HRMS profile link (same origin only) gets a marker so a click opens the contact card.
+      var pe = profileEmailFromUrl(url);
+      var extra = pe ? ' data-email="' + esc(pe) + '"' : "";
+      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer" class="hcx-link' + (pe ? " hcx-plink" : "") + '"' + extra + ">" + url + "</a>";
     });
   }
 
@@ -203,14 +209,16 @@
     try { refreshHeaderPresence(); } catch (_) {}
   });
 
-  function avatarHTML(name, key, pic, cls, email) {
+  // attrs (optional): extra attributes, already escaped — e.g. profileAttrs() to open the contact card.
+  function avatarHTML(name, key, pic, cls, email, attrs) {
     cls = cls || "";
+    attrs = attrs || "";
     var dot = presenceDot(email);
     if (pic) {
-      return '<span class="hcx-av ' + cls + '"><img src="' + esc(pic) + '" alt="">' + dot + "</span>";
+      return '<span class="hcx-av ' + cls + '"' + attrs + '><img src="' + esc(pic) + '" alt="">' + dot + "</span>";
     }
     return (
-      '<span class="hcx-av ' + cls + '" style="background:' + colorFor(key || name) + '">' +
+      '<span class="hcx-av ' + cls + '"' + attrs + ' style="background:' + colorFor(key || name) + '">' +
       esc(initials(name)) + dot +
       "</span>"
     );
@@ -454,6 +462,47 @@
       "#" + ROOT_ID + " .hcx-reactpop button:hover{background:rgba(37,99,235,.1);}",
       // Star picker: one row of 5 coloured stars with labels underneath (Cliq-style).
       "#" + ROOT_ID + " .hcx-starpop{position:absolute;z-index:40;padding:4px;border-radius:12px;background:var(--hcx-surface,#fff);border:1px solid var(--hcx-line,#e2e8f0);box-shadow:0 8px 24px rgba(0,0,0,.18);}",
+      // Contact card (Cliq-style). z-index 80: above the ⋯ menu, modals (View Media Files) and the reminder overlay.
+      "#" + ROOT_ID + " [data-act=\"profile\"]{cursor:pointer;}",
+      "#" + ROOT_ID + " [data-act=\"profile\"]:focus-visible{outline:2px solid var(--hcx-primary);outline-offset:2px;border-radius:6px;}",
+      "#" + ROOT_ID + " .hcx-pcard{position:absolute;z-index:80;width:320px;max-width:calc(100% - 16px);padding:16px;border-radius:14px;background:var(--hcx-surface);color:var(--hcx-text);border:1px solid var(--hcx-border);box-shadow:0 16px 40px rgba(0,0,0,.28);font-family:var(--hcx-font);}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-top{display:flex;align-items:center;gap:12px;padding-right:22px;}",
+      "#" + ROOT_ID + " .hcx-pcard .hcx-av.pc-av{width:56px;height:56px;font-size:18px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-who{min-width:0;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-name{font-size:16px;font-weight:700;word-break:break-word;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-sub{font-size:12.5px;color:var(--hcx-muted);margin-top:3px;word-break:break-word;}",
+      "#" + ROOT_ID + " .hcx-pcard.na .pc-name{font-size:14px;padding-right:22px;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-mail{display:flex;align-items:center;gap:4px;margin-top:12px;font-size:13px;word-break:break-all;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--hcx-muted);cursor:pointer;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-icon:hover{background:var(--hcx-hover);color:var(--hcx-text);}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-icon svg{width:15px;height:15px;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-x{position:absolute;top:8px;right:8px;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-st{display:flex;align-items:center;gap:7px;margin-top:6px;font-size:12.5px;color:var(--hcx-muted);}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-sd{width:8px;height:8px;border-radius:50%;background:#9ca3af;flex:none;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-sd.on{background:#22c55e;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-acts{display:flex;gap:8px;margin-top:14px;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 10px;border-radius:9px;border:1px solid var(--hcx-border);background:var(--hcx-surface);color:var(--hcx-text);font:600 13px var(--hcx-font);cursor:pointer;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-btn:hover{background:var(--hcx-hover);}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-btn.primary{background:var(--hcx-primary);border-color:var(--hcx-primary);color:#fff;}",
+      "#" + ROOT_ID + " .hcx-pcard .pc-btn svg{width:15px;height:15px;}",
+      "#" + ROOT_ID + " .hcx-pcard button:focus-visible{outline:2px solid var(--hcx-primary);outline-offset:2px;}",
+      // Phone width: a centred sheet across the screen (beats the inline left/top set by JS).
+      "@media (max-width:600px){#" + ROOT_ID + " .hcx-pcard{left:12px !important;right:12px;top:50% !important;width:auto;max-width:none;transform:translateY(-50%);}}",
+      // Profile link preview inside a message bubble (received = neutral, sent = on the blue bubble).
+      "#" + ROOT_ID + " .hcx-lp{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;max-width:320px;box-sizing:border-box;border-radius:10px;background:var(--hcx-hover);border:1px solid var(--hcx-border);border-left:3px solid var(--hcx-primary);color:var(--hcx-text);}",
+      "#" + ROOT_ID + " .hcx-lp .hcx-av.lp-av{width:36px;height:36px;font-size:13px;flex:none;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-who{flex:1;min-width:0;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-name{font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-sub{font-size:12px;color:var(--hcx-muted);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-btn{flex:none;padding:5px 10px;border-radius:8px;border:1px solid var(--hcx-primary);background:transparent;color:var(--hcx-primary);font:600 12px var(--hcx-font);cursor:pointer;white-space:nowrap;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-btn:hover{background:var(--hcx-primary);color:#fff;}",
+      "#" + ROOT_ID + " .hcx-lp .lp-btn:focus-visible{outline:2px solid var(--hcx-primary);outline-offset:2px;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-lp{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);border-left-color:#fff;color:#fff;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-lp .lp-sub{color:rgba(255,255,255,.82);}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-lp .lp-btn{border-color:rgba(255,255,255,.85);color:#fff;}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-lp .lp-btn:hover{background:#fff;color:var(--hcx-primary);}",
+      "#" + ROOT_ID + " .hcx-msg.sent .hcx-lp .lp-btn:focus-visible{outline-color:#fff;}",
+      "@media (max-width:600px){#" + ROOT_ID + " .hcx-lp{max-width:100%;padding:7px 8px;gap:8px;}#" + ROOT_ID + " .hcx-lp .lp-btn{padding:4px 8px;font-size:11.5px;}}",
       "#" + ROOT_ID + " .hcx-starpop .row{display:flex;}",
       "#" + ROOT_ID + " .hcx-starpop .row button{display:flex;flex-direction:column;align-items:center;gap:3px;border:none;background:transparent;color:var(--hcx-text);font:500 11.5px inherit;font-family:inherit;padding:6px 9px;border-radius:8px;cursor:pointer;white-space:nowrap;}",
       "#" + ROOT_ID + " .hcx-starpop .row button + button{border-left:1px solid var(--hcx-line,#eef2f7);border-radius:0;}",
@@ -1133,6 +1182,7 @@
     // A bell click while the chat is open may change the URL with pushState,
     // which fires no popstate and maybe no DOM change: catch ?reminders=1 here.
     checkReminderLink();
+    checkProfileLink();
     refreshReminderCount(false);   // at most once a minute
     if (state.tab === "threads") loadThreads();
     if (state.tab === "pins") loadMyPins();
@@ -1382,6 +1432,9 @@
         // a poll or a hover/click to turn them green.
         renderList();
         refreshHeaderPresence();
+        // Messages may have rendered before contacts arrived: redraw once so
+        // profile-link previews appear (renderMessages keeps the scroll position).
+        if (state.messages && state.messages.length) renderMessages();
       })
       .catch(function (e) {
         console.warn("[hcx] contacts load failed", e);
@@ -1389,6 +1442,8 @@
       })
       .then(function () {
         state.loadingContacts = false;
+        state.contactsLoaded = true;
+        checkProfileLink();
       });
   }
 
@@ -1686,7 +1741,10 @@
       : directSubline(room);
     var av = isCh
       ? '<span class="hcx-av lg ch">' + ICON.hash + "</span>"
-      : avatarHTML(name, room.other_email || name, memberPic(room, room.other_email), "lg", room.other_email);
+      : avatarHTML(name, room.other_email || name, memberPic(room, room.other_email), "lg", room.other_email,
+          profileAttrs(room.other_email, name));
+    // Person chat: the name opens the contact card too.
+    var nameAttrs = isCh ? "" : profileAttrs(room.other_email, name);
 
     var membersBtn = isCh
       ? '<button class="hcx-hicon" data-act="members" title="Members">' + ICON.people + "</button>"
@@ -1696,7 +1754,7 @@
       '<div class="hcx-head">' +
       '  <button class="hcx-iconbtn back" data-act="back" title="Back">' + ICON.back + "</button>" +
       av +
-      '  <div class="hcx-hinfo"><div class="hcx-hn">' + esc(name) + '</div><div class="hcx-hm">' + esc(sub) + "</div></div>" +
+      '  <div class="hcx-hinfo"><div class="hcx-hn"' + nameAttrs + ">" + esc(name) + '</div><div class="hcx-hm">' + esc(sub) + "</div></div>" +
       '  <button class="hcx-hicon" data-act="search-toggle" title="Search in conversation">' + ICON.search + "</button>" +
       membersBtn +
       '  <button class="hcx-hbtn primary" data-act="meet-now" title="Start a video meeting now and invite everyone in this conversation">' + ICON.video + " Meet now</button>" +
@@ -1921,8 +1979,9 @@
   function messageHTML(m, isCh, consecutive) {
     var sent = m.sender_email === state.me.email;
     var name = m.sender_name || (m.sender_email || "").split("@")[0];
-    var av = sent ? "" : avatarHTML(name, m.sender_email, "", "sm", m.sender_email);
-    var senderLabel = !sent && isCh && !consecutive ? '<div class="hcx-sender">' + esc(name) + "</div>" : "";
+    var pAttrs = sent ? "" : profileAttrs(m.sender_email, name);   // avatar + name open the contact card
+    var av = sent ? "" : avatarHTML(name, m.sender_email, "", "sm", m.sender_email, pAttrs);
+    var senderLabel = !sent && isCh && !consecutive ? '<div class="hcx-sender"' + pAttrs + ">" + esc(name) + "</div>" : "";
     var rowAttr = (m.id != null ? ' data-mid="' + m.id + '"' : "");
 
     // Deleted placeholder
@@ -1968,7 +2027,7 @@
         '<div class="qt">' + esc(m.reply_to_text || "") + "</div></div>";
     }
 
-    var body = quote + attachmentHTML(m) + (m.message ? highlightMentions(linkify(m.message)) : "");
+    var body = quote + attachmentHTML(m) + (m.message ? highlightMentions(linkify(m.message)) + profilePreviewsHTML(m.message) : "");
     body += reactionsHTML(m);
     if (m.reply_count > 0 && m.id != null) {
       body += '<div><button class="hcx-threadlink" data-act="thread-open" data-mid="' + esc(m.id) + '">' +
@@ -2515,7 +2574,7 @@
     var name = mediaSenderName(x);
     var pic = state.activeRoom ? memberPic(state.activeRoom, x.sender_email) : "";
     return '<span title="' + esc(name) + '" style="display:inline-flex;flex:none">' +
-      avatarHTML(x.sender_name || x.sender_email || "", x.sender_email, pic, "sm") + "</span>";
+      avatarHTML(x.sender_name || x.sender_email || "", x.sender_email, pic, "sm", "", profileAttrs(x.sender_email, name)) + "</span>";
   }
   function mediaUrlA(x) {
     return '<a class="hcx-murl" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" data-act="media-link">' + esc(x.url) + "</a>";
@@ -2772,21 +2831,7 @@
     var x = mediaFind(key);
     closeMediaPop();
     if (!x) return;
-    function fallback() {
-      try {
-        var ta = document.createElement("textarea");
-        ta.value = x.url; ta.style.position = "fixed"; ta.style.opacity = "0";
-        document.body.appendChild(ta); ta.select();
-        var ok = document.execCommand("copy");
-        ta.remove();
-        toast(ok ? "Link copied" : "Couldn't copy the link");
-      } catch (_) { toast("Couldn't copy the link"); }
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(x.url).then(function () { toast("Link copied"); }, fallback);
-    } else {
-      fallback();
-    }
+    copyText(x.url, "Link copied", "Couldn't copy the link");
   }
   // Reuses the chat's delete (same 5-minute rule, confirmation and error alert),
   // then drops the message's items from the window.
@@ -2935,7 +2980,7 @@
     function line(x, cls) {
       var who = x.sender_email === state.me.email ? "You" : (x.sender_name || x.sender_email);
       return '<div class="' + cls + '"><b>' + esc(who) + "</b><small>" + esc(fmtTimeOf(msgDate(x))) + "</small><div>" +
-        (x.is_deleted ? "<i>This message was deleted</i>" : highlightMentions(linkify(x.message || (x.attachment_name ? "📎 " + x.attachment_name : "")))) + "</div></div>";
+        (x.is_deleted ? "<i>This message was deleted</i>" : highlightMentions(linkify(x.message || (x.attachment_name ? "📎 " + x.attachment_name : ""))) + profilePreviewsHTML(x.message)) + "</div></div>";
     }
     var html =
       '<div class="hcx-modal-h"><h3>Thread</h3><button class="hcx-modal-x" data-act="modal-close">' + ICON.close + "</button></div>" +
@@ -3753,8 +3798,10 @@
   // Also /employees/chat?tab=pins|direct|channels|threads|people — used by the
   // chat shortcut bar at the bottom of the HRMS sidebar (hrms-chat-dock.js).
   // And /employees/chat?reminders=1 (reminder bell notifications).
+  // And /employees/chat?profile=<email> (Copy Profile Link → contact card).
   function applyDeepLink() {
     checkReminderLink();
+    checkProfileLink();
     var qs;
     try { qs = new URLSearchParams(location.search); } catch (_) { return; }
     var tab = qs.get("tab");
@@ -5056,6 +5103,23 @@
         if (state.remForm.pop && !(t.closest && t.closest(".hcx-rem-pop")) &&
             act !== "rem-time-open" && act !== "rem-people-open") closeRemPop(false);
       }
+      // Avatar / name → contact card. A second click on the same avatar just closes it
+      // (the pointerdown before this click already closed the open card).
+      // A pasted HRMS profile link → the contact card, no page reload.
+      // Ctrl/Cmd/Shift/Alt-click keep the browser's normal new-tab behaviour
+      // (middle-click fires auxclick, not click, so it's untouched too).
+      var plink = t.closest ? t.closest("a.hcx-plink") : null;
+      if (plink && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        var pshut = state.pcardShut;
+        if (pshut && pshut.opener === plink && new Date().getTime() - pshut.at < 600) return;
+        return openProfileCard(plink.getAttribute("data-email"), plink);
+      }
+      if (act === "profile") {
+        var shut = state.pcardShut;
+        if (shut && shut.opener === actEl && new Date().getTime() - shut.at < 600) return;
+        return openProfileCard(actEl.getAttribute("data-email"), actEl);
+      }
       if (act && act.indexOf("rem-") === 0) return handleRemAct(act, actEl, e);
       if (act && act.indexOf("menu-") === 0 && act !== "menu-schedule") return handleMenuAct(act, actEl);
       if (act === "react-open") {
@@ -5272,6 +5336,12 @@
       if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute && e.target.getAttribute("data-act") === "rem-open") {
         e.preventDefault();
         openReminders();
+        return;
+      }
+      // Enter / Space on a focused avatar or name opens the contact card.
+      if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute && e.target.getAttribute("data-act") === "profile") {
+        e.preventDefault();
+        openProfileCard(e.target.getAttribute("data-email"), e.target);
         return;
       }
       // View Media Files: Esc closes the viewer, then an open dropdown, then the window.
@@ -5667,6 +5737,214 @@
     setTimeout(function () { if (t.parentNode) t.remove(); }, actionLabel ? 15000 : 2500);
   }
 
+  // Copy text to the clipboard, then toast okMsg (or failMsg). Uses the modern
+  // clipboard API, with a hidden-textarea fallback for older / non-HTTPS pages.
+  // Shared by the media window's Copy Link, Copy Profile Link and the contact card.
+  function copyText(text, okMsg, failMsg) {
+    failMsg = failMsg || "Couldn't copy";
+    function fallback() {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand("copy");
+        ta.remove();
+        toast(ok ? okMsg : failMsg);
+      } catch (_) { toast(failMsg); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast(okMsg); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  // ───────────────────────────────────────────── contact card (Cliq-style)
+  // PRIVACY: shows ONLY what /api/chat/contacts already gives every employee
+  // (state.contacts): name, photo/initials, designation, department, email, online.
+  // The server leaves "me" out of contacts, so my own card uses my session (name + email).
+  function profileLink(email) {
+    return location.origin + "/employees/chat?profile=" + encodeURIComponent(email || "");
+  }
+  function sameEmail(a, b) {
+    return !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
+  }
+  function findContact(email) {
+    return (state.contacts || []).find(function (c) { return c && sameEmail(c.email, email); }) || null;
+  }
+
+  // ── Profile link previews (Cliq-style card under a pasted profile link).
+  // escapedUrl comes from linkify(), i.e. already HTML-escaped (& is &amp;).
+  // Returns the email ONLY for a link on this very origin + /employees/chat?profile=…;
+  // any other host returns "" so a foreign link can never look like an HRMS card.
+  function profileEmailFromUrl(escapedUrl) {
+    var raw = String(escapedUrl || "")
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+      .replace(/&#039;/g, "'").replace(/&amp;/g, "&");
+    var u;
+    try { u = new URL(raw); } catch (_) { return ""; }
+    if (u.origin !== location.origin) return "";
+    if (u.pathname !== "/employees/chat" && u.pathname !== "/employees/chat/") return "";
+    // Trailing sentence punctuation ("…?profile=a@b.com.") is not part of the email.
+    return (u.searchParams.get("profile") || "").trim().replace(/[.,;:!?)]+$/, "");
+  }
+
+  // Up to 3 previews per message, one per person, built ONLY from local data
+  // (state.contacts, or my own session) — never fetches the URL. Unknown → nothing.
+  function profilePreviewsHTML(text) {
+    if (!text || text.indexOf("http") === -1) return "";
+    var urls = esc(text).match(/https?:\/\/[^\s<]+/g) || [];
+    var seen = {}, out = "", count = 0;
+    for (var i = 0; i < urls.length && count < 3; i++) {
+      var email = profileEmailFromUrl(urls[i]);
+      if (!email || seen[email.toLowerCase()]) continue;
+      seen[email.toLowerCase()] = true;
+      var me = state.me && sameEmail(email, state.me.email);
+      var c = me
+        ? { email: state.me.email, name: state.me.name || state.me.email, profilePic: "", designation: "", department: "" }
+        : findContact(email);
+      if (!c) continue;
+      var name = c.name || c.email;
+      var sub = [c.designation, c.department].filter(Boolean).join(" · ");
+      out +=
+        '<div class="hcx-lp">' + avatarHTML(name, c.email, c.profilePic, "lp-av", c.email) +
+        '<div class="lp-who"><div class="lp-name" title="' + esc(name) + '">' + esc(me ? name + " (You)" : name) + "</div>" +
+        (sub ? '<div class="lp-sub" title="' + esc(sub) + '">' + esc(sub) + "</div>" : "") + "</div>" +
+        '<button type="button" class="lp-btn" data-act="profile" data-email="' + esc(c.email) + '">View profile</button></div>';
+      count++;
+    }
+    return out;
+  }
+  // Attributes that make an avatar / name open the card (mouse and keyboard).
+  function profileAttrs(email, name) {
+    if (!email) return "";
+    return ' data-act="profile" data-email="' + esc(email) + '" role="button" tabindex="0" aria-label="' +
+      esc("View profile of " + (name || email)) + '"';
+  }
+
+  // Chat button: open the existing direct chat, or start one.
+  function chatWith(email) {
+    if (state.mediaView) closeMedia();
+    closeModal();
+    var room = (state.rooms || []).find(function (r) { return r && !r.is_group && sameEmail(r.other_email, email); });
+    if (room) return openRoom(room.id);
+    startDirect(email);
+  }
+
+  // Removes the card AND its document listeners, so they never stack up.
+  function closeProfileCard(restoreFocus) {
+    var p = state.pcard;
+    if (!p) return;
+    state.pcard = null;
+    document.removeEventListener("keydown", p.onKey, true);
+    document.removeEventListener("pointerdown", p.onDown, true);
+    if (p.el.parentNode) p.el.remove();
+    if (restoreFocus && p.opener && p.opener.isConnected) { try { p.opener.focus(); } catch (_) {} }
+  }
+
+  // anchor: the clicked avatar / name (card goes below it, or above if no room);
+  // null = centred (opened from a ?profile= link).
+  function openProfileCard(email, anchor) {
+    if (!state.root || !email) return;
+    closeProfileCard(false);
+    var me = sameEmail(email, state.me.email);
+    var c = me
+      ? { email: state.me.email, name: state.me.name || state.me.email, profilePic: "", designation: "", department: "", online: isOnline(state.me.email) }
+      : findContact(email);
+
+    var el = document.createElement("div");
+    el.className = "hcx-pcard";
+    el.setAttribute("role", "dialog");
+    var closeBtn = '<button type="button" class="pc-icon pc-x" data-pc="close" aria-label="Close" title="Close">' + ICON.close + "</button>";
+    if (!c) {
+      el.classList.add("na");
+      el.setAttribute("aria-label", "Profile not available");
+      el.innerHTML = closeBtn + '<div class="pc-name">Profile not available</div><div class="pc-sub">' + esc(email) + "</div>";
+    } else {
+      var title = me ? "You" : (c.name || c.email);
+      var sub = [c.designation, c.department].filter(Boolean).join(" · ");
+      el.setAttribute("aria-label", "Profile of " + title);
+      el.innerHTML = closeBtn +
+        '<div class="pc-top">' + avatarHTML(c.name || c.email, c.email, c.profilePic, "pc-av", c.email) +
+        '<div class="pc-who"><div class="pc-name">' + esc(title) + "</div>" +
+        (sub ? '<div class="pc-sub">' + esc(sub) + "</div>" : "") + "</div></div>" +
+        '<div class="pc-mail"><span>' + esc(c.email) + "</span>" +
+        '<button type="button" class="pc-icon" data-pc="copy-email" aria-label="Copy email" title="Copy email">' + ICON.copy + "</button></div>" +
+        '<div class="pc-st"><span class="pc-sd' + (c.online ? " on" : "") + '"></span>' +
+        (c.online ? "Checked in today" : "Not checked in") + "</div>" +
+        '<div class="pc-acts">' +
+        (me ? "" : '<button type="button" class="pc-btn primary" data-pc="chat">' + ICON.chat + "<span>Chat</span></button>") +
+        '<button type="button" class="pc-btn" data-pc="copy-link">' + ICON.link + "<span>Copy profile link</span></button></div>";
+    }
+    // The card's own buttons use data-pc (not data-act), so the root click handler ignores them.
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-pc]");
+      if (!b) return;
+      var what = b.getAttribute("data-pc");
+      if (what === "close") return closeProfileCard(true);
+      if (!c) return;
+      if (what === "copy-email") return copyText(c.email, "Email copied");
+      if (what === "copy-link") return copyText(profileLink(c.email), "Profile link copied");
+      if (what === "chat") { closeProfileCard(false); return chatWith(c.email); }
+    });
+    state.root.appendChild(el);
+
+    // Place it inside the chat area (phone width: CSS centres it instead).
+    var base = state.root.getBoundingClientRect();
+    var w = el.offsetWidth, h = el.offsetHeight, left, top;
+    if (anchor && anchor.isConnected) {
+      var r = anchor.getBoundingClientRect();
+      left = r.left - base.left;
+      top = r.bottom - base.top + 6;
+      if (top + h > base.height - 8) top = r.top - base.top - h - 6;
+    } else {
+      left = (base.width - w) / 2;
+      top = (base.height - h) / 2;
+    }
+    el.style.left = Math.max(8, Math.min(left, base.width - w - 8)) + "px";
+    el.style.top = Math.max(8, Math.min(top, base.height - h - 8)) + "px";
+
+    var p = { el: el, opener: anchor || null };
+    // Capture phase on document: Esc works wherever focus is, and stops here so it
+    // doesn't also close the View Media Files window behind the card.
+    p.onKey = function (e) {
+      if (e.key !== "Escape") return;
+      if (!el.isConnected) return closeProfileCard(false);
+      e.preventDefault();
+      e.stopPropagation();
+      closeProfileCard(true);
+    };
+    p.onDown = function (e) {
+      if (!el.isConnected) return closeProfileCard(false);
+      if (el.contains(e.target)) return;
+      state.pcardShut = { opener: p.opener, at: new Date().getTime() };
+      closeProfileCard(false);
+    };
+    document.addEventListener("keydown", p.onKey, true);
+    document.addEventListener("pointerdown", p.onDown, true);
+    state.pcard = p;
+    var first = el.querySelector(".pc-btn") || el.querySelector("button");
+    if (first) { try { first.focus({ preventScroll: true }); } catch (_) {} }
+  }
+
+  // ── ?profile=<email> (a copied profile link). Same rules as checkReminderLink():
+  // waits for rooms + contacts, removes the parameter BEFORE opening, so it can
+  // never open twice; if the URL can't be cleaned, it doesn't open at all.
+  function checkProfileLink() {
+    if (!/[?&]profile=/.test(location.search)) return false;
+    if (!state.booted || !state.root || !state.root.isConnected || state.loadingRooms || !state.contactsLoaded) return false;
+    var email;
+    try {
+      var qs = new URLSearchParams(location.search);
+      email = (qs.get("profile") || "").trim();
+      qs.delete("profile");
+      var rest = qs.toString();
+      history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+    } catch (_) { return false; }
+    if (email) openProfileCard(email, null);
+    return true;
+  }
+
 
   // ── pin conversation (keeps it at the top of the list)
   function isPinnedRoom(id) { return lsGet("pinrooms", []).indexOf(String(id)) !== -1; }
@@ -5786,6 +6064,7 @@
       var info = [];
       info.push(menuItem("menu-media", ICON.image, "View Media Files"));
       info.push(menuItem("menu-starred", ICON.star, "Starred Messages"));
+      if (!room.is_group) info.push(menuItem("menu-copyprofile", ICON.link, "Copy Profile Link"));
       var actions = [
         menuItem("menu-print", ICON.printer, "Print"),
         menuItem("menu-pinconv", ICON.pin, isPinnedRoom(room.id) ? "Unpin Conversation" : "Pin Conversation")
@@ -5843,6 +6122,7 @@
     if (act === "menu-common") return openChatsInCommon();
     if (act === "menu-media") return openMedia();
     if (act === "menu-starred") return openStarred();
+    if (act === "menu-copyprofile") return copyText(profileLink(room.other_email), "Profile link copied");
     if (act === "menu-reminder") return openReminderForm({ mode: "create" });
     if (act === "menu-mute-set") return muteRoom(room.id, parseInt(el.getAttribute("data-mins"), 10));
     if (act === "menu-mute-off") return unmuteRoom(room.id);
@@ -5925,11 +6205,12 @@
       // without a reload. checkReminderLink() tests the URL with one regex
       // first, so this stays cheap although it runs on every DOM change.
       checkReminderLink();
+      checkProfileLink();   // same cheap regex-first check, for ?profile=<email>
     }
   }
-  // Back / Forward to a ?reminders=1 entry while the chat is open.
+  // Back / Forward to a ?reminders=1 or ?profile= entry while the chat is open.
   window.addEventListener("popstate", function () {
-    if (getPage()) checkReminderLink();
+    if (getPage()) { checkReminderLink(); checkProfileLink(); }
   });
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () {

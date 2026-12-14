@@ -141,16 +141,23 @@
       '.het-ringlbl{font-size:12px;color:var(--text3,#64748b);}',
       '.het-cv{font-size:17px;font-weight:800;color:var(--text,#0f172a);margin-top:2px;}',
       '.het-cl{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--text3,#64748b);}',
-      '.het-break{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:6px 0 4px;}',
-      '.het-bk{background:var(--bg3,#f1f5f9);border:1px solid var(--border2,#e5e7eb);border-radius:10px;padding:10px 8px;text-align:center;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background-color .18s ease;cursor:default;}',
-      '.het-bk:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(15,23,42,.1);}',
-      '.het-bk:nth-child(1):hover{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.35);}',
-      '.het-bk:nth-child(2):hover{background:rgba(247,201,79,.12);border-color:rgba(247,201,79,.4);}',
-      '.het-bk:nth-child(3):hover{background:rgba(247,95,79,.1);border-color:rgba(247,95,79,.35);}',
-      '.het-bk:nth-child(4):hover{background:rgba(79,142,247,.1);border-color:rgba(79,142,247,.35);}',
-      '.het-bk:nth-child(5):hover{background:rgba(124,92,252,.1);border-color:rgba(124,92,252,.35);}',
-      '.het-bk b{display:block;font-size:18px;font-weight:800;color:var(--text,#0f172a);}',
-      '.het-bk small{font-size:10.5px;color:var(--text3,#64748b);text-transform:uppercase;letter-spacing:.3px;}',
+      /* Present / Late / Absent / Leave / Half-day: same look as the shared .stat-card KPI cards
+         (thin colored top bar, soft tinted wash, label top-left, icon top-right, big value). */
+      '.het-break{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:6px 0 12px;}',
+      '.het-bk{--bk:var(--accent,#2563eb);position:relative;overflow:hidden;min-width:0;background:linear-gradient(158deg,color-mix(in srgb,var(--bk) 9%,var(--bg2,#fff)),var(--bg2,#fff) 62%);border:1px solid var(--border2,#e5e7eb);border-radius:var(--radius,12px);padding:18px;text-align:left;transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease;cursor:default;}',
+      '.het-bk::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--bk);}',
+      '.het-bk.green{--bk:var(--accent3,#16a34a);}',
+      '.het-bk.orange{--bk:var(--accent4,#f59e0b);}',
+      '.het-bk.red{--bk:var(--danger,#dc2626);}',
+      '.het-bk.blue{--bk:var(--accent,#2563eb);}',
+      '.het-bk.purple{--bk:var(--accent2,#7c3aed);}',
+      '.het-bk:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent,#2563eb) 55%,var(--border2,#e5e7eb));box-shadow:0 10px 24px rgba(15,23,42,.16),0 2px 6px rgba(15,23,42,.08);background-image:none;}',
+      '.het-bk-ic{position:absolute;top:15px;right:15px;width:20px;height:20px;color:var(--bk);opacity:.85;transition:transform .2s cubic-bezier(.22,1,.36,1),opacity .2s ease;}',
+      '.het-bk-ic svg{display:block;width:100%;height:100%;}',
+      '.het-bk:hover .het-bk-ic{transform:scale(1.12);opacity:1;}',
+      '.het-bk small{display:block;font-size:10px;font-weight:600;color:var(--text3,#64748b);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;padding-right:26px;}',
+      '.het-bk b{display:block;font-family:var(--font-d,inherit);font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1;color:var(--text,#0f172a);}',
+      '@media (hover:none),(prefers-reduced-motion:reduce){.het-bk:hover{transform:none;box-shadow:none;}.het-bk:hover .het-bk-ic{transform:none;}}',
       '.het-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}',
       '.het-tile{background:var(--bg3,#f1f5f9);border:1px solid var(--border2,#e5e7eb);border-radius:12px;padding:12px;}',
       '.het-hrs{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--text3,#64748b);margin-bottom:12px;align-items:center;}',
@@ -185,6 +192,8 @@
       '.het-colempty{color:var(--text3,#94a3b8);font-size:11px;text-align:center;padding:8px;}',
       '.het-list{display:flex;flex-direction:column;gap:10px;}',
       '.het-item{background:var(--bg3,#f1f5f9);border:1px solid var(--border2,#e5e7eb);border-radius:12px;padding:12px;}',
+      '[data-het-tab="leave"] .het-item{transition:border-color .2s ease;}',
+      '[data-het-tab="leave"] .het-item:hover{border-color:#2563EB;}',
       '.het-itop{display:flex;align-items:center;justify-content:space-between;gap:10px;}',
       '.het-it{font-size:13px;font-weight:700;color:var(--text,#0f172a);}',
       '.het-imeta{font-size:11.5px;color:var(--text3,#64748b);margin-top:4px;}',
@@ -192,11 +201,9 @@
       '.het-note{font-size:12px;color:var(--text2,#475569);margin-top:8px;background:var(--bg2,#fff);border:1px solid var(--border2,#e5e7eb);border-left:3px solid var(--accent,#4f8ef7);border-radius:8px;padding:8px 10px;}',
       '.het-bal{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px;}',
       '.het-bal .het-tile{transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background-color .18s ease;cursor:default;}',
-      '.het-bal .het-tile:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(15,23,42,.1);}',
-      '.het-bal .het-tile:nth-child(1):hover{background:rgba(79,142,247,.1);border-color:rgba(79,142,247,.35);}',
-      '.het-bal .het-tile:nth-child(2):hover{background:rgba(247,95,79,.1);border-color:rgba(247,95,79,.35);}',
-      '.het-bal .het-tile:nth-child(3):hover{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.35);}',
-      '.het-bal .het-tile:nth-child(n+4):hover{background:rgba(124,92,252,.1);border-color:rgba(124,92,252,.35);}',
+      /* hover: a white card with a blue border, the same for every leave type (no per-type tint) */
+      '.het-bal .het-tile:hover{transform:translateY(-3px);background:var(--bg2,#fff);border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.12),0 8px 18px rgba(15,23,42,.1);}',
+      'html[data-theme="light"] .het-bal .het-tile:hover{background:#fff;}',
       '.het-bal .het-tile b{display:block;font-size:20px;font-weight:800;color:var(--text,#0f172a);}',
       '.het-bal .het-tile small{font-size:11px;color:var(--text3,#64748b);}',
       '.het-ahbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-bottom:10px;}',
@@ -204,13 +211,16 @@
       '.het-ahc{border:1px solid var(--border2,#e5e7eb);background:var(--bg2,#fff);color:var(--text2,#475569);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:transform .15s ease,border-color .15s ease,background-color .15s ease,color .15s ease;}',
       '.het-ahc span{display:inline-block;min-width:18px;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--bg3,#f1f5f9);color:var(--text,#0f172a);font-size:11px;}',
       '.het-ahc:hover{border-color:var(--accent,#4f8ef7);transform:translateY(-1px);}',
-      '.het-ahc.present:hover{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.45);color:var(--success,#16a34a);}',
-      '.het-ahc.late:hover{background:rgba(247,201,79,.16);border-color:rgba(247,201,79,.5);color:var(--warn,#b7791f);}',
-      '.het-ahc.absent:hover{background:rgba(247,95,79,.12);border-color:rgba(247,95,79,.45);color:var(--danger,#dc2626);}',
-      '.het-ahc.leave:hover{background:rgba(79,142,247,.12);border-color:rgba(79,142,247,.45);color:var(--accent,#2563eb);}',
-      '.het-ahc.half-day:hover{background:rgba(124,92,252,.12);border-color:rgba(124,92,252,.45);color:var(--accent2,#7c3aed);}',
-      '.het-ahc.on{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff;}',
-      '.het-ahc.on span{background:rgba(255,255,255,.25);color:#fff;}',
+      '.het-ahc.present:hover,.het-ahc.present.on{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.45);color:#059669;}',
+      '.het-ahc.late:hover,.het-ahc.late.on{background:rgba(245,158,11,.16);border-color:rgba(245,158,11,.5);color:#b45309;}',
+      '.het-ahc.half-day:hover,.het-ahc.half-day.on{background:rgba(124,92,252,.12);border-color:rgba(124,92,252,.45);color:var(--accent2,#7c5cfc);}',
+      '.het-ahc.absent:hover,.het-ahc.absent.on{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.45);color:#dc2626;}',
+      '.het-ahc.leave:hover,.het-ahc.leave.on{background:rgba(139,92,246,.15);border-color:rgba(139,92,246,.45);color:#7c3aed;}',
+      '.het-ahc.holiday:hover,.het-ahc.holiday.on{background:rgba(14,165,233,.15);border-color:rgba(14,165,233,.45);color:#0284c7;}',
+      '.het-ahc.weekend:hover,.het-ahc.weekend.on,.het-ahc.pending:hover,.het-ahc.pending.on{background:var(--bg3,#f1f5f9);border-color:var(--text3,#94a3b8);color:var(--text,#0f172a);}',
+      'html[data-theme="dark"] .het-ahc.present:hover,html[data-theme="dark"] .het-ahc.present.on{color:#34d399;}html[data-theme="dark"] .het-ahc.late:hover,html[data-theme="dark"] .het-ahc.late.on{color:#fbbf24;}html[data-theme="dark"] .het-ahc.half-day:hover,html[data-theme="dark"] .het-ahc.half-day.on{color:#a78bfa;}html[data-theme="dark"] .het-ahc.absent:hover,html[data-theme="dark"] .het-ahc.absent.on{color:#f87171;}html[data-theme="dark"] .het-ahc.leave:hover,html[data-theme="dark"] .het-ahc.leave.on{color:#a78bfa;}html[data-theme="dark"] .het-ahc.holiday:hover,html[data-theme="dark"] .het-ahc.holiday.on{color:#38bdf8;}',
+      '.het-ahc.all.on{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff;}',
+      '.het-ahc.all.on span{background:rgba(255,255,255,.25);color:#fff;}',
       '.het-ahctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}',
       '.het-ahiss{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text2,#475569);cursor:pointer;}',
       '.het-ahlink{background:none;border:0;color:var(--accent,#4f8ef7);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:4px;}',
@@ -227,22 +237,18 @@
       '.het-ahs{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:var(--bg3,#f1f5f9);color:var(--text2,#475569);}',
       '.het-ahs.present{background:rgba(16,185,129,.14);color:#059669;}',
       '.het-ahs.late{background:rgba(245,158,11,.16);color:#b45309;}',
-      '.het-ahs.half-day{background:rgba(249,115,22,.15);color:#c2410c;}',
+      '.het-ahs.half-day{background:rgba(124,92,252,.12);color:#7c5cfc;}',
       '.het-ahs.absent{background:rgba(239,68,68,.14);color:#dc2626;}',
       '.het-ahs.leave{background:rgba(139,92,246,.15);color:#7c3aed;}',
       '.het-ahs.holiday{background:rgba(14,165,233,.15);color:#0284c7;}',
       '.het-ahs.working{background:rgba(79,142,247,.15);color:var(--accent,#4f8ef7);}',
-      'html[data-theme="dark"] .het-ahs.present{color:#34d399;}html[data-theme="dark"] .het-ahs.late{color:#fbbf24;}html[data-theme="dark"] .het-ahs.half-day{color:#fb923c;}html[data-theme="dark"] .het-ahs.absent{color:#f87171;}html[data-theme="dark"] .het-ahs.leave{color:#a78bfa;}html[data-theme="dark"] .het-ahs.holiday{color:#38bdf8;}',
+      'html[data-theme="dark"] .het-ahs.present{color:#34d399;}html[data-theme="dark"] .het-ahs.late{color:#fbbf24;}html[data-theme="dark"] .het-ahs.half-day{color:#a78bfa;}html[data-theme="dark"] .het-ahs.absent{color:#f87171;}html[data-theme="dark"] .het-ahs.leave{color:#a78bfa;}html[data-theme="dark"] .het-ahs.holiday{color:#38bdf8;}',
       '.het-ahm{display:inline-block;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:600;border:1px solid var(--border2,#e5e7eb);color:var(--text2,#475569);}',
       '.het-ahm.wfh{border-color:rgba(139,92,246,.4);color:#7c3aed;}',
       '.het-ahwarn{color:#dc2626;font-weight:600;}',
       '.het-ahlive{color:var(--accent,#4f8ef7);font-weight:600;}',
       '.het-ahpg{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:12px;color:var(--text3,#64748b);}',
       '.het-ahpg b{color:var(--text,#0f172a);}',
-      '.het-ahnav{display:flex;align-items:center;gap:4px;}',
-      '.het-ahnav button{min-width:30px;height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--border2,#e5e7eb);background:var(--bg2,#fff);color:var(--text,#0f172a);font:inherit;font-size:12px;font-weight:600;cursor:pointer;}',
-      '.het-ahnav button.on{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff;}',
-      '.het-ahnav button:disabled{opacity:.45;cursor:default;}',
       '.het-ahdots{padding:0 4px;}',
       '@media(max-width:720px){.het-ahbar{flex-direction:column;}.het-ahwrap{max-height:360px;}}',
       '.attendance-layout{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;width:100%;}',
@@ -324,7 +330,7 @@
       '.ah-popup-close{position:absolute;right:16px;top:12px;background:none;border:0;color:var(--text3,#a4b0c8);font-size:27px;cursor:pointer;}',
       '@media(max-width:700px){.ah-stats{grid-template-columns:1fr 1fr;}.ah-columns{grid-template-columns:1fr;}.ah-range-inputs{grid-template-columns:1fr;}.ah-card{padding:16px;}}',
       '@media(max-width:600px){.attendance-layout{grid-template-columns:1fr;}.attendance-history{grid-column:1;grid-row:auto;}}',
-      '@media(max-width:720px){.het-pipe{grid-template-columns:1fr 1fr;}.het-break{grid-template-columns:1fr 1fr;}}',
+      '@media(max-width:720px){.het-pipe{grid-template-columns:1fr 1fr;}.het-break{grid-template-columns:1fr 1fr;gap:8px;}.het-bk{padding:12px 10px 10px;}.het-bk small{margin-bottom:5px;padding-right:22px;}.het-bk b{font-size:20px;}.het-bk-ic{top:10px;right:10px;width:16px;height:16px;}}',
       '@media(max-width:480px){.het-pipe{grid-template-columns:1fr;}.het-two{grid-template-columns:1fr;}}'
       
     ].join('');
@@ -365,7 +371,7 @@
         '<div><div class="het-cv">' + (pct == null ? 'No records' : 'Attendance') + '</div><div class="het-ringlbl">' + esc(label) + '</div></div>' +
       '</div>' +
       '<div class="het-break">' +
-        bk(sum.present || 0, 'Present') + bk(sum.late || 0, 'Late') + bk(sum.absent || 0, 'Absent') + bk(sum.leave || 0, 'Leave') + bk(sum.half_day || 0, 'Half-day') +
+        bk(sum.present || 0, 'Present', 'green', 'present') + bk(sum.late || 0, 'Late', 'orange', 'late') + bk(sum.absent || 0, 'Absent', 'red', 'absent') + bk(sum.leave || 0, 'Leave', 'blue', 'leave') + bk(sum.half_day || 0, 'Half-day', 'purple', 'half') +
       '</div>' +
       '<div class="het-hrs"><span>Worked <b>' + fmtMins(sum.total_worked_minutes) + '</b></span>' +
         '<span>Breaks <b>' + fmtMins(sum.total_break_minutes) + '</b></span>' +
@@ -381,6 +387,7 @@
     ['holiday', 'Holiday'], ['weekend', 'Weekly off'], ['working', 'Working'], ['pending', 'Not checked in']
   ];
   var AH_LABEL = {}; AH_STATUS.forEach(function (x) { AH_LABEL[x[0]] = x[1]; });
+  var AH_CHIPS = ['present', 'late', 'half-day', 'absent', 'weekend'];
   function ahQuery(ctx, extra) {
     var s = ctx.state, r = rangeFor(s.attRange || '30', s.attFrom, s.attTo);
     var qs = 'email=' + encodeURIComponent(ctx.email) + '&from=' + r.from + '&to=' + r.to +
@@ -439,31 +446,34 @@
       '<div class="het-ahwrap" tabindex="0" aria-label="Attendance history"><table class="het-aht"><thead><tr>' +
         '<th>Date</th><th>Status</th><th>Check in</th><th>Check out</th><th>Worked</th><th>Break</th><th>Overtime</th><th>Mode</th><th>Details</th>' +
       '</tr></thead><tbody>' + body + '</tbody></table></div>' +
-      '<div class="het-ahpg"><span>' + (d.total ? 'Showing <b>' + from + '–' + to + '</b> of <b>' + d.total + '</b> days' : '0 days') + '</span>' +
-        '<span class="het-ahnav">' + pager(d) + '</span></div>';
+      '<div class="hrms-dir-pagination hrms-pg-split"><div class="hrms-pg-count">' + (d.total ? 'Showing <b>' + from + '–' + to + '</b> of <b>' + d.total + '</b> days' : '0 days') + '</div>' +
+        '<div class="hrms-dir-pagination-controls">' + pager(d, s) + '</div></div>';
     wireHistory(box, ctx);
   }
-  function pager(d) {
-    var p = d.page, n = d.pages, out = [];
-    out.push('<button type="button" data-ahpage="' + (p - 1) + '"' + (p <= 1 ? ' disabled' : '') + ' aria-label="Previous page">‹</button>');
-    var pages = [];
-    for (var i = 1; i <= n; i++) if (i === 1 || i === n || Math.abs(i - p) <= 1) pages.push(i);
-    var last = 0;
-    pages.forEach(function (i) {
-      if (i - last > 1) out.push('<span class="het-ahdots">…</span>');
-      out.push('<button type="button" data-ahpage="' + i + '"' + (i === p ? ' class="on" aria-current="page"' : '') + '>' + i + '</button>');
-      last = i;
-    });
-    out.push('<button type="button" data-ahpage="' + (p + 1) + '"' + (p >= n ? ' disabled' : '') + ' aria-label="Next page">›</button>');
-    return out.join('');
+  // The site's one pager (hrms-pager.css, the Dashboard directory's): rows-per-page, Prev, page, Next.
+  function pager(d, s) {
+    var p = d.page, n = Math.max(d.pages || 1, 1);
+    return '<label class="hrms-dir-page-size">' +
+        selOpts('ah-size', String((s && s.ahSize) || 10), [['10', '10 / page'], ['25', '25 / page'], ['50', '50 / page'], ['100', '100 / page']]) + '</label>' +
+      '<button type="button" class="hrms-dir-page-btn" data-ahpage="' + (p - 1) + '"' + (p <= 1 ? ' disabled' : '') + ' aria-label="Previous page">Prev</button>' +
+      '<span class="hrms-dir-page-current" aria-current="page">' + p + '</span>' +
+      '<button type="button" class="hrms-dir-page-btn" data-ahpage="' + (p + 1) + '"' + (p >= n ? ' disabled' : '') + ' aria-label="Next page">Next</button>';
   }
   function ahHead(s, d) {
     var counts = (d && d.counts) || {};
-    var chips = AH_STATUS.filter(function (x) { return !d || counts[x[0]] || (s.ahStatus || {})[x[0]]; }).map(function (x) {
+    // The five main statuses are always offered (a 0 count still shows); Leave, Holiday and
+    // Not checked in appear only when the range has some or one is already picked.
+    var chipList = AH_CHIPS.map(function (k) { return [k, AH_LABEL[k]]; }).concat(AH_STATUS.filter(function (x) {
+      return AH_CHIPS.indexOf(x[0]) === -1 && x[0] !== 'working' && (counts[x[0]] || (s.ahStatus || {})[x[0]]);
+    }));
+    var chips = chipList.map(function (x) {
       var on = (s.ahStatus || {})[x[0]];
       return '<button type="button" class="het-ahc ' + x[0] + (on ? ' on' : '') + '" data-ahst="' + x[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
         esc(x[1]) + (d ? ' <span>' + (counts[x[0]] || 0) + '</span>' : '') + '</button>';
     }).join('');
+    // Like the dashboard pills: an "All" pill, lit while no status is picked.
+    var noneOn = !Object.keys(s.ahStatus || {}).some(function (k) { return s.ahStatus[k]; });
+    chips = '<button type="button" class="het-ahc all' + (noneOn ? ' on' : '') + '" data-ahst="" aria-pressed="' + (noneOn ? 'true' : 'false') + '">All</button>' + chips;
     var any = Object.keys(s.ahStatus || {}).some(function (k) { return s.ahStatus[k]; }) || s.ahMode || s.ahIssues;
     return '<div class="het-sec" style="margin-top:20px">Attendance history</div>' +
       '<div class="het-ahbar">' +
@@ -471,7 +481,6 @@
         '<div class="het-ahctl">' +
           selOpts('ah-mode', s.ahMode || '', [['', 'All work modes'], ['office', 'Office'], ['wfh', 'WFH']]) +
           '<label class="het-ahiss"><input type="checkbox" data-het="ah-issues"' + (s.ahIssues ? ' checked' : '') + '> Needs attention</label>' +
-          selOpts('ah-size', String(s.ahSize || 10), [['10', '10 / page'], ['20', '20 / page'], ['50', '50 / page'], ['100', '100 / page']]) +
           (any ? '<button type="button" class="het-ahlink" data-ahclear="1">Clear filters</button>' : '') +
           '<button type="button" class="het-filter" data-ahcsv="1" title="Download these days as CSV">Export CSV</button>' +
         '</div>' +
@@ -482,7 +491,14 @@
     if (!host) return;
     var reload = function (keepPage) { s.ahData = null; if (!keepPage) s.ahPage = 1; renderHistory(box, ctx); };
     host.querySelectorAll('[data-ahst]').forEach(function (b) {
-      b.onclick = function () { s.ahStatus = s.ahStatus || {}; var k = b.getAttribute('data-ahst'); s.ahStatus[k] = !s.ahStatus[k]; reload(); };
+      b.onclick = function () {
+        // One status at a time (as on the dashboard): picking a pill replaces the
+        // previous pick; picking the lit pill again, or "All", clears it.
+        var k = b.getAttribute('data-ahst'), was = !!(s.ahStatus && s.ahStatus[k]);
+        s.ahStatus = {};
+        if (k && !was) s.ahStatus[k] = true;
+        reload();
+      };
     });
     var m = q(host, 'ah-mode'); if (m) m.onchange = function () { s.ahMode = this.value; reload(); };
     var sz = q(host, 'ah-size'); if (sz) sz.onchange = function () { s.ahSize = parseInt(this.value, 10) || 10; reload(); };
@@ -509,7 +525,17 @@
       }).catch(function (e) { alert(e.message); }).then(function () { csv.disabled = false; });
     };
   }
-  function bk(v, l) { return '<div class="het-bk"><b>' + v + '</b><small>' + esc(l) + '</small></div>'; }
+  var BK_ICONS = {
+    present: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
+    late: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    absent: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+    leave: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    half: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>'
+  };
+  function bk(v, l, color, ic) {
+    var svg = BK_ICONS[ic] ? '<span class="het-bk-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + BK_ICONS[ic] + '</svg></span>' : '';
+    return '<div class="het-bk' + (color ? ' ' + color : '') + '">' + svg + '<small>' + esc(l) + '</small><b>' + v + '</b></div>';
+  }
 
   /* ── Check In / Out ─────────────────────────────────────────────────────── */
   function ahEventClass(event) {

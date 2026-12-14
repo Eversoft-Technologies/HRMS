@@ -55,7 +55,7 @@
   // JobPost's built-in columns — every other Form-Builder field is a custom column.
   var CORE_FIELD = { code: 1, title: 1, dept: 1, location: 1, type: 1, salary: 1, openings: 1, priority: 1, status: 1, remote: 1, description: 1 };
   var STATUS_OPTIONS = ['Active', 'Cancelled', 'Closed', 'Filled', 'Hold by Client', 'On Hold'];
-  var PAGE_SIZES = [25, 50, 100, 200];
+  var PAGE_SIZES = [10, 25, 50, 100, 200];
   var TECH = ['engineering', 'data & analytics', 'data', 'design'];
 
   var PREDEF = [
@@ -247,6 +247,8 @@
       R + ' .jt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px;}',
       R + ' .jt-count{color:var(--text3,#8a9bb8);font-size:12px;}',
       R + ' .jt-search{flex:1;min-width:200px;max-width:280px;background:var(--bg3,#1e293b);border:1px solid var(--border2,#334155);border-radius:9px;padding:9px 12px;color:var(--text,#f8fafc);font:inherit;font-size:13px;}',
+      /* hover state for the jt-search */
+      R + ' .jt-search:hover{box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}',
       /* phones: the same stacked, full-width layout Bench Sales uses */
       '@media(max-width:768px){' + R + ' .jt-search{max-width:none;width:100%;}' +
         R + ' .jt-bar>.jt-btn,' + R + ' .jt-bar>div>.jt-btn{flex:1 1 auto;width:100%;justify-content:center;}' +
@@ -315,6 +317,7 @@
       /* pagination */
       R + ' .jt-pg{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;margin-bottom:8px;font-size:12.5px;color:var(--text2,#cbd5e1);}',
       R + ' .jt-pg .jt-pgspacer{flex:1;}',
+      '@media (max-width:480px){' + R + ' .jt-pg{justify-content:center;gap:6px}' + R + ' .jt-pg .jt-pgspacer{display:none}' + R + ' .jt-pg>span:first-child{flex:0 0 100%;text-align:center}' + R + ' .jt-pg button{min-width:30px;padding:0 6px}}',
       R + ' .jt-pg button{min-width:30px;height:30px;padding:0 8px;background:var(--bg3,#1e293b);border:1px solid var(--border2,#334155);border-radius:8px;color:var(--text,#f8fafc);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;}',
       R + ' .jt-pg button:hover:not(:disabled){border-color:var(--accent,#38bdf8);color:var(--accent,#38bdf8);}',
       R + ' .jt-pg button:disabled{opacity:.4;cursor:not-allowed;}',
@@ -427,7 +430,7 @@
         '<span class="jt-count" id="jt-count"></span>' +
       '</div>' +
       '<div class="jt-wrap"><table class="jt-table"><thead id="jt-thead"></thead><tbody id="jt-tbody"></tbody></table></div>' +
-      '<div class="jt-pg" id="jt-pg"></div>';
+      '<div id="jt-pg"></div>';
     root.querySelector('#jt-search').addEventListener('input', function (e) { state.search = e.target.value; state.page = 1; renderTable(); });
     root.querySelector('#jt-export').addEventListener('click', function (e) { e.stopPropagation(); toggleExportMenu(e.currentTarget); });
     root.querySelector('#jt-editfilters').addEventListener('click', openFiltersDrawer);
@@ -482,19 +485,16 @@
     var pg = document.getElementById('jt-pg'); if (!pg) return;
     if (!total) { pg.innerHTML = ''; return; }   // the toolbar count already says '0 of N jobs'
     var from = start + 1, to = start + shown;
-    var nums = [], p = state.page;
-    var lo = Math.max(1, p - 2), hi = Math.min(pages, lo + 4); lo = Math.max(1, hi - 4);
-    for (var i = lo; i <= hi; i++) nums.push(i);
-    pg.innerHTML =
-      '<span>' + from + '–' + to + ' of ' + total + '</span>' +
-      '<span class="jt-pgspacer"></span>' +
-      '<button data-pg="first"' + (p <= 1 ? ' disabled' : '') + '>«</button>' +
-      '<button data-pg="prev"' + (p <= 1 ? ' disabled' : '') + '>‹</button>' +
-      nums.map(function (n) { return '<button data-pg="' + n + '"' + (n === p ? ' class="cur"' : '') + '>' + n + '</button>'; }).join('') +
-      '<button data-pg="next"' + (p >= pages ? ' disabled' : '') + '>›</button>' +
-      '<button data-pg="last"' + (p >= pages ? ' disabled' : '') + '>»</button>' +
-      '<select id="jt-psize">' + PAGE_SIZES.map(function (s) { return '<option' + (s === state.pageSize ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
-      '<span>per page</span>';
+    var p = state.page;
+    // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+    pg.innerHTML = '<div class="hrms-dir-pagination hrms-pg-split">' +
+      '<div class="hrms-pg-count">' + from + '\u2013' + to + ' of ' + total + '</div>' +
+      '<div class="hrms-dir-pagination-controls">' +
+        '<label class="hrms-dir-page-size"><select id="jt-psize" aria-label="Rows per page">' + PAGE_SIZES.map(function (s) { return '<option value="' + s + '"' + (s === state.pageSize ? ' selected' : '') + '>' + s + ' / page</option>'; }).join('') + '</select></label>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="prev" aria-label="Previous page"' + (p <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<span class="hrms-dir-page-current" aria-current="page">' + p + '</span>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="next" aria-label="Next page"' + (p >= pages ? ' disabled' : '') + '>Next</button>' +
+      '</div></div>';
     pg.querySelectorAll('[data-pg]').forEach(function (b) {
       b.addEventListener('click', function () {
         var v = b.getAttribute('data-pg');

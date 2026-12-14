@@ -42,7 +42,7 @@ class InterviewScoreTests(TestCase):
     def _upload_video(self, rec_id):
         # The interview is complete only once its video is on the server.
         with mock.patch('api.video_processor.save_interview_video', return_value={'ok': True}):
-            return self.client.post(f'/api/interview-recordings/{rec_id}/video', data=b'fake-webm-video',
+            return self.client.post(f'/api/interview-recordings/{rec_id}/video', data=b'\x1a\x45\xdf\xa3fake-webm-video',
                                     content_type='video/webm')
 
     def test_saving_a_recording_copies_the_score_onto_the_link(self):

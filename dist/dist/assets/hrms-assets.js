@@ -81,6 +81,12 @@
       '.as-filters .input-field{width:auto;min-width:140px;padding:7px 10px}',
       '.as-filters .as-search{flex:1;min-width:180px}',
       '.as-wrap{overflow-x:auto}',
+      '.as-pg{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 4px;font-size:12.5px;color:var(--muted,#8a9bb8)}.as-pgcnt{margin-right:auto}',
+      '.as-pg button{min-width:30px;height:30px;padding:0 8px;background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:8px;color:var(--text,#e6edf7);font:inherit;font-size:12px;font-weight:600;cursor:pointer}',
+      '.as-pg button:hover:not(:disabled){border-color:var(--accent,#4f8ef7);color:var(--accent,#4f8ef7)}.as-pg button:disabled{opacity:.4;cursor:not-allowed}',
+      '.as-pg button.cur{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff}',
+      '.as-pg select{background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:8px;color:var(--text,#e6edf7);font:inherit;font-size:12px;padding:5px 6px}',
+      '@media (max-width:640px){.as-pg{justify-content:center;gap:6px}.as-pgcnt{flex:0 0 100%;text-align:center;margin:0}.as-page{padding-bottom:130px}}',
       '.as-table{width:100%;border-collapse:collapse;font-size:13px}',
       '.as-table th{text-align:left;font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;padding:8px 10px;border-bottom:1px solid var(--border2);white-space:nowrap}',
       '.as-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}',
@@ -289,6 +295,43 @@
     return p.length ? '?' + p.join('&') : '';
   }
 
+  /* ── pagination (Inventory / Licences / Expiring soon) ─────────────────── */
+  var PAGE_SIZES = [10, 25, 50, 100];
+  var pg = { inventory: { no: 1, size: 25 }, licenses: { no: 1, size: 25 }, expiring: { no: 1, size: 25 } };
+  function pageOf(key, rows) {
+    var P = pg[key], pages = Math.max(1, Math.ceil(rows.length / P.size));
+    if (P.no > pages) P.no = pages;
+    if (P.no < 1) P.no = 1;
+    var start = (P.no - 1) * P.size;
+    return { rows: rows.slice(start, start + P.size), start: start, pages: pages, total: rows.length };
+  }
+  function pagerHtml(key, sl) {
+    if (sl.total <= PAGE_SIZES[0]) return '';
+    var P = pg[key], p = P.no, nums = [];
+    var lo = Math.max(1, p - 2), hi = Math.min(sl.pages, lo + 4); lo = Math.max(1, hi - 4);
+    for (var i = lo; i <= hi; i++) nums.push(i);
+    return '<div class="as-pg"><span class="as-pgcnt">' + (sl.start + 1) + '&ndash;' + (sl.start + sl.rows.length) + ' of ' + sl.total + '</span>' +
+      '<button type="button" data-pg="first"' + (p <= 1 ? ' disabled' : '') + '>&laquo;</button>' +
+      '<button type="button" data-pg="prev"' + (p <= 1 ? ' disabled' : '') + '>&lsaquo;</button>' +
+      nums.map(function (n) { return '<button type="button" data-pg="' + n + '"' + (n === p ? ' class="cur"' : '') + '>' + n + '</button>'; }).join('') +
+      '<button type="button" data-pg="next"' + (p >= sl.pages ? ' disabled' : '') + '>&rsaquo;</button>' +
+      '<button type="button" data-pg="last"' + (p >= sl.pages ? ' disabled' : '') + '>&raquo;</button>' +
+      '<select class="as-psize">' + PAGE_SIZES.map(function (z) { return '<option' + (z === P.size ? ' selected' : '') + '>' + z + '</option>'; }).join('') + '</select><span>per page</span></div>';
+  }
+  function bindPager(scope, key, total, redraw) {
+    var P = pg[key], pages = Math.max(1, Math.ceil(total / P.size));
+    scope.querySelectorAll('.as-pg [data-pg]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = b.getAttribute('data-pg');
+        P.no = v === 'first' ? 1 : v === 'last' ? pages : v === 'prev' ? P.no - 1 : v === 'next' ? P.no + 1 : Number(v);
+        redraw();
+        var t = scope.querySelector('.as-wrap'); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' });
+      });
+    });
+    var sz = scope.querySelector('.as-psize');
+    if (sz) sz.addEventListener('change', function () { P.size = Number(sz.value) || 25; P.no = 1; redraw(); });
+  }
+
   function renderInventory(body) {
     var f = st.filters, meta = st.meta;
     body.innerHTML = '<div class="as-filters">' +
@@ -301,12 +344,12 @@
     q(body, '[data-f="q"]').addEventListener('input', function () {
       var v = this.value;
       clearTimeout(st.searchTimer);
-      st.searchTimer = setTimeout(function () { f.q = v.trim(); loadRows(body); }, 300);
+      st.searchTimer = setTimeout(function () { f.q = v.trim(); pg.inventory.no = 1; loadRows(body); }, 300);
     });
     ['category', 'status', 'ownership'].forEach(function (k) {
-      q(body, '[data-f="' + k + '"]').addEventListener('change', function () { f[k] = this.value; loadRows(body); });
+      q(body, '[data-f="' + k + '"]').addEventListener('change', function () { f[k] = this.value; pg.inventory.no = 1; loadRows(body); });
     });
-    var u = q(body, '[data-f="unack"]'); if (u) u.addEventListener('click', function () { f.unack = false; renderInventory(body); });
+    var u = q(body, '[data-f="unack"]'); if (u) u.addEventListener('click', function () { f.unack = false; pg.inventory.no = 1; renderInventory(body); });
     loadRows(body);
   }
 
@@ -316,21 +359,26 @@
       if (tok !== st.token) return;
       st.list = d.assets || [];
       if (!st.list.length) { box.innerHTML = '<div class="as-empty">No assets match.' + (canManage() ? ' Add one, or import a CSV.' : '') + '</div>'; return; }
-      box.innerHTML = '<div class="as-wrap"><table class="as-table"><thead><tr><th>Tag</th><th>Asset</th><th>Category</th><th>Status</th><th>Holder</th><th>Warranty / expiry</th><th>Location</th></tr></thead><tbody>' +
-        st.list.map(function (a) {
-          var endDate = a.category === 'license' ? a.licenseExpiry : a.warrantyUntil;
-          var endDays = a.category === 'license' ? a.licenseDays : a.warrantyDays;
-          return '<tr class="as-click" data-open="' + a.id + '"><td class="as-tag">' + esc(a.assetTag) + '</td>' +
-            '<td><b>' + esc(a.label) + '</b><div class="as-muted as-small">' + esc([[a.make, a.model].filter(Boolean).join(' '), a.serialNumber ? 'S/N ' + a.serialNumber : ''].filter(Boolean).join(' · ')) + '</div></td>' +
-            '<td>' + esc(catLabel(a.category)) + (a.ownership !== 'company' ? ' <span class="as-muted as-small">(' + esc(a.ownership === 'client' ? a.clientName || 'client' : 'BYOD') + ')</span>' : '') + '</td>' +
-            '<td>' + statusBadge(a.status) + '</td><td>' + holderCell(a) + '</td>' +
-            '<td>' + (endDate ? esc(fmtDate(endDate)) + ' ' + daysBadge(endDays) : '<span class="as-muted">—</span>') + '</td>' +
-            '<td>' + esc(a.location || '') + '</td></tr>';
-        }).join('') + '</tbody></table></div>' +
-        (d.total > st.list.length ? '<div class="as-muted as-small" style="margin-top:8px">Showing ' + st.list.length + ' of ' + d.total + '. Narrow the search to see more.</div>' : '');
-      box.querySelectorAll('[data-open]').forEach(function (tr) {
-        tr.addEventListener('click', function () { SC.go('/it-assets/' + tr.getAttribute('data-open')); });
-      });
+      var draw = function () {
+        var sl = pageOf('inventory', st.list);
+        box.innerHTML = '<div class="as-wrap"><table class="as-table"><thead><tr><th>Tag</th><th>Asset</th><th>Category</th><th>Status</th><th>Holder</th><th>Warranty / expiry</th><th>Location</th></tr></thead><tbody>' +
+          sl.rows.map(function (a) {
+            var endDate = a.category === 'license' ? a.licenseExpiry : a.warrantyUntil;
+            var endDays = a.category === 'license' ? a.licenseDays : a.warrantyDays;
+            return '<tr class="as-click" data-open="' + a.id + '"><td class="as-tag">' + esc(a.assetTag) + '</td>' +
+              '<td><b>' + esc(a.label) + '</b><div class="as-muted as-small">' + esc([[a.make, a.model].filter(Boolean).join(' '), a.serialNumber ? 'S/N ' + a.serialNumber : ''].filter(Boolean).join(' · ')) + '</div></td>' +
+              '<td>' + esc(catLabel(a.category)) + (a.ownership !== 'company' ? ' <span class="as-muted as-small">(' + esc(a.ownership === 'client' ? a.clientName || 'client' : 'BYOD') + ')</span>' : '') + '</td>' +
+              '<td>' + statusBadge(a.status) + '</td><td>' + holderCell(a) + '</td>' +
+              '<td>' + (endDate ? esc(fmtDate(endDate)) + ' ' + daysBadge(endDays) : '<span class="as-muted">—</span>') + '</td>' +
+              '<td>' + esc(a.location || '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' + pagerHtml('inventory', sl) +
+          (d.total > st.list.length ? '<div class="as-muted as-small" style="margin-top:8px">Showing ' + st.list.length + ' of ' + d.total + '. Narrow the search to see more.</div>' : '');
+        box.querySelectorAll('[data-open]').forEach(function (tr) {
+          tr.addEventListener('click', function () { SC.go('/it-assets/' + tr.getAttribute('data-open')); });
+        });
+        bindPager(box, 'inventory', st.list.length, draw);
+      };
+      draw();
     }, function (e) { if (tok === st.token) box.innerHTML = '<div class="as-err">' + esc(errMsg(e)) + '</div>'; });
   }
 
@@ -339,15 +387,20 @@
     api('/api/assets/licenses').then(function (d) {
       var rows = d.licenses || [];
       if (!rows.length) { body.innerHTML = '<div class="as-empty">No software licences in the register yet. Add an asset with category “Software licence”.</div>'; return; }
-      body.innerHTML = '<div class="as-wrap"><table class="as-table"><thead><tr><th>Tag</th><th>Licence</th><th>Seats used</th><th></th><th>Expiry</th><th>Status</th></tr></thead><tbody>' +
-        rows.map(function (l) {
-          var pct = l.seats ? Math.min(100, Math.round(l.used * 100 / l.seats)) : 0;
-          return '<tr class="as-click" data-open="' + l.id + '"><td class="as-tag">' + esc(l.assetTag) + '</td><td><b>' + esc(l.label) + '</b><div class="as-muted as-small">' + esc(l.vendor || '') + '</div></td>' +
-            '<td>' + esc(l.used + ' / ' + l.seats) + ' <span class="as-muted as-small">(' + esc(l.free) + ' free)</span></td>' +
-            '<td style="width:140px"><div class="as-seat' + (l.free === 0 ? ' full' : l.nearLimit ? ' near' : '') + '"><i style="width:' + pct + '%"></i></div></td>' +
-            '<td>' + (l.licenseExpiry ? esc(fmtDate(l.licenseExpiry)) + ' ' + daysBadge(l.licenseDays) : '<span class="as-muted">—</span>') + '</td><td>' + statusBadge(l.status) + '</td></tr>';
-        }).join('') + '</tbody></table></div>';
-      body.querySelectorAll('[data-open]').forEach(function (tr) { tr.addEventListener('click', function () { SC.go('/it-assets/' + tr.getAttribute('data-open')); }); });
+      var draw = function () {
+        var sl = pageOf('licenses', rows);
+        body.innerHTML = '<div class="as-wrap"><table class="as-table"><thead><tr><th>Tag</th><th>Licence</th><th>Seats used</th><th></th><th>Expiry</th><th>Status</th></tr></thead><tbody>' +
+          sl.rows.map(function (l) {
+            var pct = l.seats ? Math.min(100, Math.round(l.used * 100 / l.seats)) : 0;
+            return '<tr class="as-click" data-open="' + l.id + '"><td class="as-tag">' + esc(l.assetTag) + '</td><td><b>' + esc(l.label) + '</b><div class="as-muted as-small">' + esc(l.vendor || '') + '</div></td>' +
+              '<td>' + esc(l.used + ' / ' + l.seats) + ' <span class="as-muted as-small">(' + esc(l.free) + ' free)</span></td>' +
+              '<td style="width:140px"><div class="as-seat' + (l.free === 0 ? ' full' : l.nearLimit ? ' near' : '') + '"><i style="width:' + pct + '%"></i></div></td>' +
+              '<td>' + (l.licenseExpiry ? esc(fmtDate(l.licenseExpiry)) + ' ' + daysBadge(l.licenseDays) : '<span class="as-muted">—</span>') + '</td><td>' + statusBadge(l.status) + '</td></tr>';
+          }).join('') + '</tbody></table></div>' + pagerHtml('licenses', sl);
+        body.querySelectorAll('[data-open]').forEach(function (tr) { tr.addEventListener('click', function () { SC.go('/it-assets/' + tr.getAttribute('data-open')); }); });
+        bindPager(body, 'licenses', rows.length, draw);
+      };
+      draw();
     }, function (e) { body.innerHTML = '<div class="as-err">' + esc(errMsg(e)) + '</div>'; });
   }
 
@@ -356,15 +409,20 @@
     api('/api/assets/expiring?days=' + ((st.meta && st.meta.alertDays) || 30)).then(function (d) {
       var rows = d.items || [];
       if (!rows.length) { body.innerHTML = '<div class="as-empty">Nothing ends in the next ' + esc(d.days) + ' days.</div>'; return; }
-      body.innerHTML = '<div class="as-muted as-small" style="margin-bottom:8px">Warranties and licences ending within ' + esc(d.days) +
-        ' days (expired licences included). Asset managers get an in-app alert and an email digest once per end date.</div>' +
-        '<div class="as-wrap"><table class="as-table"><thead><tr><th>Ends</th><th>What</th><th>Tag</th><th>Asset</th><th>Status</th></tr></thead><tbody>' +
-        rows.map(function (r) {
-          return '<tr class="as-click" data-open="' + r.id + '"><td>' + esc(fmtDate(r.date)) + ' ' + (r.days < 0 ? badge('expired', 'as-c-danger') : badge(r.days + ' d', 'as-c-warn')) + '</td>' +
-            '<td>' + (r.kind === 'license' ? 'Licence' : 'Warranty') + '</td><td class="as-tag">' + esc(r.assetTag) + '</td><td>' + esc(r.label) +
-            ' <span class="as-muted as-small">' + esc(catLabel(r.category)) + '</span></td><td>' + statusBadge(r.status) + '</td></tr>';
-        }).join('') + '</tbody></table></div>';
-      body.querySelectorAll('[data-open]').forEach(function (tr) { tr.addEventListener('click', function () { SC.go('/it-assets/' + tr.getAttribute('data-open')); }); });
+      var draw = function () {
+        var sl = pageOf('expiring', rows);
+        body.innerHTML = '<div class="as-muted as-small" style="margin-bottom:8px">Warranties and licences ending within ' + esc(d.days) +
+          ' days (expired licences included). Asset managers get an in-app alert and an email digest once per end date.</div>' +
+          '<div class="as-wrap"><table class="as-table"><thead><tr><th>Ends</th><th>What</th><th>Tag</th><th>Asset</th><th>Status</th></tr></thead><tbody>' +
+          sl.rows.map(function (r) {
+            return '<tr class="as-click" data-open="' + r.id + '"><td>' + esc(fmtDate(r.date)) + ' ' + (r.days < 0 ? badge('expired', 'as-c-danger') : badge(r.days + ' d', 'as-c-warn')) + '</td>' +
+              '<td>' + (r.kind === 'license' ? 'Licence' : 'Warranty') + '</td><td class="as-tag">' + esc(r.assetTag) + '</td><td>' + esc(r.label) +
+              ' <span class="as-muted as-small">' + esc(catLabel(r.category)) + '</span></td><td>' + statusBadge(r.status) + '</td></tr>';
+          }).join('') + '</tbody></table></div>' + pagerHtml('expiring', sl);
+        body.querySelectorAll('[data-open]').forEach(function (tr) { tr.addEventListener('click', function () { SC.go('/it-assets/' + tr.getAttribute('data-open')); }); });
+        bindPager(body, 'expiring', rows.length, draw);
+      };
+      draw();
     }, function (e) { body.innerHTML = '<div class="as-err">' + esc(errMsg(e)) + '</div>'; });
   }
 

@@ -874,11 +874,11 @@
     display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important; margin-bottom: 12px !important;
   }
-  body #hrms-hris-root .hp-tile { padding: 10px !important; gap: 9px !important; min-width: 0; }
+  body #hrms-hris-root .hp-tile { padding: 12px 10px 10px !important; min-width: 0; }
   body #hrms-hris-root .hp-tile > div:last-child { min-width: 0; }
-  body #hrms-hris-root .hp-tile-ic { width: 34px !important; height: 34px !important; border-radius: 9px !important; }
-  body #hrms-hris-root .hp-tile-ic svg { width: 19px; height: 19px; }
-  body #hrms-hris-root .hp-tl { font-size: 10.5px !important; }
+  body #hrms-hris-root .hp-tile > .hp-tile-ic { width: 16px !important; height: 16px !important; top: 10px !important; right: 10px !important; }
+  body #hrms-hris-root .hp-tile > .hp-tile-ic svg { width: 16px; height: 16px; }
+  body #hrms-hris-root .hp-tl { font-size: 10.5px !important; margin-bottom: 5px !important; padding-right: 22px !important; }
   body #hrms-hris-root .hp-tv { font-size: 18px !important; line-height: 1.2 !important; margin: 1px 0 !important; }
   body #hrms-hris-root .hp-ts { font-size: 10.5px !important; line-height: 1.3 !important; overflow-wrap: anywhere; }
 
@@ -1387,6 +1387,11 @@ body .hrms-dir-pagination .hrms-dir-page-btn { min-width: 44px !important; paddi
    the title to the top and the table to the bottom, leaving a big empty gap between them.
    Only cards that hold a chart keep the spread-out layout. */
 .grid-2 .card:not(:has(.chart-bars)) { justify-content: flex-start !important; }
+/* The one exception: Resume Scoring's empty Match Score box. Its "Upload a PDF or paste a
+   resume..." message and icon (and the "AI scoring..." spinner that replaces them) sit in the
+   middle of the box, not at the top. The rule above was overriding the centering that
+   theme-overrides.css sets for this card, so it is restated here with a stronger selector. */
+.grid-2 > .card[style*="min-height: 340px"]:not(:has(.chart-bars)) { justify-content: center !important; align-items: center !important; }
 
 /* Room for the floating buttons.
    The AI bot (bottom-right, 24px up, 52px tall) and the Guide pill beside it (28px up) are fixed
@@ -1676,3 +1681,104 @@ body:not(:has(#hrms-chat-page)) .content { padding-bottom: 96px; }
 
 /* Onboarding tables at every width: no vertical scrolling inside the table box (the page scrolls). */
 body:has(.sidebar a.nav-item.active[href^="/onboarding"]) .ob-wrap { overflow-y: hidden; overscroll-behavior-x: contain; }
+
+/* ------------------------------------------------------------
+   Dashboard on phones: the four top cards stay in ONE row, like the
+   Employer of Record tiles. On the dashboard they broke mid-word
+   ("EMPLOY-EES", "MONTHL-Y") and cut money to "₹..", because the base
+   dashboard style reserves 26px on the right of every label (for the
+   corner icon, which is hidden on phones) and the value font was too
+   large for an ~80px tile. Here the label gets the whole tile width and
+   wraps only between words, the number is sized to fit, and the status
+   line may wrap to a second line instead of being cut.
+   ------------------------------------------------------------ */
+@media (max-width: 480px) {
+  .hrms-dash .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 14px !important; }
+  .hrms-dash .stat-grid .stat-card { padding: 9px 6px 8px !important; min-width: 0; }
+  .hrms-dash .stat-grid .stat-card .stat-label {
+    padding-right: 0 !important; font-size: 8.5px; letter-spacing: 0; line-height: 1.25; min-height: 2.5em; margin-bottom: 5px;
+    white-space: normal !important; word-break: normal; overflow-wrap: normal; hyphens: none;
+  }
+  .hrms-dash .stat-grid .stat-card .stat-value {
+    font-size: clamp(13px, 3.9vw, 16px) !important; line-height: 1.15; letter-spacing: -.2px; white-space: nowrap; overflow: visible; text-overflow: clip;
+  }
+  .hrms-dash .stat-grid .stat-card .stat-sub { display: none; }
+  .hrms-dash .stat-grid .stat-card .stat-trend {
+    font-size: 8.5px; letter-spacing: 0; line-height: 1.25; margin-top: 4px; white-space: normal; overflow: visible; text-overflow: clip;
+  }
+}
+
+/* Dashboard KPI icons on mobile: the global rule above hides the corner icon on
+   narrow screens; show a small one above each label (same icons as desktop). */
+@media (max-width: 480px) {
+  .hrms-dash .stat-grid .stat-card { padding-top: 28px !important; }
+  .hrms-dash .stat-grid .stat-card::after {
+    display: block !important; top: 8px !important; left: 7px !important; right: auto !important;
+    width: 16px !important; height: 16px !important; opacity: .95;
+  }
+}
+
+/* KPI tiles on every page (mobile): same small icon above the label as the
+   dashboard. Only tiles with a colour class have an icon defined, and tiles that
+   already carry their own svg/.stat-icon keep that one instead. */
+@media (max-width: 480px) {
+  .content .stat-grid .stat-card:is(.blue,.purple,.green,.orange):not(:has(> svg, .stat-icon)) { padding-top: 28px !important; }
+  .content .stat-grid .stat-card:is(.blue,.purple,.green,.orange):not(:has(> svg, .stat-icon))::after {
+    display: block !important; top: 8px !important; left: 7px !important; right: auto !important;
+    width: 16px !important; height: 16px !important; opacity: .95;
+  }
+  .content .stat-grid .stat-card .stat-label { padding-right: 0 !important; }
+}
+
+/* Payroll & Compensation Suite KPI tiles (mobile). They live outside .content, so
+   the generic tile rules miss them: six tiles -> 3 across x 2 rows (readable
+   values and sub-lines), with the same small icon above the label. */
+@media (max-width: 480px) {
+  .pr-stat-grid.stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; margin-bottom: 14px !important; }
+  .pr-stat-grid .stat-card { padding: 28px 8px 9px !important; min-width: 0; }
+  .pr-stat-grid .stat-card::after {
+    display: block !important; top: 8px !important; left: 8px !important; right: auto !important;
+    width: 16px !important; height: 16px !important;
+  }
+  .pr-stat-grid .stat-card .stat-label {
+    padding-right: 0 !important; font-size: 9px !important; letter-spacing: 0; line-height: 1.25;
+    min-height: 2.5em; white-space: normal !important; word-break: normal; overflow-wrap: normal; hyphens: none;
+  }
+  .pr-stat-grid .stat-card .stat-value {
+    font-size: clamp(14px, 4.6vw, 18px) !important; line-height: 1.15; letter-spacing: -.2px;
+    white-space: nowrap; overflow: visible !important; text-overflow: clip !important;
+  }
+  .pr-stat-grid .stat-card .stat-sub { display: block !important; font-size: 9px; line-height: 1.25; margin-top: 3px; }
+}
+
+/* Performance (Goals & OKRs) KPI tiles (mobile): four across, icon above the label. */
+@media (max-width: 480px) {
+  .okr-stats.stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 14px !important; }
+  .okr-stats .stat-card { padding: 28px 6px 8px !important; min-width: 0; }
+  .okr-stats .stat-card::after {
+    display: block !important; top: 8px !important; left: 7px !important; right: auto !important;
+    width: 16px !important; height: 16px !important;
+  }
+  .okr-stats .stat-card .stat-label {
+    padding-right: 0 !important; font-size: 8.5px !important; letter-spacing: 0; line-height: 1.25; min-height: 2.5em;
+    white-space: normal !important; word-break: normal; overflow-wrap: normal; hyphens: none;
+  }
+  .okr-stats .stat-card .stat-value { font-size: clamp(15px, 4.6vw, 18px) !important; line-height: 1.15; white-space: nowrap; }
+}
+
+/* IT Assets KPI tiles (mobile): seven tiles -> four across, then three wider ones
+   underneath (12-column grid), with the small icon above each label. */
+@media (max-width: 480px) {
+  .as-stats.stat-grid { grid-template-columns: repeat(12, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 14px !important; }
+  .as-stats .stat-card { grid-column: span 4; padding: 28px 6px 8px !important; min-width: 0; }
+  .as-stats .stat-card:nth-child(-n+4) { grid-column: span 3; }
+  .as-stats .stat-card::after {
+    display: block !important; top: 8px !important; left: 7px !important; right: auto !important;
+    width: 16px !important; height: 16px !important;
+  }
+  .as-stats .stat-card .stat-label {
+    padding-right: 0 !important; font-size: 8.5px !important; letter-spacing: 0; line-height: 1.25; min-height: 2.5em;
+    white-space: normal !important; word-break: normal; overflow-wrap: normal; hyphens: none;
+  }
+  .as-stats .stat-card .stat-value { font-size: clamp(15px, 4.6vw, 18px) !important; line-height: 1.15; white-space: nowrap; }
+}

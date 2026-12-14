@@ -1523,6 +1523,17 @@
       'letter-spacing:.5px;color:var(--haa-muted);text-align:left;padding:9px 12px}',
       '.haa-back .haa-tbl td{padding:9px 12px;border-top:1px solid var(--haa-line2);font-size:13px;',
       'color:var(--haa-text2)}',
+      '.haa-back #haa-asg-tbl tbody tr[data-assignment-row] td{transition:background-color .15s ease}',
+      '.haa-back #haa-asg-tbl tbody tr[data-assignment-row]:hover td{background:var(--haa-alt)}',
+      '.haa-back #haa-asg-tbl tbody tr[data-assignment-row]:hover td:first-child{box-shadow:inset 3px 0 0 var(--haa-accent)}',
+      '.haa-back .haa-home-status-tbl tbody tr td,.haa-back .haa-arrangements-tbl tbody tr td{transition:background-color .15s ease}',
+      '.haa-back .haa-home-status-tbl tbody tr:hover td,.haa-back .haa-arrangements-tbl tbody tr:hover td{background:var(--haa-alt)}',
+      '.haa-back .haa-home-status-tbl tbody tr:hover td:first-child,.haa-back .haa-arrangements-tbl tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--haa-accent)}',
+      '.haa-back .haa-fences-tbl:hover{box-shadow:0 10px 26px rgba(12,20,40,.14);',
+      'border-color:color-mix(in srgb,var(--accent) 55%,var(--border2))}',
+      '.haa-back .haa-fences-tbl tbody tr td{transition:background-color .15s ease}',
+      '.haa-back .haa-fences-tbl tbody tr:hover td{background:var(--bg3,#f9fafb)}',
+      '.haa-back .haa-fences-tbl tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--accent)}',
       '.haa-back #haa-asg-tbl{table-layout:fixed;min-width:980px}',
       '.haa-back #haa-asg-tbl td{vertical-align:middle}',
       '.haa-back #haa-asg-tbl tr.haa-asg-edit-row td{vertical-align:top}',
@@ -1533,6 +1544,17 @@
       '.haa-back .haa-in{padding:8px 10px;border:1px solid var(--haa-in-line);border-radius:7px;',
       'font-size:13px;font-family:inherit;box-sizing:border-box;width:100%;',
       'background:var(--haa-in-bg);color:var(--haa-text)}',
+      '.haa-back input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="color"]):not([type="range"]){',
+      'transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease}',
+      '.haa-back input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="color"]):not([type="range"]):hover:not(:focus):not(:disabled){',
+      'border-color:color-mix(in srgb,var(--accent) 55%,var(--border2,#c1c3c5)) !important;',
+      'box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent),',
+      '0 10px 26px color-mix(in srgb,var(--accent) 28%,transparent) !important}',
+      '.haa-back select.haa-in{transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease}',
+      '.haa-back select.haa-in:hover:not(:focus):not(:disabled){',
+      'border-color:color-mix(in srgb,var(--accent) 55%,var(--border2,#c1c3c5)) !important;',
+      'box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent),',
+      '0 10px 26px color-mix(in srgb,var(--accent) 28%,transparent) !important}',
       '.haa-back .haa-in::placeholder{color:var(--haa-faint)}',
       '.haa-back .haa-in:focus{outline:none;border-color:#0f9d58}',
       '.haa-back select.haa-in{cursor:pointer}',
@@ -1567,6 +1589,13 @@
       '.haa-back .haa-empty{text-align:center;color:var(--haa-faint);padding:28px;font-size:13px}',
       '.haa-back .haa-pill{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;',
       'font-weight:700}',
+      '.haa-back .haa-home-status-tbl th:nth-child(2),.haa-back .haa-home-status-tbl td:nth-child(2){text-align:center}',
+      '.haa-back .haa-home-status-tbl .haa-pill{display:inline-flex;align-items:center;justify-content:center;',
+      'width:132px;box-sizing:border-box;text-align:center}',
+      '.haa-back .haa-home-status-tbl td:nth-child(3){overflow-wrap:anywhere}',
+      '.haa-back .haa-arrangements-tbl th:nth-child(2),.haa-back .haa-arrangements-tbl td:nth-child(2){text-align:center}',
+      '.haa-back .haa-arrangements-tbl .haa-pill{display:inline-flex;align-items:center;justify-content:center;',
+      'width:100px;box-sizing:border-box;text-align:center}',
       /* ── map & toolbar chrome ───────────────────────────────────────── */
       '.haa-back .haa-tiles, .haa-back .haa-map-tiles-layer{filter:var(--haa-map-filter)}',
       '.haa-back .haa-map-tiles-layer.no-filter{filter:none!important}',
@@ -1763,7 +1792,7 @@
       'decimal place is 11&nbsp;km out.</span>' +
       '</div></div>' +
       (state.fences.length
-        ? '<table class="haa-tbl" style="margin-bottom:18px"><thead><tr><th>Name</th><th>Centre</th><th>Radius</th><th>Status</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        ? '<table class="haa-tbl haa-fences-tbl" style="margin-bottom:18px"><thead><tr><th>Name</th><th>Centre</th><th>Radius</th><th>Status</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
           '<div style="display:flex;gap:16px;flex-wrap:wrap">' +
           state.fences.map(function (f) {
             return '<div>' + renderMap({
@@ -2374,16 +2403,14 @@
     var sizeOpts = [10, 25, 50].map(function (n) {
       return '<option value="' + n + '"' + (n === size ? ' selected' : '') + '>' + n + ' / page</option>';
     }).join('');
-    var nav = '<button type="button" class="haa-btn sec" data-asg-pg="prev"' + (state.asgPage <= 1 ? ' disabled' : '') + '>Prev</button>';
-    pageNumberList(state.asgPage, pages).forEach(function (p) {
-      nav += p ? '<button type="button" class="haa-btn' + (p === state.asgPage ? ' on' : ' sec') + '" data-asg-pg="' + p + '">' + p + '</button>'
-               : '<span class="haa-pager-gap">…</span>';
-    });
-    nav += '<button type="button" class="haa-btn sec" data-asg-pg="next"' + (state.asgPage >= pages ? ' disabled' : '') + '>Next →</button>';
-
-    pagerBox.className = 'haa-pager';
-    pagerBox.innerHTML = '<select class="haa-in haa-pager-sz" id="haa-asg-pagesize">' + sizeOpts + '</select>' +
-      '<div class="haa-pager-nav">' + nav + '</div>';
+    // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+    pagerBox.className = 'hrms-dir-pagination';
+    pagerBox.innerHTML = '<div class="hrms-dir-pagination-controls">' +
+      '<label class="hrms-dir-page-size"><select id="haa-asg-pagesize" aria-label="Rows per page">' + sizeOpts + '</select></label>' +
+      '<button type="button" class="hrms-dir-page-btn" data-asg-pg="prev" aria-label="Previous page"' + (state.asgPage <= 1 ? ' disabled' : '') + '>Prev</button>' +
+      '<span class="hrms-dir-page-current" aria-current="page">' + state.asgPage + '</span>' +
+      '<button type="button" class="hrms-dir-page-btn" data-asg-pg="next" aria-label="Next page"' + (state.asgPage >= pages ? ' disabled' : '') + '>Next</button>' +
+      '</div>';
 
     pagerBox.querySelector('#haa-asg-pagesize').onchange = function (e) {
       state.asgPageSize = parseInt(e.target.value, 10) || 10;
@@ -2601,7 +2628,7 @@
 
     return errorBanner('arrangements') + form +
       (state.arrangements.length
-        ? '<table class="haa-tbl"><thead><tr><th>Employee</th><th>Arrangement</th>' +
+        ? '<table class="haa-tbl haa-arrangements-tbl"><thead><tr><th>Employee</th><th>Arrangement</th>' +
           '<th>Remote entitlement</th><th>Since</th><th></th></tr></thead><tbody>' +
           rows + '</tbody></table>'
         : (state.errors.arrangements ? ''
@@ -2647,7 +2674,7 @@
     }).join(' ');
     return '<div class="haa-card" style="margin-top:16px"><div style="font-weight:700;font-size:14px;margin-bottom:10px">Home location status</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' + chips + '</div>' +
-      (shown.length ? '<table class="haa-tbl"><thead><tr><th>Employee</th><th>Status</th><th>Last decision</th></tr></thead><tbody>' +
+      (shown.length ? '<table class="haa-tbl haa-home-status-tbl"><thead><tr><th>Employee</th><th>Status</th><th>Last decision</th></tr></thead><tbody>' +
         shown.map(function (r) {
           return '<tr><td>' + esc(r.name) + '<div style="font-size:11px;color:var(--haa-faint)">' + esc(r.email) + '</div></td>' +
             '<td><span class="haa-pill" style="background:' + (HOME_TONES[r.status] || HOME_TONES['Not set up']) + '">' + esc(r.status) + '</span></td>' +
@@ -2842,8 +2869,8 @@
       '      <span style="position:absolute;left:9px;font-size:12px;color:var(--haa-muted,#64748b);pointer-events:none;">🔎</span>' +
       '      <input class="haa-map-search-in" id="haa-map-search" type="text" placeholder="Search staff, office, address…" value="' + esc(state.searchQuery || '') + '" />' +
       '    </div>' +
-      '    <select class="haa-in" id="haa-map-dept" style="padding:6px 12px;font-size:12px;height:34px;border-radius:7px;width:auto;min-width:140px;">' + deptOptions + '</select>' +
-      '    <button class="haa-btn sec" id="haa-map-refresh" style="height:34px;display:flex;align-items:center;gap:4px;font-size:12px;">🔄 Refresh</button>' +
+      '    <select class="haa-in" id="haa-map-dept" style="padding:6px 12px;font-size:12px;height:34px;border-radius:7px;width:220px;min-width:220px;box-sizing:border-box;">' + deptOptions + '</select>' +
+      '    <button class="haa-btn sec" id="haa-map-refresh" style="height:34px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:12px;width:220px;min-width:220px;box-sizing:border-box;">🔄 Refresh</button>' +
       '  </div>' +
       '</div>' +
       '<div id="haa-live-map-container" style="position:relative;width:100%;height:560px;border-radius:12px;overflow:hidden;border:1px solid var(--haa-line,#cbd5e1);background:var(--haa-map-bg,#f8fafc);box-shadow:0 4px 20px rgba(0,0,0,0.12);"></div>' +
