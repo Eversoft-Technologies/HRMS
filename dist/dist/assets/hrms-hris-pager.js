@@ -1,8 +1,9 @@
 /**
  * hrms-hris-pager.js — pages for the HRIS "Employee Records" list (/hr/hris).
  *
- * The list used to show every employee in one long run. It now shows TEN at a
- * time with Prev / page numbers / Next under it, on desktop and on phones.
+ * The list used to show every employee in one long run. It now shows a page at
+ * a time with the site's one pager (hrms-pager.css — the Dashboard directory's:
+ * "10 / page", Prev, the current page, Next), on desktop and on phones.
  *
  * How it works (nothing in the app bundle is edited):
  *   - the table is still drawn by the app; this only marks the rows that are
@@ -16,6 +17,7 @@
   if (window.__hrmsHrisPager) return;
   window.__hrmsHrisPager = true;
 
+  var PAGE_SIZES = [10, 25, 50];
   var PAGE_SIZE = 10;
   var PAGER_ID = 'hrms-hris-pager';
   var STYLE_ID = 'hrms-hris-pager-style';
@@ -30,16 +32,7 @@
     st.id = STYLE_ID;
     st.textContent = [
       'body:has(.sidebar a.nav-item.active[href="/hr/hris"]) #root .content .card .table-wrap th{text-align:left!important;}',
-      'tr[data-hp-off]{display:none !important;}',
-      '#' + PAGER_ID + '{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:12.5px;color:var(--text2,#475569);}',
-      '#' + PAGER_ID + ' .hpg-info b{color:var(--text,#0f172a);font-weight:700;}',
-      '#' + PAGER_ID + ' .hpg-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}',
-      '#' + PAGER_ID + ' button{min-width:32px;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--border2,#e5e7eb);background:var(--bg2,#fff);color:var(--text,#0f172a);font:inherit;font-weight:600;cursor:pointer;transition:background .12s,border-color .12s;}',
-      '#' + PAGER_ID + ' button:hover:not(:disabled):not(.on){background:var(--bg3,#f1f5f9);}',
-      '#' + PAGER_ID + ' button.on{background:var(--accent,#2563eb);border-color:var(--accent,#2563eb);color:#fff;cursor:default;}',
-      '#' + PAGER_ID + ' button:disabled{opacity:.45;cursor:not-allowed;}',
-      '#' + PAGER_ID + ' .hpg-gap{padding:0 2px;color:var(--text3,#64748b);}',
-      '@media (max-width:600px){#' + PAGER_ID + '{justify-content:center;gap:8px;}#' + PAGER_ID + ' .hpg-info{width:100%;text-align:center;}#' + PAGER_ID + ' button{height:34px;min-width:36px;}}'
+      'tr[data-hp-off]{display:none !important;}'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -53,18 +46,6 @@
       if (wrap && wrap.querySelector('tbody')) return wrap;
     }
     return null;
-  }
-
-  function pageList(pages) {
-    // 1 … 4 5 6 … 12 : first, last and the neighbours of the current page
-    var out = [], last = 0;
-    for (var p = 1; p <= pages; p++) {
-      if (p === 1 || p === pages || Math.abs(p - page) <= 1) {
-        if (last && p - last > 1) out.push(0);
-        out.push(p); last = p;
-      }
-    }
-    return out;
   }
 
   function apply() {
@@ -99,20 +80,21 @@
 
     if (!total) { if (pager) pager.remove(); return; }
 
-    var html = '<div class="hpg-info">Showing <b>' + (from + 1) + '–' + to + '</b> of <b>' + total +
-               '</b> employee' + (total === 1 ? '' : 's') + '</div><div class="hpg-nav">' +
-               '<button type="button" data-hpg="prev"' + (page <= 1 ? ' disabled' : '') + '>Prev</button>';
-    var list = pageList(pages);
-    for (var k = 0; k < list.length; k++) {
-      html += list[k] ? '<button type="button" data-hpg="' + list[k] + '"' + (list[k] === page ? ' class="on" aria-current="page"' : '') + '>' + list[k] + '</button>'
-                      : '<span class="hpg-gap">…</span>';
-    }
-    html += '<button type="button" data-hpg="next"' + (page >= pages ? ' disabled' : '') + '>Next</button></div>';
+    var html = '<div class="hrms-pg-count">Showing <b>' + (from + 1) + '\u2013' + to + '</b> of <b>' + total +
+               '</b> employee' + (total === 1 ? '' : 's') + '</div><div class="hrms-dir-pagination-controls">' +
+               '<label class="hrms-dir-page-size"><select data-hpg-size aria-label="Rows per page">' +
+               PAGE_SIZES.map(function (n) { return '<option value="' + n + '"' + (n === PAGE_SIZE ? ' selected' : '') + '>' + n + ' / page</option>'; }).join('') +
+               '</select></label>' +
+               '<button type="button" class="hrms-dir-page-btn" data-hpg="prev" aria-label="Previous page"' + (page <= 1 ? ' disabled' : '') + '>Prev</button>' +
+               '<span class="hrms-dir-page-current" aria-current="page">' + page + '</span>' +
+               '<button type="button" class="hrms-dir-page-btn" data-hpg="next" aria-label="Next page"' + (page >= pages ? ' disabled' : '') + '>Next</button></div>';
 
     if (!pager) {
       pager = document.createElement('div');
       pager.id = PAGER_ID;
+      pager.className = 'hrms-dir-pagination hrms-pg-split';
       pager.addEventListener('click', onPagerClick);
+      pager.addEventListener('change', onSizeChange);
     }
     if (pager.previousElementSibling !== wrap) wrap.parentNode.insertBefore(pager, wrap.nextSibling);
     if (pager.__html !== html) { pager.__html = html; pager.innerHTML = html; }
@@ -124,7 +106,6 @@
     var v = b.getAttribute('data-hpg');
     if (v === 'prev') page = Math.max(1, page - 1);
     else if (v === 'next') page = page + 1;
-    else page = parseInt(v, 10) || 1;
     apply();
     // bring the top of the list back into view after a page change
     var wrap = findWrap();
@@ -132,6 +113,15 @@
     if (card && card.getBoundingClientRect().top < 0) {
       try { card.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (_) { card.scrollIntoView(); }
     }
+  }
+
+  function onSizeChange(e) {
+    var sel = e.target && e.target.closest ? e.target.closest('select[data-hpg-size]') : null;
+    if (!sel) return;
+    var n = parseInt(sel.value, 10);
+    if (PAGE_SIZES.indexOf(n) === -1) return;
+    PAGE_SIZE = n; page = 1;
+    apply();
   }
 
   var queued = false;

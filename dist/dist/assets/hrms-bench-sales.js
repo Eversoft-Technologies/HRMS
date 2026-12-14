@@ -475,7 +475,7 @@
          at the bottom) so a long roster never stretches the page; the header
          row stays pinned while the rows scroll underneath it. */
       '.bss-wrap{background:var(--bg2,#141b26);border:1px solid var(--border,#2a3446);border-radius:12px;',
-      'overflow-x:auto;overflow-y:auto;max-height:480px;-webkit-overflow-scrolling:touch}',
+      'overflow-x:auto;overflow-y:auto;max-height:calc(100vh - 230px);min-height:320px;-webkit-overflow-scrolling:touch}',
       '.bss-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}',
       '.bss-table th{text-align:center;padding:11px 14px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;',
       'color:var(--muted,#8a9bb8);border-bottom:1px solid var(--border,#2a3446);white-space:nowrap;',
@@ -1828,7 +1828,7 @@
         cols.map(function (c) { return '<td>' + subCell(r, c.key, sl.start + ri) + '</td>'; }).join('') +
       '</tr>';
     }).join('');
-    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>' + pagerHtml(state.sub, sl, 'sub');
   }
 
   function renderSubmissions() {

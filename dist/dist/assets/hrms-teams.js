@@ -172,7 +172,8 @@
   }
   /* The unlinked list used to stop at the first 100 records. It now shows 10
      to a page with as many pages as there are records. */
-  var UN_PAGE = 10;
+  var UN_PAGES = [10, 25, 50];
+  var UN_PAGE = 10;   // chosen with the "N / page" select
   function unStart(rows) {
     var pages = Math.max(1, Math.ceil(rows.length / UN_PAGE));
     if (!(state.unPage >= 0)) state.unPage = 0;
@@ -180,16 +181,16 @@
     return state.unPage * UN_PAGE;
   }
   function unPager(rows) {
-    if (rows.length <= UN_PAGE) return '';
+    if (rows.length <= UN_PAGES[0]) return '';
     var s = unStart(rows), pages = Math.ceil(rows.length / UN_PAGE);
-    var btn = 'height:26px;padding:0 10px;border:1px solid var(--border2,#d1d5db);border-radius:6px;background:var(--bg,#fff);color:var(--text,#111827);font-size:11.5px;font-weight:600;cursor:pointer';
-    return '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--text3,#6b7280)">' +
-      '<span>Showing ' + (s + 1) + '–' + Math.min(s + UN_PAGE, rows.length) + ' of ' + rows.length + '</span>' +
-      '<span style="display:inline-flex;align-items:center;gap:6px">' +
-        '<button type="button" data-ht="unpage" data-id="prev" style="' + btn + (state.unPage <= 0 ? ';opacity:.45;cursor:default' : '') + '"' + (state.unPage <= 0 ? ' disabled' : '') + '>‹ Prev</button>' +
-        '<span>Page ' + (state.unPage + 1) + ' of ' + pages + '</span>' +
-        '<button type="button" data-ht="unpage" data-id="next" style="' + btn + (state.unPage >= pages - 1 ? ';opacity:.45;cursor:default' : '') + '"' + (state.unPage >= pages - 1 ? ' disabled' : '') + '>Next ›</button>' +
-      '</span></div>';
+    return '<div class="hrms-dir-pagination hrms-pg-split">' +
+      '<div class="hrms-pg-count">Showing ' + (s + 1) + '–' + Math.min(s + UN_PAGE, rows.length) + ' of ' + rows.length + '</div>' +
+      '<div class="hrms-dir-pagination-controls">' +
+        '<label class="hrms-dir-page-size"><select data-ht="unsize" aria-label="Rows per page">' + UN_PAGES.map(function (n) { return '<option value="' + n + '"' + (n === UN_PAGE ? ' selected' : '') + '>' + n + ' / page</option>'; }).join('') + '</select></label>' +
+        '<button type="button" class="hrms-dir-page-btn" aria-label="Previous page" data-ht="unpage" data-id="prev"' + (state.unPage <= 0 ? ' disabled' : '') + '>Prev</button>' +
+        '<span class="hrms-dir-page-current" aria-current="page">' + (state.unPage + 1) + '</span>' +
+        '<button type="button" class="hrms-dir-page-btn" aria-label="Next page" data-ht="unpage" data-id="next"' + (state.unPage >= pages - 1 ? ' disabled' : '') + '>Next</button>' +
+      '</div></div>';
   }
   function unresolvedCard() {
     var rows = state.unresolved || [];
@@ -271,6 +272,13 @@
       root = document.createElement('div');
       root.id = ROOT_ID;
       root.addEventListener('click', onClick);
+      root.addEventListener('change', function (e) {
+        var sel = e.target && e.target.closest ? e.target.closest('select[data-ht="unsize"]') : null;
+        if (!sel) return;
+        var n = parseInt(sel.value, 10);
+        if (UN_PAGES.indexOf(n) === -1) return;
+        UN_PAGE = n; state.unPage = 0; render();
+      });
     }
     var host = content.firstElementChild && content.firstElementChild !== root ? content.firstElementChild : content;
     if (root.parentElement !== host || host.lastElementChild !== root) host.appendChild(root);
