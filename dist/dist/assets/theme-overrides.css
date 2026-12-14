@@ -3028,6 +3028,11 @@ html[data-theme="light"] div[style*="position: fixed"]:has(span:is([style*="Pipe
 :where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) tbody tr { transition: background .16s ease; }
 :where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) tbody tr:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 :where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+/* Match the claims table hover treatment on the Benefits Plans and Survey Campaign rows. */
+#root .content .grid-2 > .card:has(> .card-title + div[style*="grid-template-columns"]) > .card-title ~ div[style*="grid-template-columns"],
+#root .content .grid-2 > .card:has(> .card-title + div .survey-campaign-badge) > .card-title ~ div[style*="border-bottom"] {border-left: 3px solid transparent;padding-left:8px!important;transition: background .16s ease, border-color .16s ease;}
+#root .content .grid-2 > .card:has(> .card-title + div[style*="grid-template-columns"]) > .card-title ~ div[style*="grid-template-columns"]:hover,
+#root .content .grid-2 > .card:has(> .card-title + div .survey-campaign-badge) > .card-title ~ div[style*="border-bottom"]:hover {background: color-mix(in srgb, var(--accent) 5%, transparent);border-left-color: var(--accent);}
 
 /* --- buttons: lift, press, and a visible focus ring --------------------- */
 :where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) :is(.btn-sm, .ob-btn, .jt-btn, .kpi-fd-btn, .kpi-chart-btn, .kpi-date-btn) {
@@ -3709,11 +3714,11 @@ html body #hrms-live-dashboard-wrap .stat-card:focus-visible {
   outline: 0 !important;
 }
 
-/* Status filter dropdowns get the accent hover; location pickers stay unchanged. */
-select:is([id*="status" i], [name*="status" i], [class*="status" i], [aria-label*="status" i], [data-f="status"], [data-ap="pstatus"]) {
+/* Status filters and the Resume Pool country filter get the accent hover. */
+select:is([id*="status" i], [name*="status" i], [class*="status" i], [aria-label*="status" i], [data-f="status"], [data-ap="pstatus"], [id="rb-country"]) {
   transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
 }
-select:is([id*="status" i], [name*="status" i], [class*="status" i], [aria-label*="status" i], [data-f="status"], [data-ap="pstatus"]):hover:not(:disabled):not(:focus) {
+select:is([id*="status" i], [name*="status" i], [class*="status" i], [aria-label*="status" i], [data-f="status"], [data-ap="pstatus"], [id="rb-country"]):hover:not(:disabled):not(:focus) {
   border-color: var(--accent) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
               0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
