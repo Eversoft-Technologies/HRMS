@@ -121,6 +121,7 @@
       '.pr-btn-primary:hover { opacity: 0.93; transform: translateY(-1px); }',
       '.pr-btn-secondary { background: var(--bg3, rgba(255,255,255,0.06)); border-color: var(--border, rgba(255,255,255,0.12)); color: var(--text, #fff); }',
       '.pr-btn-secondary:hover { background: var(--bg2, rgba(255,255,255,0.1)); }',
+      '.pr-btn-secondary.pr-btn-sm:hover { background: var(--bg3, rgba(255,255,255,0.06));border-color:#4f8ef7 }',
       '.pr-btn-success { background: #059669; color: #fff; }',
       '.pr-btn-success:hover { background: #047857; }',
       '.pr-btn-danger { background: #dc2626; color: #fff; }',
