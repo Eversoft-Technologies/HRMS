@@ -793,10 +793,12 @@
       '.cc-job-code-pill{display:inline-flex;align-items:center;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:linear-gradient(135deg,rgba(79,142,247,0.18),rgba(124,92,252,0.18));border:1px solid rgba(79,142,247,0.35);color:var(--accent,#4f8ef7);letter-spacing:0.3px;flex-shrink:0;font-family:monospace,sans-serif;}',
       /* Job Picker Bar & Scrollable Search Dropdown in JD Card */
       '.cc-job-picker-bar{position:relative;display:flex;align-items:center;gap:8px;margin-bottom:10px;width:100%;box-sizing:border-box;}',
-      '.cc-job-search-box{position:relative;flex:1;min-width:200px;display:flex;align-items:center;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:2px 8px;gap:6px;box-sizing:border-box;}',
+      '.cc-job-search-box{position:relative;flex:1;min-width:200px;display:flex;align-items:center;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:2px 0;gap:0;box-sizing:border-box;transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease;}',
       '.cc-job-search-box:focus-within{border-color:var(--accent,#4f8ef7);box-shadow:0 0 0 2px rgba(79,142,247,0.25);}',
-      '.cc-job-search-ico{font-size:13px;color:var(--text2);opacity:0.7;}',
-      '.cc-job-code-input{flex:1;min-width:0;background:transparent;border:none;color:var(--text);font-family:inherit;font-size:12px;font-weight:600;padding:6px 0;outline:none;}',
+      '.cc-job-search-box:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--border2,#c1c3c5));box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--accent) 28%,transparent)!important;}',
+      '#cc-job-post-header .cc-job-search-box .cc-job-code-input:hover:not(:disabled):not(:focus){border-color:transparent!important;box-shadow:none!important;}',
+      '#cc-job-post-header .cc-job-search-box .cc-job-code-input:focus,#cc-job-post-header .cc-job-search-box .cc-job-code-input:focus-visible{border:0!important;box-shadow:none!important;outline:none!important;}',
+      '.cc-job-code-input{margin-left:5px;border-bottom-left-radius: 8px;flex:1;min-width:0;background:transparent;border:none;color:var(--text);font-family:inherit;font-size:12px;font-weight:600;padding:6px 0;outline:none;}',
       '.cc-job-drop-btn{background:transparent;border:none;color:var(--text2);font-size:11px;cursor:pointer;padding:4px 6px;border-radius:4px;}',
       '.cc-job-drop-btn:hover{color:var(--accent,#4f8ef7);background:rgba(79,142,247,0.12);}',
       '.cc-job-dropdown-list{position:absolute;top:calc(100% + 4px);left:0;right:0;max-height:280px;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--bg2,#161b26);border:1px solid var(--border2);border-radius:10px;box-shadow:0 14px 34px rgba(0,0,0,0.5);z-index:9000;padding:6px;box-sizing:border-box;}',
@@ -2540,7 +2542,6 @@
     header.innerHTML =
       '<div class="cc-job-picker-bar">' +
         '<div class="cc-job-search-box">' +
-          '<span class="cc-job-search-ico">🔍</span>' +
           '<input id="cc-job-code-search" class="cc-job-code-input" placeholder="' + esc(placeholder) + '" value="' + (activeJob ? '[' + esc(activeJob.code) + '] ' + esc(activeJob.title) : '') + '" autocomplete="off">' +
           '<button id="cc-job-dropdown-toggle" class="cc-job-drop-btn" title="View all Job Posts by Code">▾</button>' +
         '</div>' +
