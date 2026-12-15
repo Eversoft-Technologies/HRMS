@@ -142,6 +142,19 @@
     return (sel.value || '').trim();
   }
 
+  function employeeNameInput(id, current) {
+    return '<div class="hrms-rbac-name-autocomplete">' +
+      '<input class="input-field hrms-rbac-name-input" id="' + id + '" placeholder="Type employee name" ' +
+        'value="' + esc(current || '') + '" autocomplete="off" autocapitalize="off" spellcheck="false" ' +
+        'role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="' + id + '-suggestions">' +
+      '<div class="hrms-rbac-name-suggestions" id="' + id + '-suggestions" role="listbox" hidden>' +
+        '<div class="hrms-rbac-name-loading" hidden>Searching employees…</div>' +
+        '<div class="hrms-rbac-name-options"></div>' +
+        '<div class="hrms-rbac-name-empty" hidden>No matching employee names.</div>' +
+        '<div class="hrms-rbac-name-error" hidden>Employee names could not be loaded. Try again.</div>' +
+      '</div></div>';
+  }
+
   function statusBadge(active) {
     return active === false
       ? '<span class="badge" style="opacity:.7">Inactive</span>'
@@ -655,7 +668,8 @@
 
         '<div class="card hrms-rbac-form"><div class="card-title">Create Permission in this Group</div>' +
           '<div class="hrms-rbac-grid3">' +
-            '<div><div class="hrms-rbac-lbl">NAME</div><input class="input-field" id="rbac-p-name" placeholder="e.g. Create Employee"></div>' +
+            '<div><div class="hrms-rbac-lbl">NAME</div>' +
+              employeeNameInput('rbac-p-name', '') + '</div>' +
             '<div><div class="hrms-rbac-lbl">CODE</div>' + codeSelect('rbac-p-code-sel', 'rbac-p-code', 'rbac-p-name') + '</div>' +
             '<div><div class="hrms-rbac-lbl">DESCRIPTION</div><input class="input-field" id="rbac-p-desc" placeholder="Optional"></div>' +
           '</div>' +
@@ -760,7 +774,7 @@
       '<input type="hidden" id="rbac-np-id" value="' + (f.id || '') + '">' +
       '<div class="hrms-rbac-grid3">' +
         '<div><div class="hrms-rbac-lbl">NAME</div>' +
-          '<input class="input-field" id="rbac-np-name" placeholder="View Employee" value="' + esc(f.name || '') + '"></div>' +
+          employeeNameInput('rbac-np-name', f.name || '') + '</div>' +
         '<div><div class="hrms-rbac-lbl">CODE</div>' +
           codeSelect('rbac-np-code-sel', 'rbac-np-code', 'rbac-np-name', f.code) + '</div>' +
         '<div><div class="hrms-rbac-lbl">GROUP</div><select class="input-field" id="rbac-np-group">' +
@@ -793,11 +807,78 @@
     var o = document.getElementById(PAGE_ID);
     if (!o) return;
     o.onclick = function (e) {
+      var suggestion = e.target.closest ? e.target.closest('[data-employee-name-option]') : null;
+      if (suggestion) {
+        var wrap = suggestion.closest('.hrms-rbac-name-autocomplete');
+        var input = wrap && wrap.querySelector('.hrms-rbac-name-input');
+        if (input) {
+          input.value = suggestion.getAttribute('data-name') || '';
+          hideEmployeeNameSuggestions(input);
+        }
+        return;
+      }
+      if (!e.target.closest || !e.target.closest('.hrms-rbac-name-autocomplete')) {
+        hideAllEmployeeNameSuggestions();
+      }
       var b = e.target.closest ? e.target.closest('[data-act]') : null;
       if (!b) return;
       var act = b.getAttribute('data-act');
       var id = b.getAttribute('data-id');
       handle(act, id, b, e);
+    };
+    o.oninput = function (e) {
+      if (e.target.classList && e.target.classList.contains('hrms-rbac-name-input')) {
+        updateEmployeeNameSuggestions(e.target);
+      }
+    };
+    o.onfocusin = function (e) {
+      if (e.target.classList && e.target.classList.contains('hrms-rbac-name-input') && e.target.value.trim()) {
+        updateEmployeeNameSuggestions(e.target);
+      }
+    };
+    o.onkeydown = function (e) {
+      var input = e.target;
+      if (!input.classList || !input.classList.contains('hrms-rbac-name-input')) return;
+      var wrap = input.closest('.hrms-rbac-name-autocomplete');
+      var list = wrap && wrap.querySelector('.hrms-rbac-name-suggestions');
+      if (!list || list.hidden) return;
+      var options = [];
+      list.querySelectorAll('.hrms-rbac-name-option').forEach(function (option) {
+        if (option.style.display !== 'none') options.push(option);
+      });
+      var active = -1;
+      for (var i = 0; i < options.length; i++) {
+        if (options[i].getAttribute('aria-selected') === 'true') { active = i; break; }
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        active = e.key === 'ArrowDown'
+          ? Math.min(active + 1, options.length - 1)
+          : Math.max(active - 1, 0);
+        options.forEach(function (option, index) {
+          var selected = index === active;
+          option.setAttribute('aria-selected', selected ? 'true' : 'false');
+          option.classList.toggle('active', selected);
+          if (selected) input.setAttribute('aria-activedescendant', option.id);
+        });
+      } else if (e.key === 'Enter' && active >= 0 && options[active]) {
+        e.preventDefault();
+        options[active].click();
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        hideEmployeeNameSuggestions(input);
+      }
+    };
+    o.onmousedown = function (e) {
+      if (e.target.closest && e.target.closest('[data-employee-name-option]')) e.preventDefault();
+    };
+    o.onfocusout = function (e) {
+      var input = e.target;
+      if (!input.classList || !input.classList.contains('hrms-rbac-name-input')) return;
+      setTimeout(function () {
+        var wrap = input.closest('.hrms-rbac-name-autocomplete');
+        if (wrap && !wrap.contains(document.activeElement)) hideEmployeeNameSuggestions(input);
+      }, 0);
     };
     /* property assignment (not addEventListener) so it replaces, not stacks,
        across re-renders; `change` bubbles from the checkboxes to the page */
@@ -833,6 +914,76 @@
         }
       }
     };
+  }
+
+  function hideEmployeeNameSuggestions(input) {
+    var wrap = input && input.closest('.hrms-rbac-name-autocomplete');
+    var list = wrap && wrap.querySelector('.hrms-rbac-name-suggestions');
+    if (!list) return;
+    clearTimeout(input._hrmsEmployeeNameTimer);
+    input._hrmsEmployeeNameRequest = (input._hrmsEmployeeNameRequest || 0) + 1;
+    list.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    list.querySelectorAll('.hrms-rbac-name-option').forEach(function (option) {
+      option.setAttribute('aria-selected', 'false');
+      option.classList.remove('active');
+    });
+    list.querySelector('.hrms-rbac-name-options').innerHTML = '';
+    list.querySelector('.hrms-rbac-name-loading').hidden = true;
+    list.querySelector('.hrms-rbac-name-empty').hidden = true;
+    list.querySelector('.hrms-rbac-name-error').hidden = true;
+  }
+
+  function hideAllEmployeeNameSuggestions() {
+    document.querySelectorAll('.hrms-rbac-name-input').forEach(hideEmployeeNameSuggestions);
+  }
+
+  function updateEmployeeNameSuggestions(input) {
+    var wrap = input.closest('.hrms-rbac-name-autocomplete');
+    var list = wrap && wrap.querySelector('.hrms-rbac-name-suggestions');
+    if (!list) return;
+    var query = input.value.trim();
+    if (!query) { hideEmployeeNameSuggestions(input); return; }
+    var requestId = (input._hrmsEmployeeNameRequest || 0) + 1;
+    input._hrmsEmployeeNameRequest = requestId;
+    clearTimeout(input._hrmsEmployeeNameTimer);
+    list.querySelector('.hrms-rbac-name-options').innerHTML = '';
+    list.querySelector('.hrms-rbac-name-loading').hidden = false;
+    list.querySelector('.hrms-rbac-name-empty').hidden = true;
+    list.querySelector('.hrms-rbac-name-error').hidden = true;
+    list.hidden = false;
+    input.removeAttribute('aria-activedescendant');
+    input.setAttribute('aria-expanded', 'true');
+    input._hrmsEmployeeNameTimer = setTimeout(function () {
+      api('/directory?q=' + encodeURIComponent(query) + '&field=name&limit=8').then(function (response) {
+        if (input._hrmsEmployeeNameRequest !== requestId ||
+            input.value.trim().toLowerCase() !== query.toLowerCase()) return;
+        list.querySelector('.hrms-rbac-name-loading').hidden = true;
+        if (!response.ok || !response.data || !Array.isArray(response.data.employees)) {
+          list.querySelector('.hrms-rbac-name-error').hidden = false;
+          return;
+        }
+        var seen = Object.create(null);
+        var names = response.data.employees.map(function (employee) {
+          return String(employee && employee.name || '').trim();
+        }).filter(function (name) {
+          var key = name.toLowerCase();
+          if (!key || seen[key]) return false;
+          seen[key] = true;
+          return true;
+        });
+        if (!names.length) {
+          list.querySelector('.hrms-rbac-name-empty').hidden = false;
+          return;
+        }
+        list.querySelector('.hrms-rbac-name-options').innerHTML = names.map(function (name, index) {
+          return '<button type="button" class="hrms-rbac-name-option" id="' + input.id + '-option-' + index +
+            '" role="option" aria-selected="false" data-employee-name-option data-name="' + esc(name) +
+            '">' + esc(name) + '</button>';
+        }).join('');
+      });
+    }, 180);
   }
 
   function handle(act, id, b, e) {
@@ -1156,6 +1307,13 @@
       '.hrms-rbac-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}' +
       '.hrms-rbac-lbl{font-size:11px;color:var(--text3);font-weight:600;margin-bottom:5px;}' +
       '.hrms-rbac-formbtns{display:flex;gap:8px;margin-top:14px;}' +
+      '.hrms-rbac-name-autocomplete{position:relative;}' +
+      '.hrms-rbac-name-autocomplete:focus-within{z-index:10;}' +
+      '.hrms-rbac-name-suggestions{position:absolute;top:calc(100% + 6px);left:0;right:0;max-height:260px;overflow:auto;z-index:20;padding:6px;background:var(--bg2);border:1px solid var(--border2);border-radius:10px;box-shadow:0 16px 40px -12px rgba(0,0,0,.5);}' +
+      '.hrms-rbac-name-suggestions[hidden],.hrms-rbac-name-empty[hidden],.hrms-rbac-name-loading[hidden],.hrms-rbac-name-error[hidden]{display:none;}' +
+      '.hrms-rbac-name-option{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:var(--text);font:inherit;font-size:13px;line-height:1.35;text-align:left;cursor:pointer;}' +
+      '.hrms-rbac-name-option:hover,.hrms-rbac-name-option.active,.hrms-rbac-name-option[aria-selected="true"]{background:var(--bg3);}' +
+      '.hrms-rbac-name-loading,.hrms-rbac-name-empty,.hrms-rbac-name-error{padding:8px;color:var(--text3);font-size:12px;}' +
       /* Permission editor: compact, aligned group cards (works in both themes) */
       '.hrms-rbac-gcard{display:block;margin-bottom:10px;padding:0;overflow:hidden;}' +
       '.hrms-rbac-gcard input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;cursor:pointer;flex-shrink:0;margin:0;}' +

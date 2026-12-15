@@ -159,6 +159,7 @@
       '.ptax-x{background:none;border:1px solid var(--border2);color:var(--text2);border-radius:6px;cursor:pointer;width:28px;height:28px;font-size:15px;line-height:1}',
       '.ptax-x:hover{color:var(--danger);border-color:var(--danger)}',
       '.ptax-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}',
+      '.ptax-chip:hover{color:#4f8ef7;}',
       '.ptax-chip{border:1px solid var(--border2);background:var(--bg2);color:var(--text2);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}',
       '.ptax-chip.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg2))}',
       '.ptax-regimes{display:grid;grid-template-columns:1fr 1fr;gap:12px}',

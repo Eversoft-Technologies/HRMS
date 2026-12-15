@@ -2039,7 +2039,7 @@ def user_settings(request, email):
         return err('email is required')
     profile = UserProfile.objects.filter(pk=email).first()
     email_cfg = UserEmailConfig.objects.filter(pk=email).first()
-    docs = UserDocument.objects.filter(user_email=email)
+    docs = UserDocument.objects.filter(user_email=email).exclude(doc_type__startswith=LEAVE_PROOF_PREFIX)
     app_user = AppUser.objects.filter(email=email).first()
 
     prof_data = UserProfileSerializer(profile).data if profile else {}
@@ -7174,6 +7174,95 @@ def leave_detail(request, pk):
             category='leave_approvals',
         )
     return Response(serializer.data)
+
+
+LEAVE_PROOF_MAX_BYTES = 5 * 1024 * 1024
+LEAVE_PROOF_PREFIX = 'leave-proof-'
+_LEAVE_PROOF_TYPES = {'.pdf': 'application/pdf', '.doc': 'application/msword',
+                      '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                      '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+                      '.webp': 'image/webp', '.heic': 'image/heic'}
+
+
+@api_view(['GET', 'POST'])
+@parser_classes([MultiPartParser])
+def leave_proof(request, pk):
+    """Sick-leave proof: a PDF or photo the employee uploads the day after a
+    sick leave ends. Required for sick leave; a declined leave needs none.
+
+    POST /api/leave/<id>/proof          multipart 'file' — the employee, from the day after to_date
+    GET  /api/leave/<id>/proof          the file — employee, leave.action, approver or manager
+    GET  /api/leave/<id>/proof?meta=1   {fileName, fileMime, uploadedAt}, or null when none
+
+    Stored base64 in the row like the other uploads here, as a UserDocument with
+    doc_type 'leave-proof-<id>', so no new table or migration. Profile document
+    lists skip these rows.
+    """
+    import base64
+    from datetime import timedelta
+    from django.http import HttpResponse
+    from django.utils import timezone
+    from . import org_views
+    from .permissions import _is_super_admin, _user_has_perm
+
+    obj = LeaveRequest.objects.filter(pk=pk).first()
+    if not obj:
+        return err('Leave request not found', 404)
+    caller_email, caller = _get_caller(request)
+    caller_email = norm_email(caller_email)
+    if not caller_email or not caller:
+        return err('Sign in to continue.', 401)
+    owner = norm_email(obj.email)
+    doc_type = f'{LEAVE_PROOF_PREFIX}{obj.pk}'
+
+    if request.method == 'GET':
+        approver = norm_email(obj.approver_email)
+        can_view = (caller_email == owner or bool(approver and caller_email == approver)
+                    or _is_super_admin(caller) or _user_has_perm(caller, 'leave.action')
+                    or org_views.is_manager_of(caller_email, owner))
+        if not can_view:
+            return err('Leave request not found', 404)
+        doc = UserDocument.objects.filter(user_email=owner, doc_type=doc_type).first()
+        if request.GET.get('meta'):
+            if not doc:
+                return Response(None)
+            return Response({'fileName': doc.file_name, 'fileMime': doc.file_mime,
+                             'uploadedAt': doc.uploaded_at.isoformat()})
+        if not doc or not doc.file_data:
+            return HttpResponse('No proof uploaded', status=404)
+        resp = HttpResponse(base64.b64decode(doc.file_data),
+                            content_type=doc.file_mime or 'application/octet-stream')
+        safe = ''.join(c if c.isascii() and c not in '"\\' else '_' for c in doc.file_name) or 'proof'
+        resp['Content-Disposition'] = f'inline; filename="{safe}"'
+        resp['X-Content-Type-Options'] = 'nosniff'
+        return resp
+
+    if caller_email != owner:
+        return err('Only the employee who took the leave can upload its proof.', 403)
+    if obj.status == 'Rejected':
+        return err('A declined leave does not need proof.')
+    if 'sick' not in (obj.type or '').lower():
+        return err('Proof is only needed for sick leave.')
+    opens = obj.to_date + timedelta(days=1)
+    if local_today() < opens:
+        return err(f'Upload the proof from {opens.isoformat()}, the day after your sick leave ends.')
+    upload = request.FILES.get('file')
+    if not upload:
+        return err('Choose a PDF, Word document or photo to upload.')
+    if upload.size > LEAVE_PROOF_MAX_BYTES:
+        return err('The file is larger than 5 MB. Upload a smaller PDF or photo.')
+    name = os.path.basename(upload.name.replace('\\', '/')) or 'proof'
+    mime = _LEAVE_PROOF_TYPES.get(os.path.splitext(name)[1].lower())
+    if not mime:
+        return err('Upload a PDF, Word (.doc or .docx), JPG, PNG, WEBP or HEIC file.')
+    data = base64.b64encode(upload.read()).decode('ascii')
+    doc, _ = UserDocument.objects.update_or_create(
+        user_email=owner, doc_type=doc_type,
+        defaults={'file_name': name[:255], 'file_mime': mime, 'file_data': data,
+                  'uploaded_at': timezone.now()},
+    )
+    return Response({'fileName': doc.file_name, 'fileMime': doc.file_mime,
+                     'uploadedAt': doc.uploaded_at.isoformat()}, status=201)
 
 
 @api_view(['GET'])
