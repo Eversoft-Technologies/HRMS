@@ -6,11 +6,16 @@
  * Mounted through HRMSSidecar (hrms-sidecar.js); React-owned DOM is never touched.
  *
  * Backend: hrms_plus/careers.py
- *   GET   /api/recruit/applications?job&status&source&from&to&q   list (no resume body)
+ *   GET   /api/recruit/applications?job&status&source&from&to&q&minScore&hideKnockedOut&sort
+ *         list (no resume body); sort = newest | oldest | score_desc | score_asc
+ *   GET   /api/recruit/applications/export                         CSV of the same filters (max 5000 rows)
+ *   POST  /api/recruit/applications/bulk                           {ids, action: screening|reject, note}
  *   GET   /api/recruit/applications/meta                           jobs, statuses, transitions, permissions
  *   GET/PATCH /api/recruit/applications/<id>                       detail / {status, note}
- *   GET   /api/recruit/applications/<id>/resume                    file (audited)
+ *   GET   /api/recruit/applications/<id>/resume[?inline=1]         file (audited; PDF inline only)
  *   POST  /api/recruit/applications/<id>/score                     Resume Scoring engine
+ *   GET/POST /api/recruit/applications/<id>/notes                  internal notes with @mentions
+ *   POST  /api/recruit/applications/<id>/resume-bank               save the resume to the Resume Bank
  *   POST  /api/recruit/applications/<id>/onboard                   onboarding candidate (hired)
  *   GET/PUT /api/recruit/careers/settings                          careers page settings
  */
@@ -27,7 +32,8 @@
   var SOURCE_LABEL = { careers: 'Careers page', widget: 'Website widget', referral: 'Referral', manual: 'Manual' };
   var state = {
     root: null, meta: null, token: 0, searchTimer: null, list: [], detailId: null,
-    filters: { status: 'open', job: '', source: '', from: '', to: '', q: '' },
+    filters: { status: 'open', job: '', source: '', from: '', to: '', q: '', minScore: '', hideKo: false, sort: 'newest' },
+    selected: {},
     view: pref('view', 'list'), blind: pref('blind', '') === '1'
   };
   /* Per-viewer conveniences: list or board, blind review on/off. */
@@ -80,6 +86,8 @@
       '.cr-c-muted{color:var(--text2);background:var(--bg3);border-color:var(--border2)}',
       '.cr-empty{padding:40px 10px;text-align:center;color:var(--text3);font-size:13px}',
       '.cr-err{padding:10px 12px;border-radius:8px;color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent);font-size:13px;margin-bottom:12px}',
+      '.cr-warn{padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.5;margin-bottom:12px;color:var(--text);background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent)}',
+      '.cr-warn ul{margin:6px 0 6px 18px;padding:0}',
       '.cr-ok{padding:10px 12px;border-radius:8px;color:var(--success);background:color-mix(in srgb,var(--success) 12%,transparent);font-size:13px;margin-bottom:12px}',
       '.cr-drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:1000;display:flex;justify-content:flex-end}',
       '.cr-drawer{background:var(--bg2);border-left:1px solid var(--border2);width:560px;max-width:100%;height:100%;overflow-y:auto;padding:20px 22px;color:var(--text);box-shadow:-8px 0 24px rgba(0,0,0,.18)}',
@@ -132,6 +140,9 @@
       '.cr-pager-nav button{background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:4px 10px;border-radius:5px;cursor:pointer;font:inherit;font-size:12px}',
       '.cr-pager-nav button.on{background:var(--accent);border-color:var(--accent);color:#fff}',
       '.cr-pager-nav button:disabled{opacity:.4;cursor:not-allowed}',
+      '.cr-mention{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);border-radius:4px;padding:0 3px;font-weight:600}',
+      '.cr-bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 4px}',
+      '.cr-chk{width:auto;margin:0}',
       '@media (max-width:640px){.cr-row2{grid-template-columns:1fr}.cr-drawer{padding:16px}.cr-filters .input-field{flex:1 1 140px}.cr-q{grid-template-columns:1fr 1fr}}'
     ].join('\n');
     var st = document.createElement('style');
@@ -147,8 +158,12 @@
       '<div class="cr-page">' +
         '<div class="cr-head"><div><h1 class="cr-h1">Job Applications</h1>' +
         '<div class="cr-sub">Applications from your careers page and website widget.</div></div>' +
-        '<div class="cr-btns"><a class="cr-link" href="/careers" target="_blank" rel="noopener">View careers page ↗</a>' +
+        '<div class="cr-btns">' +
+        '<button type="button" class="btn-primary btn-sm" data-cr="add" style="display:none">+ Add application</button>' +
+        '<button type="button" class="cr-link" data-cr="referral">Referral link</button>' +
+        '<a class="cr-link" href="/careers" target="_blank" rel="noopener">View careers page ↗</a>' +
         '<a class="cr-link" href="/my-interviews" data-cr="myiv">My interviews</a>' +
+        '<button type="button" class="cr-link" data-cr="export" title="Download the applications matching these filters">Export CSV</button>' +
         '<button type="button" class="cr-link" data-cr="setup">Hiring setup</button>' +
         '<button type="button" class="cr-link" data-cr="settings">Careers settings &amp; embed code</button></div></div>' +
         '<div class="cr-tabs" role="tablist" data-cr="tabs"></div>' +
@@ -160,6 +175,9 @@
           '</select>' +
           '<input class="input-field" type="date" data-cr="from" aria-label="Applied from" value="' + esc(f.from) + '">' +
           '<input class="input-field" type="date" data-cr="to" aria-label="Applied to" value="' + esc(f.to) + '">' +
+          '<input class="input-field" type="number" min="0" max="100" placeholder="Min score" aria-label="Minimum resume score" data-cr="minScore" value="' + esc(f.minScore) + '" style="width:120px">' +
+          '<select class="input-field" data-cr="sort" aria-label="Sort">' + [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['score_desc', 'Score: high to low'], ['score_asc', 'Score: low to high']].map(function (o) { return '<option value="' + o[0] + '"' + (f.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+          '<label class="cr-check" style="margin:0"><input type="checkbox" data-cr="hideKo"' + (f.hideKo ? ' checked' : '') + '> Hide knocked-out</label>' +
           '<div class="cr-seg" role="group" aria-label="Layout"><button type="button" data-view="list" aria-pressed="' + (state.view !== 'board') + '">List</button><button type="button" data-view="board" aria-pressed="' + (state.view === 'board') + '">Board</button></div>' +
           '<label class="cr-check" style="margin:0" title="Hide names, contact details and the resume file while screening"><input type="checkbox" data-cr="blind"' + (state.blind ? ' checked' : '') + '> Blind review</label>' +
         '</div>' +
@@ -174,6 +192,16 @@
     ['job', 'source', 'from', 'to'].forEach(function (k) {
       root.querySelector('[data-cr="' + k + '"]').addEventListener('change', function (e) { f[k] = e.target.value; load(); });
     });
+    root.querySelector('[data-cr="add"]').addEventListener('click', openAddModal);
+    root.querySelector('[data-cr="referral"]').addEventListener('click', openReferralModal);
+    var ms = root.querySelector('[data-cr="minScore"]');
+    ms.addEventListener('input', function () {
+      clearTimeout(state.searchTimer);
+      state.searchTimer = setTimeout(function () { f.minScore = ms.value === '' ? '' : String(Math.min(100, Math.max(0, parseInt(ms.value, 10) || 0))); load(); }, 400);
+    });
+    root.querySelector('[data-cr="sort"]').addEventListener('change', function (e) { f.sort = e.target.value; load(); });
+    root.querySelector('[data-cr="hideKo"]').addEventListener('change', function (e) { f.hideKo = e.target.checked; load(); });
+    root.querySelector('[data-cr="export"]').addEventListener('click', exportCsv);
     root.querySelector('[data-cr="settings"]').addEventListener('click', openSettings);
     root.querySelector('[data-cr="setup"]').addEventListener('click', function () { if (window.HRMSAts) window.HRMSAts.setup(state.meta); });
     root.querySelector('[data-cr="myiv"]').addEventListener('click', function (e) { e.preventDefault(); SC.go('/my-interviews'); });
@@ -234,22 +262,61 @@
       '<span class="hrms-dir-page-current" aria-current="page">' + pg.page + '</span>' +
       '<button type="button" class="hrms-dir-page-btn" aria-label="Next page" data-cr-page="' + (pg.page + 1) + '"' + (pg.page >= pg.pages ? ' disabled' : '') + '>Next</button></div></div>';
   }
+  /* Score pill: colour by band (>=75 green, >=50 amber, else grey). */
+  function scorePill(a) {
+    if (a.score == null) return a.resumeScoreId ? '<span class="cr-muted">Scored</span>' : '<span class="cr-muted">—</span>';
+    var s = Number(a.score);
+    return badge('Score: ' + s, s >= 75 ? 'cr-c-success' : s >= 50 ? 'cr-c-warn' : 'cr-c-muted');
+  }
+  function canBulk() { return !!(state.meta && state.meta.canEdit); }
+  function selectedIds() { return Object.keys(state.selected).map(function (k) { return parseInt(k, 10); }).filter(Boolean); }
+  function bulkBarHtml() {
+    var n = selectedIds().length;
+    return '<div class="cr-bulk" data-cr="bulk"><span class="cr-muted">' + n + ' selected</span>' +
+      '<button type="button" class="btn-primary btn-sm" data-bulk="screening"' + (n ? '' : ' disabled') + '>Move to screening</button>' +
+      '<button type="button" class="cr-link" data-bulk="reject" style="color:var(--danger)"' + (n ? '' : ' disabled') + '>Reject (shared note)…</button>' +
+      '<span class="cr-hint" style="margin:0">Select rows, then act on all of them at once.</span></div>';
+  }
+  function bulkAction(action) {
+    var ids = selectedIds(), msgEl = state.root && state.root.querySelector('[data-cr="msg"]');
+    var say = function (html) { if (msgEl) msgEl.innerHTML = html; };
+    if (!ids.length) return;
+    var note = '';
+    if (action === 'reject') {
+      note = window.prompt('Reason for rejecting ' + ids.length + ' application' + (ids.length === 1 ? '' : 's') + ' (shared by all of them, at least 3 characters):', '');
+      if (note == null) return;
+      note = note.trim();
+      if (note.length < 3) { say('<div class="cr-err">Add a short note explaining the rejection.</div>'); return; }
+    }
+    api('/api/recruit/applications/bulk', { method: 'POST', body: { ids: ids, action: action, note: note } }).then(function (r) {
+      var bad = (r.results || []).filter(function (x) { return !x.ok; });
+      say('<div class="' + (bad.length ? 'cr-err' : 'cr-ok') + '">' + r.updated + ' of ' + ids.length + ' updated.' +
+        (bad.length ? ' Not changed: ' + bad.slice(0, 3).map(function (x) { return '#' + x.id + ' (' + esc(x.error) + ')'; }).join('; ') + (bad.length > 3 ? '…' : '') : '') + '</div>');
+      state.selected = {};
+      load();
+    }).catch(function (e) { say('<div class="cr-err">' + esc(e.message) + '</div>'); });
+  }
+
   function draw(box, d) {
-      box.innerHTML = '<table class="cr-table"><thead><tr><th>Applicant</th><th>Job</th><th>Source</th><th>Status</th><th>Score</th><th>Applied</th></tr></thead><tbody>' +
-        pageOf().items.map(function (a) {
+      var bulk = canBulk(), items = pageOf().items;
+      box.innerHTML = (bulk ? bulkBarHtml() : '') + '<table class="cr-table"><thead><tr>' +
+        (bulk ? '<th style="width:28px"><input type="checkbox" class="cr-chk" data-cr="selall" aria-label="Select all on this page"></th>' : '') +
+        '<th>Applicant</th><th>Job</th><th>Source</th><th>Status</th><th>Score</th><th>Applied</th></tr></thead><tbody>' +
+        items.map(function (a) {
           return '<tr tabindex="0" data-id="' + a.id + '">' +
+            (bulk ? '<td style="width:28px"><input type="checkbox" class="cr-chk" data-sel="' + a.id + '" aria-label="Select application"' + (state.selected[a.id] ? ' checked' : '') + '></td>' : '') +
             '<td data-label="Applicant"><div class="cr-name">' + esc(a.fullName) + '</div><div class="cr-muted">' + esc(a.email) + '</div>' + flags(a) + '</td>' +
             '<td data-label="Job">' + esc(a.jobTitle) + '<div class="cr-muted">' + esc(a.jobCode || '') + '</div></td>' +
             '<td class="cr-nowrap" data-label="Source">' + esc(SOURCE_LABEL[a.source] || a.source) + (a.sourceDetail ? '<div class="cr-muted">' + esc(a.sourceDetail) + '</div>' : '') + '</td>' +
             '<td data-label="Status">' + statusBadge(a.status) + '</td>' +
-            '<td class="cr-muted" data-label="Score">' + (a.resumeScoreId ? 'Scored' : '—') + '</td>' +
+            '<td data-label="Score">' + scorePill(a) + '</td>' +
             '<td class="cr-nowrap" data-label="Applied">' + esc(fmtDate(a.createdAt)) + '</td></tr>';
         }).join('') + '</tbody></table>' +
         (d.total > state.list.length ? '<div class="cr-empty">Showing the latest ' + state.list.length + ' of ' + d.total + '. Narrow the filters to see more.</div>' : '') + pagerHtml();
       box.querySelectorAll('tr[data-id]').forEach(function (tr) {
         var open = function () { SC.go(BASE + '/' + tr.getAttribute('data-id')); };
-        tr.addEventListener('click', open);
-        tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+        tr.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('input')) open(); });
+        tr.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === tr) { e.preventDefault(); open(); } });
       });
       box.querySelectorAll('[data-cr-size]').forEach(function (sel) {
         sel.addEventListener('change', function () {
@@ -258,6 +325,26 @@
           PAGE_SIZE = n; state.page = 1; draw(box, d);
         });
       });
+      if (bulk) {
+        box.querySelectorAll('[data-sel]').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            var id = cb.getAttribute('data-sel');
+            if (cb.checked) state.selected[id] = true; else delete state.selected[id];
+            draw(box, d);
+          });
+        });
+        var all = box.querySelector('[data-cr="selall"]');
+        if (all) {
+          all.checked = items.length > 0 && items.every(function (a) { return state.selected[a.id]; });
+          all.addEventListener('change', function () {
+            items.forEach(function (a) { if (all.checked) state.selected[a.id] = true; else delete state.selected[a.id]; });
+            draw(box, d);
+          });
+        }
+        box.querySelectorAll('[data-bulk]').forEach(function (b) {
+          b.addEventListener('click', function () { bulkAction(b.getAttribute('data-bulk')); });
+        });
+      }
       box.querySelectorAll('[data-cr-page]').forEach(function (b) {
         b.addEventListener('click', function () {
           var n = parseInt(b.getAttribute('data-cr-page'), 10);
@@ -266,12 +353,39 @@
       });
   }
 
+  /* Query string for the list and the CSV export: the same filters both ways.
+     withStatus is false on the board, whose columns are the stages. */
+  function filterQs(withStatus) {
+    var f = state.filters, parts = [];
+    var keys = withStatus ? ['status', 'job', 'source', 'from', 'to', 'q'] : ['job', 'source', 'from', 'to', 'q'];
+    keys.forEach(function (k) { if (f[k]) parts.push(k + '=' + encodeURIComponent(f[k])); });
+    if (f.minScore !== '' && f.minScore != null) parts.push('minScore=' + encodeURIComponent(f.minScore));
+    if (f.hideKo) parts.push('hideKnockedOut=1');
+    if (f.sort && f.sort !== 'newest') parts.push('sort=' + encodeURIComponent(f.sort));
+    if (state.blind) parts.push('blind=1');
+    return parts.join('&');
+  }
+
+  function saveBlob(blob, name) {
+    var url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url; link.download = name;
+    document.body.appendChild(link); link.click(); link.parentNode.removeChild(link);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  function exportCsv() {
+    var msgEl = state.root && state.root.querySelector('[data-cr="msg"]');
+    fetch('/api/recruit/applications/export?' + filterQs(true)).then(function (r) {
+      if (!r.ok) throw new Error('Export failed (' + r.status + ')');
+      var m = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '');
+      return r.blob().then(function (b) { return { blob: b, name: m ? m[1] : 'applications.csv' }; });
+    }).then(function (x) { saveBlob(x.blob, x.name); })
+      .catch(function (e) { if (msgEl) msgEl.innerHTML = '<div class="cr-err">' + esc(e.message) + '</div>'; });
+  }
+
   function load() {
-    var tk = ++state.token, f = state.filters;
-    var keys = state.view === 'board' ? ['job', 'source', 'from', 'to', 'q'] : ['status', 'job', 'source', 'from', 'to', 'q'];
-    var qs = keys.filter(function (k) { return f[k]; })
-      .map(function (k) { return k + '=' + encodeURIComponent(f[k]); }).join('&') + blindQ(false);
-    if (qs.charAt(0) === '&') qs = qs.slice(1);
+    var tk = ++state.token;
+    var qs = filterQs(state.view !== 'board');
     var box = state.root.querySelector('[data-cr="list"]');
     box.classList.add('cr-busy');
     api('/api/recruit/applications?pageSize=200' + (qs ? '&' + qs : '')).then(function (d) {
@@ -298,8 +412,13 @@
   function flags(a) {
     var out = [];
     if (a.knockedOut) out.push(badge('Knocked out', 'cr-c-danger'));
-    if (a.duplicates) out.push(badge(a.duplicates === 1 ? 'Possible duplicate' : a.duplicates + ' possible duplicates', 'cr-c-warn'));
-    return out.length ? '<div class="cr-flags" style="margin-top:4px">' + out.join('') + '</div>' : '';
+    if (a.duplicateSameJob || a.duplicateOtherJobs) {
+      if (a.duplicateSameJob) out.push(badge(a.duplicateSameJob === 1 ? 'Duplicate for this job' : a.duplicateSameJob + ' duplicates for this job', 'cr-c-warn'));
+      if (a.duplicateOtherJobs) out.push(badge('Also applied to ' + a.duplicateOtherJobs + ' other job' + (a.duplicateOtherJobs === 1 ? '' : 's'), 'cr-c-accent'));
+    } else if (a.duplicates) {
+      out.push(badge(a.duplicates === 1 ? 'Possible duplicate' : a.duplicates + ' possible duplicates', 'cr-c-warn'));
+    }
+    return out.length ? '<div class="cr-flags" style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">' + out.join('') + '</div>' : '';
   }
 
   /* Board: one column per open stage; drag a card to move it. Moves follow the
@@ -316,7 +435,7 @@
         by[c].map(function (a) {
           return '<div class="cr-cardk" tabindex="0" role="button" draggable="' + (canEdit ? 'true' : 'false') + '" data-id="' + a.id + '" data-st="' + a.status + '">' +
             '<b>' + esc(a.fullName) + '</b><span class="cr-muted">' + esc(a.jobTitle) + '</span>' +
-            '<span class="cr-muted">' + esc(fmtDate(a.createdAt)) + (a.resumeScoreId ? ' · scored' : '') + '</span>' + flags(a) + '</div>';
+            '<span class="cr-muted">' + esc(fmtDate(a.createdAt)) + '</span>' + (a.score != null ? scorePill(a) : (a.resumeScoreId ? '<span class="cr-muted">Scored</span>' : '')) + flags(a) + '</div>';
         }).join('') + '</section>';
     }).join('') + '</div>' +
       '<div class="cr-closed">Closed: ' + closed.rejected + ' rejected, ' + closed.withdrawn + ' withdrawn (see the list view).' +
@@ -394,6 +513,50 @@
     return kv('Confirmation email', label + btn, true) + err;
   }
 
+  /* Notes: body text is escaped first, then @mentions are highlighted. */
+  function mentionHtml(text) {
+    return esc(text).replace(/(^|[^\w@.])@([A-Za-z0-9._+\-]+(?:@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+)?)/g, function (m, pre, tok) {
+      return pre + '<mark class="cr-mention">@' + tok + '</mark>';
+    });
+  }
+  function notesHtml(notes) {
+    if (!notes || !notes.length) return '<div class="cr-muted">No notes yet.</div>';
+    return notes.map(function (n) {
+      return '<div class="cr-hist"><div><b>' + esc(n.author || 'Recruiter') + '</b> · ' + esc(fmtDate(n.createdAt, true)) + '</div>' +
+        '<div class="cr-pre">' + mentionHtml(n.body) + '</div></div>';
+    }).join('');
+  }
+
+  /* The resume PDF is fetched with the signed-in headers and shown from a blob URL
+     (an iframe request cannot carry the X-User-Email header). */
+  function openPreview(a, url) {
+    var bg = document.createElement('div');
+    bg.className = 'cr-modal-bg';
+    bg.innerHTML = '<div class="cr-modal" role="dialog" aria-modal="true" aria-label="Resume preview" style="max-width:900px;height:88vh;display:flex;flex-direction:column">' +
+      '<div class="cr-dh"><h3 style="margin:0">' + esc(a.resumeName || 'Resume') + '</h3><button type="button" class="cr-x" aria-label="Close">×</button></div>' +
+      '<iframe title="Resume preview" style="flex:1;width:100%;min-height:60vh;border:1px solid var(--border2);border-radius:8px"></iframe></div>';
+    bg.querySelector('iframe').src = url;
+    var onKey = function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    var close = function () {
+      if (bg.parentNode) bg.parentNode.removeChild(bg);
+      URL.revokeObjectURL(url);
+      document.removeEventListener('keydown', onKey, true);
+    };
+    document.addEventListener('keydown', onKey, true);
+    bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
+    bg.querySelector('.cr-x').addEventListener('click', close);
+    state.root.appendChild(bg);
+  }
+
+  function copyText(text, btn, label) {
+    var done = function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = label; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { window.prompt('Copy this link', text); });
+    } else {
+      window.prompt('Copy this link', text);
+    }
+  }
+
   function renderDrawer(a) {
     var d = document.querySelector('.cr-drawer');
     if (!d) return;
@@ -419,6 +582,15 @@
       ((a.score.skills || []).length ? '<div class="cr-muted">Matched: ' + esc(a.score.skills.join(', ')) + '</div>' : '') +
       ((a.score.missing || []).length ? '<div class="cr-muted">Missing: ' + esc(a.score.missing.join(', ')) + '</div>' : '')
       : '<div class="cr-muted">Not scored yet.</div>';
+    var extraBtns = '<div class="cr-btns" style="margin-top:10px">' +
+      (a.statusPath ? '<button type="button" class="cr-link" data-copystatus="1">Copy status link</button>' : '') +
+      (a.hasResume && a.resumeMime === 'application/pdf' && !a.resumeHidden ? '<button type="button" class="cr-link" data-preview="1">Preview resume</button>' : '') +
+      (canEdit ? '<button type="button" class="' + (a.status === 'rejected' ? 'btn-primary btn-sm' : 'cr-link') + '" data-bank="1">Save to Resume Bank</button>' : '') +
+      '</div>';
+    var notesSec = '<div class="cr-sec"><h3>Internal notes</h3><div data-cr="notes">' + notesHtml(a.notes) + '</div>' +
+      '<div class="cr-field" style="margin-top:10px"><label for="cr-note-in">Add a note (type @name to tell a recruiter)</label>' +
+      '<textarea id="cr-note-in" class="input-field" rows="3" maxlength="2000"></textarea></div>' +
+      '<div class="cr-btns"><button type="button" class="btn-primary btn-sm" data-note="1">Add note</button></div></div>';
     var answers = Object.keys(a.answers || {}).map(function (k) { var x = a.answers[k] || {}; return kv(x.label || k, x.value || ''); }).join('');
     var onboarding = '';
     if (a.onboarding) onboarding = '<div class="cr-ok">In onboarding as ' + esc(a.onboarding.code) + ' (' + esc(a.onboarding.status) + '). <a href="/onboarding">Open onboarding</a></div>';
@@ -432,6 +604,18 @@
         : h.action === 'careers.onboard' ? 'Created onboarding candidate ' + (c.candidateCode || '') : h.action;
       return '<div class="cr-hist">' + esc(fmtDate(h.at, true)) + ' · ' + esc(h.by) + ' — ' + esc(what) + (h.note ? '<div class="cr-pre">' + esc(h.note) + '</div>' : '') + '</div>';
     }).join('');
+    var dups = (!a.blind && a.duplicateMatches && a.duplicateMatches.length) ? a.duplicateMatches.map(function (m) {
+      return '<div class="cr-hist" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0">' +
+        '<div>' +
+          '<button type="button" class="cr-link" data-dup-id="' + m.id + '" style="padding:3px 9px;font-size:12px">' +
+            esc(m.jobTitle || 'Role') + (m.jobCode ? ' (' + esc(m.jobCode) + ')' : '') +
+          '</button>' +
+          (m.fullName && m.fullName !== a.fullName ? ' <span class="cr-muted" style="font-size:12px">as ' + esc(m.fullName) + '</span>' : '') +
+          (m.sameJob ? ' ' + badge('Same job', 'cr-c-warn') : '') +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:6px;flex:none">' + statusBadge(m.status) + '<span class="cr-muted">' + esc(fmtDate(m.createdAt)) + '</span></div>' +
+      '</div>';
+    }).join('') : '';
     d.innerHTML =
       '<div class="cr-dh"><div><h2>' + esc(a.fullName) + '</h2><div class="cr-muted">' + esc(a.reference) + ' · ' + esc(a.jobTitle) + (a.jobCode ? ' (' + esc(a.jobCode) + ')' : '') + '</div></div>' +
       '<button class="cr-x" type="button" aria-label="Close">×</button></div>' +
@@ -441,13 +625,14 @@
       '<div data-cr="reject"></div>' +
       (a.stageNote ? '<div class="cr-sec"><h3>Latest note</h3><div class="cr-pre">' + esc(a.stageNote) + '</div></div>' : '') +
       (onboarding ? '<div class="cr-sec"><h3>Onboarding</h3>' + onboarding + '</div>' : '') +
+      (dups ? '<div class="cr-sec"><h3>Other applications from this candidate (' + a.duplicateMatches.length + ')</h3>' + dups + '</div>' : '') +
       (a.blind ? '<div class="cr-sec"><div class="cr-ok" style="margin:0">Blind review is on: name, contact details and the resume file are hidden. Turn it off in the toolbar to see them.</div></div>' : '') +
       '<div data-cr="ats"></div>' +
       '<div class="cr-sec"><h3>Contact</h3>' +
         (a.email ? kv('Email', '<a href="mailto:' + esc(a.email) + '">' + esc(a.email) + '</a>', true) : '') +
         kv('Phone', a.phone) + kv('Location', a.location) +
         (a.linkedinUrl && /^https?:\/\//i.test(a.linkedinUrl) ? kv('LinkedIn', '<a href="' + esc(a.linkedinUrl) + '" target="_blank" rel="noopener noreferrer">Profile ↗</a>', true) : '') +
-        kv('Source', (SOURCE_LABEL[a.source] || a.source) + (a.sourceDetail ? ' · ' + a.sourceDetail : '')) +
+        kv('Source', (SOURCE_LABEL[a.source] || a.source) + (a.sourceDetail ? ' · ' + a.sourceDetail : '') + (a.referrerName ? ' · referred by ' + a.referrerName : '')) +
         kv('Applied', fmtDate(a.createdAt, true)) + kv('Consent', a.consent ? 'Given' : 'Not given') +
         confirmationHtml(a, canEdit) +
       '</div>' +
@@ -455,8 +640,10 @@
         (a.resumeHidden ? '<div class="cr-muted">The resume file is hidden during blind review.' + (canEdit ? ' You can still score it.' : '') + '</div>' + (canEdit ? '<div class="cr-btns" style="margin-top:8px"><button type="button" class="btn-primary btn-sm" data-score="1">' + (a.score ? 'Re-score resume' : 'Score resume') + '</button></div>' : '') : '') +
         (a.hasResume ? '<div class="cr-btns"><button type="button" class="cr-link" data-dl="1">Download ' + esc(a.resumeName || 'resume') + ' (' + Math.max(1, Math.round((a.resumeSize || 0) / 1024)) + ' KB)</button>' +
           (canEdit ? '<button type="button" class="btn-primary btn-sm" data-score="1">' + (a.score ? 'Re-score resume' : 'Score resume') + '</button>' : '') + '</div>' : (a.resumeHidden ? '' : '<div class="cr-muted">No resume attached.</div>')) +
+        extraBtns +
         '<div style="margin-top:12px">' + score + '</div>' +
       '</div>' +
+      (canEdit ? notesSec : '') +
       (answers ? '<div class="cr-sec"><h3>Answers</h3>' + answers + '</div>' : '') +
       (a.coverLetter ? '<div class="cr-sec"><h3>Cover letter</h3><div class="cr-pre">' + esc(a.coverLetter) + '</div></div>' : '') +
       '<div class="cr-sec"><h3>History</h3>' + (hist || '<div class="cr-muted">No activity yet.</div>') + '</div>';
@@ -466,6 +653,9 @@
     if (atsBox && window.HRMSAts) window.HRMSAts.drawer(atsBox, a, { blind: !!a.blind, onChange: function () { load(); api('/api/recruit/applications/' + a.id + blindQ(true)).then(function (na) { if (state.detailId === a.id) renderDrawer(na); }).catch(function () {}); } });
     d.querySelector('.cr-x').addEventListener('click', function () { closeDrawer(); });
     d.querySelector('.cr-x').focus();
+    d.querySelectorAll('[data-dup-id]').forEach(function (b) {
+      b.addEventListener('click', function () { SC.go(BASE + '/' + b.getAttribute('data-dup-id')); });
+    });
     var move = function (status, note, btn) {
       if (btn) btn.disabled = true;
       api('/api/recruit/applications/' + a.id, { method: 'PATCH', body: { status: status, note: note || '' } }).then(function () {
@@ -519,6 +709,44 @@
         msg(e.message);
       });
     });
+    var pv = d.querySelector('[data-preview]');
+    if (pv) pv.addEventListener('click', function () {
+      pv.disabled = true;
+      fetch('/api/recruit/applications/' + a.id + '/resume?inline=1').then(function (r) {
+        if (!r.ok) throw new Error('Preview failed (' + r.status + ')');
+        return r.blob();
+      }).then(function (blob) {
+        pv.disabled = false;
+        openPreview(a, URL.createObjectURL(new Blob([blob], { type: 'application/pdf' })));
+      }).catch(function (e) { pv.disabled = false; msg(e.message); });
+    });
+    var cs = d.querySelector('[data-copystatus]');
+    if (cs) cs.addEventListener('click', function () {
+      var base = (state.meta && state.meta.publicBase) || location.origin;
+      copyText(base + a.statusPath, cs, 'Copy status link');
+    });
+    var bk = d.querySelector('[data-bank]');
+    if (bk) bk.addEventListener('click', function () {
+      bk.disabled = true;
+      api('/api/recruit/applications/' + a.id + '/resume-bank', { method: 'POST', body: {} }).then(function (r) {
+        bk.disabled = false;
+        msg(r.created ? 'Saved to the Resume Bank (entry #' + r.entryId + ').' : 'Already in the Resume Bank (entry #' + r.entryId + ').', true);
+      }).catch(function (e) { bk.disabled = false; msg(e.message); });
+    });
+    var nb = d.querySelector('[data-note]');
+    if (nb) nb.addEventListener('click', function () {
+      var ta = d.querySelector('#cr-note-in'), text = ((ta && ta.value) || '').trim();
+      if (!text) { msg('Write a note first.'); if (ta) ta.focus(); return; }
+      nb.disabled = true;
+      api('/api/recruit/applications/' + a.id + '/notes', { method: 'POST', body: { body: text } }).then(function (r) {
+        a.notes = r.notes || [];
+        nb.disabled = false;
+        ta.value = '';
+        var box = d.querySelector('[data-cr="notes"]');
+        if (box) box.innerHTML = notesHtml(a.notes);
+        msg('Note added.', true);
+      }).catch(function (e) { nb.disabled = false; msg(e.message); });
+    });
     var ob = d.querySelector('[data-onboard]');
     if (ob) ob.addEventListener('click', function () {
       ob.disabled = true;
@@ -527,6 +755,262 @@
         var m = d.querySelector('[data-cr="dmsg"]');
         if (m) m.innerHTML = '<div class="cr-ok">Onboarding candidate ' + esc(r.candidateCode) + ' created. <a href="/onboarding">Open onboarding</a></div>';
       }).catch(function (e) { ob.disabled = false; msg(e.message); });
+    });
+  }
+
+  /* ── manual add & referral link modals ─────────────────────────────────── */
+  function openModalShell(title, html) {
+    var bg = document.createElement('div');
+    bg.className = 'cr-modal-bg';
+    bg.innerHTML = '<div class="cr-modal" role="dialog" aria-modal="true"><h3>' + esc(title) + '</h3>' + html + '</div>';
+    state.root.appendChild(bg);
+    var close = function () { if (bg.parentNode) bg.parentNode.removeChild(bg); document.removeEventListener('keydown', onKey, true); };
+    var onKey = function (e) { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey, true);
+    bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
+    return { bg: bg, modal: bg.querySelector('.cr-modal'), close: close };
+  }
+
+  /* ── intake helpers: channel presets, duplicate warning, resume autofill ── */
+  /* [key, option text, text put in the source detail; '' = type it yourself] */
+  var PRESETS = [
+    ['linkedin', 'LinkedIn DM', 'LinkedIn DM'],
+    ['naukri', 'Naukri / Indeed', 'Naukri / Indeed'],
+    ['walkin', 'Walk-in / Campus', 'Walk-in / Campus'],
+    ['agency', 'Agency', 'Agency'],
+    ['bank', 'Resume Bank', 'Resume Bank'],
+    ['other', 'Other (type it)', '']
+  ];
+  var AUTOFILL_KEYS = ['fullName', 'email', 'phone', 'location', 'linkedinUrl'];
+
+  function presetFill(key) {
+    for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i][0] === key) return PRESETS[i][2];
+    return '';
+  }
+  function presetFills() {
+    return PRESETS.map(function (p) { return p[2]; }).filter(Boolean);
+  }
+  /* Same job plus the same email or phone is a duplicate. '' = nothing to check yet. */
+  function duplicateKey(jobId, email, phone) {
+    var e = String(email || '').trim().toLowerCase(), p = String(phone || '').replace(/\D/g, '');
+    if (!(Number(jobId) > 0) || (!e && !p)) return '';
+    return Number(jobId) + '|' + e + '|' + p;
+  }
+  function dupWarningHtml(matches) {
+    if (!matches || !matches.length) return '';
+    return '<div class="cr-warn" role="alert"><b>Possible duplicate.</b> This email or phone already has an open application for this job:' +
+      '<ul>' + matches.map(function (m) {
+        return '<li>' + esc(m.reference || ('Application #' + m.id)) + ' · ' + esc(STATUS_LABEL[m.status] || m.status || '') +
+          ' · ' + esc(SOURCE_LABEL[m.source] || m.source || '') + (m.fullName ? ' · ' + esc(m.fullName) : '') + '</li>';
+      }).join('') + '</ul>' +
+      'Check that application first. Use "Create anyway" only for a different candidate or a deliberate second application.</div>';
+  }
+  /* Parsed resume fields may fill only the inputs that are still empty. */
+  function autofillPlan(current, fields) {
+    var out = {};
+    AUTOFILL_KEYS.forEach(function (k) {
+      var v = String((fields && fields[k]) || '').trim();
+      if (v && !String((current && current[k]) || '').trim()) out[k] = v;
+    });
+    return out;
+  }
+  function parseErrorText(e) {
+    var data = (e && e.data) || {};
+    if (data.code === 'BAD_RESUME' || data.code === 'TOO_LARGE') return data.message || 'This file cannot be read. Attach a PDF or DOCX under 5 MB.';
+    if (e && e.status === 429) return 'Too many resumes were read from this network. Fill the details in by hand.';
+    return "We couldn't read details from this resume. Fill the form in by hand.";
+  }
+
+  function openAddModal() {
+    var jobs = ((state.meta && state.meta.jobs) || []).filter(function (j) { return /^active$/i.test(j.status || ''); });
+    if (!jobs.length) jobs = (state.meta && state.meta.jobs) || [];
+    var dlg = openModalShell('Add manual / referral application',
+      '<div data-ma="msg"></div>' +
+      '<div class="cr-row2">' +
+        '<div class="cr-field"><label for="ma-job">Job *</label><select id="ma-job" class="input-field" data-ma="job">' +
+          (jobs.length ? jobs.map(function (j) { return '<option value="' + j.id + '">' + esc(j.title + (j.code ? ' (' + j.code + ')' : '')) + '</option>'; }).join('') : '<option value="">No jobs available</option>') +
+        '</select></div>' +
+        '<div class="cr-field"><label for="ma-src">Source</label><select id="ma-src" class="input-field" data-ma="source">' +
+          '<option value="manual">Manual (recruiter entered)</option><option value="referral">Referral</option>' +
+        '</select></div>' +
+      '</div>' +
+      '<div class="cr-field"><label for="ma-preset">Channel</label><select id="ma-preset" class="input-field" data-ma="preset"><option value="">Choose a channel (optional)</option>' +
+        PRESETS.map(function (p) { return '<option value="' + p[0] + '">' + esc(p[1]) + '</option>'; }).join('') +
+      '</select></div>' +
+      '<div class="cr-field"><label for="ma-det">Source detail / Referred by</label><input id="ma-det" class="input-field" data-ma="sourceDetail" placeholder="e.g. LinkedIn DM, Walk-in, or employee@company.com"></div>' +
+      '<div class="cr-row2">' +
+        '<div class="cr-field"><label for="ma-name">Full name *</label><input id="ma-name" class="input-field" data-ma="fullName" placeholder="Candidate full name"></div>' +
+        '<div class="cr-field"><label for="ma-email">Email *</label><input id="ma-email" type="email" class="input-field" data-ma="email" placeholder="candidate@email.com"></div>' +
+      '</div>' +
+      '<div class="cr-row2">' +
+        '<div class="cr-field"><label for="ma-phone">Phone</label><input id="ma-phone" class="input-field" data-ma="phone" placeholder="+91 98765 43210"></div>' +
+        '<div class="cr-field"><label for="ma-loc">Location</label><input id="ma-loc" class="input-field" data-ma="location" placeholder="City / Country"></div>' +
+      '</div>' +
+      '<div data-ma="dup"></div>' +
+      '<div class="cr-row2">' +
+        '<div class="cr-field"><label for="ma-li">LinkedIn URL</label><input id="ma-li" class="input-field" data-ma="linkedinUrl" placeholder="https://www.linkedin.com/in/…"></div>' +
+        '<div class="cr-field"><label for="ma-res">Resume (PDF / DOCX, optional)</label><input id="ma-res" type="file" accept=".pdf,.docx" class="input-field" data-ma="resume">' +
+          '<div class="cr-hint" data-ma="fillnote"></div></div>' +
+      '</div>' +
+      '<div class="cr-row2">' +
+        '<div class="cr-field"><label for="ma-stage">Starting stage</label><select id="ma-stage" class="input-field" data-ma="status"><option value="new">New</option><option value="screening">Screening</option></select></div>' +
+        '<label class="cr-check" style="margin-top:22px"><input type="checkbox" data-ma="sendAck"> Send acknowledgement email to candidate</label>' +
+      '</div>' +
+      '<div class="cr-field"><label for="ma-cov">Notes / Cover letter</label><textarea id="ma-cov" rows="3" class="input-field" data-ma="coverLetter"></textarea></div>' +
+      '<div class="cr-btns">' +
+        '<button type="button" class="btn-primary" data-ma="save">Create application</button>' +
+        '<button type="button" class="cr-link" data-ma="close">Cancel</button>' +
+      '</div>');
+    var m = dlg.modal, resumeObj = null, parseSeq = 0, dupTimer = null, dupShown = [], dupKeyShown = '';
+    function $(k) { return m.querySelector('[data-ma="' + k + '"]'); }
+    function val(k) { return ($(k).value || '').trim(); }
+    function currentKey() { return duplicateKey(Number(val('job')), val('email'), val('phone')); }
+    function closeDlg() { clearTimeout(dupTimer); dlg.close(); }
+    function setSaveLabel() { $('save').textContent = dupShown.length && dupKeyShown === currentKey() ? 'Create anyway' : 'Create application'; }
+    function showDup(matches, key) {
+      dupShown = matches || []; dupKeyShown = key || '';
+      $('dup').innerHTML = dupWarningHtml(dupShown);
+      setSaveLabel();
+    }
+    function clearDup() { showDup([], ''); }
+    /* Resolves with the matches for the current details (never rejects: the server checks again on save). */
+    function checkDup() {
+      var key = currentKey();
+      if (!key) { clearDup(); return Promise.resolve([]); }
+      return api('/api/recruit/applications/duplicate-check' + blindQ(true), { method: 'POST', body: { jobId: Number(val('job')), email: val('email'), phone: val('phone') } })
+        .then(function (d) { var list = (d && d.matches) || []; if (key === currentKey()) showDup(list, key); return list; })
+        .catch(function () { return []; });
+    }
+    function scheduleDupCheck() {
+      clearTimeout(dupTimer);
+      dupTimer = setTimeout(function () { if (currentKey() !== dupKeyShown) checkDup(); }, 350);
+    }
+    function setFillNote(text, bad) { var n = $('fillnote'); n.textContent = text || ''; n.style.color = bad ? 'var(--danger)' : ''; }
+
+    $('close').addEventListener('click', closeDlg);
+    $('preset').addEventListener('change', function () {
+      var fill = presetFill($('preset').value);
+      if (fill) $('sourceDetail').value = fill;
+      else if (presetFills().indexOf($('sourceDetail').value) !== -1) $('sourceDetail').value = '';   // "Other": free text again
+    });
+    ['email', 'phone'].forEach(function (k) {
+      $(k).addEventListener('input', function () { if (currentKey() !== dupKeyShown) clearDup(); });
+      $(k).addEventListener('blur', scheduleDupCheck);
+    });
+    $('job').addEventListener('change', function () { clearDup(); scheduleDupCheck(); });
+
+    /* Resume: read it once; the same object is sent on save and used for autofill. */
+    function autofillFrom(seq, file) {
+      setFillNote('Reading resume…', false);
+      api('/api/public/careers/parse-resume', { method: 'POST', body: { resume: file } }).then(function (d) {
+        if (seq !== parseSeq) return;
+        if (!d || d.readable === false) { setFillNote((d && d.message) || "We couldn't read text from this file. Fill the details in by hand.", true); return; }
+        var current = {};
+        AUTOFILL_KEYS.forEach(function (k) { current[k] = val(k); });
+        var plan = autofillPlan(current, d.fields || {}), keys = Object.keys(plan);
+        keys.forEach(function (k) { $(k).value = plan[k]; });
+        setFillNote(keys.length ? 'Filled from resume; check before saving.' : 'Resume read. Nothing new to fill in.', false);
+        if (keys.indexOf('email') !== -1 || keys.indexOf('phone') !== -1) scheduleDupCheck();
+      }).catch(function (e) { if (seq === parseSeq) setFillNote(parseErrorText(e), true); });
+    }
+    $('resume').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0], seq = ++parseSeq;
+      resumeObj = null; setFillNote('', false);
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        if (seq !== parseSeq) return;                      // another file was picked meanwhile
+        resumeObj = { name: f.name, mime: f.type || '', data: String(rd.result || '').split(',').pop() || '' };
+        autofillFrom(seq, resumeObj);
+      };
+      rd.readAsDataURL(f);
+    });
+
+    function submit(createAnyway) {
+      var btn = $('save'), key = currentKey();
+      var body = {
+        jobId: Number(val('job')) || 0,
+        source: val('source'),
+        sourceDetail: val('sourceDetail'),
+        fullName: val('fullName'),
+        email: val('email'),
+        phone: val('phone'),
+        location: val('location'),
+        linkedinUrl: val('linkedinUrl'),
+        coverLetter: $('coverLetter').value || '',
+        resume: resumeObj,
+        status: val('status') === 'screening' ? 'screening' : 'new',
+        sendAck: !!$('sendAck').checked,
+        createAnyway: !!createAnyway
+      };
+      btn.disabled = true; btn.textContent = 'Saving…';
+      api('/api/recruit/applications', { method: 'POST', body: body }).then(function (created) {
+        closeDlg();
+        load();
+        if (created && created.id) SC.go(BASE + '/' + created.id);
+      }).catch(function (er) {
+        btn.disabled = false;
+        if (er.status === 409 && er.data && er.data.code === 'DUPLICATE_APPLICATION') {
+          showDup(er.data.matches || [], key);
+          $('msg').innerHTML = '';
+          return;
+        }
+        setSaveLabel();
+        $('msg').innerHTML = '<div class="cr-err">' + esc(er.message) + '</div>';
+      });
+    }
+    $('save').addEventListener('click', function () {
+      var key = currentKey();
+      if (key && key !== dupKeyShown) {
+        // Not checked for these details yet: look first, so the warning comes before any create.
+        clearTimeout(dupTimer);
+        $('save').disabled = true; $('save').textContent = 'Checking…';
+        checkDup().then(function (list) {
+          $('save').disabled = false; setSaveLabel();
+          if (!list.length) submit(false);
+        });
+        return;
+      }
+      submit(!!dupShown.length && dupKeyShown === key);   // "Create anyway" after the warning
+    });
+  }
+
+  function openReferralModal() {
+    var jobs = ((state.meta && state.meta.jobs) || []).filter(function (j) { return /^active$/i.test(j.status || ''); });
+    var me = (SC && SC.me && SC.me().email) || '';
+    var base = (state.meta && state.meta.publicBase) || location.origin;
+    var dlg = openModalShell('Share a referral link',
+      '<div class="cr-sub" style="margin-bottom:12px">Anyone who applies using this link is automatically tagged under <b>Referral</b> with your name/email.</div>' +
+      '<div class="cr-row2">' +
+        '<div class="cr-field"><label for="rf-job">Open job</label><select id="rf-job" class="input-field" data-rf="job">' +
+          '<option value="">All active careers</option>' +
+          jobs.map(function (j) { return '<option value="' + esc(j.code || j.id) + '">' + esc(j.title + (j.code ? ' (' + j.code + ')' : '')) + '</option>'; }).join('') +
+        '</select></div>' +
+        '<div class="cr-field"><label for="rf-who">Referred by (email or name)</label><input id="rf-who" class="input-field" data-rf="who" value="' + esc(me) + '" placeholder="employee@company.com"></div>' +
+      '</div>' +
+      '<div class="cr-field"><label for="rf-url">Referral link</label><input id="rf-url" class="input-field cr-code" readonly data-rf="url"></div>' +
+      '<div class="cr-btns">' +
+        '<button type="button" class="btn-primary" data-rf="copy">Copy link</button>' +
+        '<button type="button" class="cr-link" data-rf="close">Close</button>' +
+      '</div>');
+    var m = dlg.modal;
+    function updateUrl() {
+      var ident = m.querySelector('[data-rf="job"]').value;
+      var who = m.querySelector('[data-rf="who"]').value.trim();
+      var path = ident ? '/careers/' + encodeURIComponent(ident) : '/careers/';
+      var qs = 'src=referral' + (who ? '&ref=' + encodeURIComponent(who) : '');
+      m.querySelector('[data-rf="url"]').value = base.replace(/\/+$/, '') + path + '?' + qs;
+    }
+    updateUrl();
+    m.querySelector('[data-rf="job"]').addEventListener('change', updateUrl);
+    m.querySelector('[data-rf="who"]').addEventListener('input', updateUrl);
+    m.querySelector('[data-rf="close"]').addEventListener('click', dlg.close);
+    m.querySelector('[data-rf="copy"]').addEventListener('click', function () {
+      var inp = m.querySelector('[data-rf="url"]'), btn = m.querySelector('[data-rf="copy"]');
+      inp.select();
+      try { navigator.clipboard.writeText(inp.value); } catch (_) { try { document.execCommand('copy'); } catch (__) {} }
+      btn.textContent = 'Copied!';
+      setTimeout(function () { btn.textContent = 'Copy link'; }, 1500);
     });
   }
 
@@ -690,7 +1174,16 @@
     renderTabs({});
     api('/api/recruit/applications/meta').then(function (meta) {
       state.meta = meta; fillJobs();
+      var addBtn = state.root && state.root.querySelector('[data-cr="add"]');
+      if (addBtn) addBtn.style.display = meta && meta.canEdit ? '' : 'none';
+      if (meta.hiringManagerOnly && state.root) {
+        /* Hiring managers see their own jobs' applications, read-only. */
+        ['settings', 'setup'].forEach(function (k) { var b = state.root.querySelector('[data-cr="' + k + '"]'); if (b) b.style.display = 'none'; });
+        var mm = state.root.querySelector('[data-cr="msg"]');
+        if (mm) mm.innerHTML = '<div class="cr-ok">You can see the applications for jobs you are the hiring manager for. Read-only.</div>';
+      }
       if (state.detailId) openDrawer(state.detailId);
+      if (state.root && state.list.length) load();     /* re-draw so the checkboxes follow canEdit */
     }).catch(function () {});
     load();
     var id = subId(sub);
@@ -711,6 +1204,9 @@
     SC.register({ base: BASE, title: 'Job Applications', mount: mount, update: update, unmount: unmount });
     return true;
   }
+  /* Pure helpers for tests/hrms-careers-intake.test.js (no DOM needed). */
+  window.__hrmsCareersIntake = { PRESETS: PRESETS, presetFill: presetFill, duplicateKey: duplicateKey, dupWarningHtml: dupWarningHtml, autofillPlan: autofillPlan, parseErrorText: parseErrorText };
+
   if (!boot()) {
     var tries = 0;
     var t = setInterval(function () { if (boot() || ++tries > 50) clearInterval(t); }, 100);

@@ -6,6 +6,8 @@ GET  /api/attendance/overtime-records
         team: the caller's reports + records routed to them; with attendance.edit
               everyone but the caller (the Approvals tab: &status=Pending)
         all : attendance.view or attendance.edit
+POST /api/attendance/overtime-records/<pk>/submit   {note?}
+POST /api/attendance/overtime-records/submit-batch  {ids: [..], note?}
 POST /api/attendance/overtime-records/<pk>/decide   {action: approve|reject, minutes?, note?}
 POST /api/attendance/overtime-records/batch         {action, ids: [..], note?}
 GET  /api/attendance/overtime-summary?email=&month=YYYY-MM
@@ -101,7 +103,7 @@ def records(request):
             return _err('You are not allowed to view this overtime.', 403)
         qs = qs.filter(email=email)
     elif scope == 'team':
-        qs = qs.exclude(email=caller)
+        qs = qs.exclude(email=caller).exclude(status='Draft')
         if not has_edit:
             qs = qs.filter(Q(email__in=[_norm(e) for e in org_views.reports_of(caller)])
                            | Q(approver_email__iexact=caller))
@@ -146,6 +148,52 @@ def records(request):
     return Response({'scope': scope, 'items': items, 'count': len(items), 'canEdit': has_edit,
                      'canViewAll': any(_has(request, p) for p in VIEW_PERMS),
                      'isManager': bool(org_views.reports_of(caller))})
+
+
+@api_view(['POST'])
+def submit(request, pk):
+    caller = _caller(request)
+    if not caller:
+        return _err('Authentication required. Please sign in again.', 401)
+    b = request.data or {}
+    note = b.get('note') or b.get('reason') or ''
+    try:
+        rec = ot.submit(pk, caller, note)
+    except ot.Invalid as e:
+        return _err(str(e), e.status, 'PERMISSION_DENIED' if e.status == 403 else None)
+    has_edit = _has(request, EDIT_PERM)
+    return Response({'success': True, 'message': 'Overtime submitted for manager approval.',
+                     'record': ot.to_dict(rec, caller, has_edit)})
+
+
+@api_view(['POST'])
+def submit_batch(request):
+    caller = _caller(request)
+    if not caller:
+        return _err('Authentication required. Please sign in again.', 401)
+    b = request.data or {}
+    ids = b.get('ids') or []
+    if not isinstance(ids, list) or not ids:
+        return _err('Choose at least one overtime record.')
+    if len(ids) > MAX_BATCH:
+        return _err(f'At most {MAX_BATCH} records at a time.')
+    note = b.get('note') or b.get('reason') or ''
+    results, seen = [], set()
+    for raw in ids:
+        try:
+            pk = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if pk in seen:
+            continue
+        seen.add(pk)
+        try:
+            ot.submit(pk, caller, note)
+            results.append({'id': pk, 'ok': True, 'status': 200, 'message': 'Overtime submitted.'})
+        except ot.Invalid as e:
+            results.append({'id': pk, 'ok': False, 'status': e.status, 'message': str(e)})
+    ok = sum(1 for r in results if r['ok'])
+    return Response({'total': len(results), 'ok': ok, 'failed': len(results) - ok, 'results': results})
 
 
 def _decide_one(request, caller, pk, action, minutes, note, has_edit):
