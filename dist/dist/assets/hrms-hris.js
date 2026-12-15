@@ -177,6 +177,20 @@
     });
   }
 
+  /* The open tab lives in the URL (?tab=attendance) so a refresh, a shared link or the
+     back button lands on the same tab. Overview is the default and keeps a clean URL. */
+  function tabFromUrl() {
+    try { return new URLSearchParams(location.search).get('tab') || 'overview'; } catch (_) { return 'overview'; }
+  }
+  function rememberTab(tab) {
+    try {
+      var q = new URLSearchParams(location.search);
+      if (tab && tab !== 'overview') q.set('tab', tab); else q.delete('tab');
+      var qs = q.toString();
+      history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    } catch (_) {}
+  }
+
   /* ── styles ─────────────────────────────────────────────────────────────── */
   function ensureStyle() {
     if (document.getElementById(ID.style)) return;
@@ -229,10 +243,10 @@
       '.hp-card.wide { grid-column: 1 / -1; }',
       '.hp-ch { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text3, #64748b); margin-bottom: 10px; }',
       '.hp-ch a { font-size: 11px; text-transform: none; letter-spacing: 0; color: var(--accent, #4f8ef7); text-decoration: none; font-weight: 600; cursor: pointer; }',
-      '.hp-row { display: grid; grid-template-columns: 130px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border2, #e5e7eb); font-size: 12.5px; transition: background-color .15s ease, padding-left .15s ease; }',
+      '.hp-row { display: grid; grid-template-columns: 130px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border2, #e5e7eb); font-size: 12.5px; transition: background-color .15s ease; }',
       '.hp-row:last-child { border-bottom: none; }',
       '.hp-grid .hp-row { border-radius: 8px; }',
-      '.hp-grid .hp-row:hover { background: rgba(79,142,247,.08); padding-left: 8px; }',
+      '.hp-grid .hp-row:hover { background: rgba(79,142,247,.08); }',
       '.hp-grid .hp-row:hover .hp-k { color: var(--accent, #2563eb); }',
       '.hp-k { color: var(--text3, #64748b); }',
       '.hp-v { color: var(--text, #0f172a); font-weight: 500; word-break: break-word; }',
@@ -326,7 +340,7 @@
   function load(key) {
     state.key = key;
     state.data = null; state.error = null; state.loading = true;
-    state.tab = 'overview'; state.tabCtx = null; state.payroll = null; state.docs = null;
+    state.tab = tabFromUrl(); state.tabCtx = null; state.payroll = null; state.docs = null;
     render();
     api('/api/employees/' + encodeURIComponent(key) + '/profile').then(function (d) {
       if (state.key !== key) return;
@@ -334,7 +348,7 @@
       state.tabCtx = { email: d.email, state: {} };
       if (d.isSelf && trimSlash(location.pathname) !== MY_PATH) {
         armed = true;
-        history.replaceState({}, '', MY_PATH);
+        history.replaceState({}, '', MY_PATH + location.search);
       }
       render();
     }).catch(function (e) {
@@ -445,6 +459,7 @@
       R + ' .hp-tile>.hp-tile-ic.orange{background:none;color:var(--accent4,#f59e0b);}',
       R + ' .hp-tile>.hp-tile-ic.purple{background:none;color:var(--accent2,#7c3aed);}',
       R + ' .hp-tile:hover>.hp-tile-ic{transform:scale(1.12);opacity:1;}',
+      R + ' .hp-strip .hp-tile:hover,'+R+' .hp-strip .hp-tile:focus-visible,'+R+' .hp-strip .hp-tile:focus-within{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--accent) 28%,transparent) !important;}',
       R + ' .hp-tl{font-size:10px;font-weight:600;letter-spacing:.5px;margin-bottom:8px;padding-right:26px;}',
       R + ' .hp-tv{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:0;line-height:1;}',
       R + ' .hp-ts{font-size:11px;margin-top:6px;}',
@@ -494,6 +509,12 @@
       /* hover: a plain white card with a blue border, the same for every row (no per-color tint) */
       R + ' .hp-ostat:hover{background:var(--bg2,#fff);outline-color:#3B82F6;border-color:transparent;border-radius:11px;}',
       'html[data-theme="light"] ' + R + ' .hp-ostat:hover{background:#fff;}',
+      /* Overview: Work Setup + Team & Reporting share the KPI-card hover; no white fill on hover */
+      R + ' .hp-ws,'+R+' .hp-org{transition:border-color .2s ease,box-shadow .2s ease;}',
+      R + ' .hp-ws:hover,'+R+' .hp-ws:focus-within,'+R+' .hp-org:hover,'+R+' .hp-org:focus-within{border-color:color-mix(in srgb,var(--accent,#2563eb) 55%,var(--border2,#e5e7eb));box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--accent) 28%,transparent) !important;}',
+      R + ' .hp-org-stats:hover,html[data-theme="light"] '+R+' .hp-org-stats:hover{background:var(--bg3,#f8fafc);border-color:color-mix(in srgb,var(--accent,#2563eb) 55%,var(--border2,#e5e7eb));box-shadow:none;}',
+      R + ' .hp-ostat:hover,html[data-theme="light"] '+R+' .hp-ostat:hover{background:color-mix(in srgb,var(--accent,#2563eb) 7%,var(--bg3,#f8fafc));}',
+      R + ' .hp-ws-cell:hover{background:color-mix(in srgb,var(--accent,#2563eb) 5%,transparent);}',
       R + ' .hp-ostat small{display:block;font-size:12.5px;color:var(--text2,#475569);}',
       R + ' .hp-ostat b{display:block;font-size:26px;font-weight:800;color:var(--text,#0f172a);margin-top:2px;}',
       R + ' .hp-ostat .hp-tile-ic{width:42px;height:42px;border-radius:10px;transition:transform .18s ease;}',
@@ -595,7 +616,7 @@
     var body = root.querySelector('[data-hp="body"]');
     var d = state.data;
     if (!body || !d) return;
-    if (!tabsFor(d).some(function (t) { return t.id === state.tab; })) state.tab = 'overview';
+    if (!tabsFor(d).some(function (t) { return t.id === state.tab; })) { state.tab = 'overview'; rememberTab('overview'); }
     root.querySelectorAll('.hp-tab').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === state.tab); });
 
     var module = window.HRMSEmployeeTabs && window.HRMSEmployeeTabs.tabs.indexOf(state.tab) !== -1;
@@ -1250,7 +1271,7 @@
     if (!el) return;
     var act = el.getAttribute('data-act');
     if (act === 'back') { e.preventDefault(); navTo(HRIS_PATH); }
-    else if (act === 'tab') { e.preventDefault(); state.tab = el.getAttribute('data-tab'); renderTab(); }
+    else if (act === 'tab') { e.preventDefault(); state.tab = el.getAttribute('data-tab'); rememberTab(state.tab); renderTab(); }
     else if (act === 'person') { var k = el.getAttribute('data-key'); if (k) { e.preventDefault(); navTo(profileUrl(k)); } }
     else if (act === 'message') { e.preventDefault(); navTo('/employees/chat'); }
     else if (act === 'edit') { openEdit(); }
@@ -1605,7 +1626,7 @@
   function ensureLayout() {
     var here = trimSlash(location.pathname);
     if (armed && (here === '' || here === '/')) {
-      history.replaceState({}, '', MY_PATH);   // React bounced /my-profile to '/'
+      history.replaceState({}, '', MY_PATH + location.search);   // React bounced /my-profile to '/'
       here = MY_PATH;
       if (window.__hrmsApplyGuard) window.__hrmsApplyGuard();
     } else if (armed && here !== MY_PATH) {
@@ -1643,7 +1664,7 @@
     else if (state.data && state.data.isSelf && trimSlash(location.pathname) !== MY_PATH) {
       // Your own profile reached by its HRIS URL (email or id): show it as /my-profile.
       armed = true;
-      history.replaceState({}, '', MY_PATH);
+      history.replaceState({}, '', MY_PATH + location.search);
     }
     else if (!root.childNodes.length) render();
   }
