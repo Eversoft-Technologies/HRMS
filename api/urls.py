@@ -180,6 +180,7 @@ urlpatterns = [
     path('attendance/history', att_history.attendance_history),
     path('attendance/check-in', views.attendance_check_in),
     path('attendance/check-out', views.attendance_check_out),
+    path('attendance/continue-work', views.attendance_continue_work),
     path('attendance/today', views.attendance_today),
     path('attendance/events', views.attendance_events),
     path('attendance/team', views.attendance_team),
@@ -238,6 +239,8 @@ urlpatterns = [
     # Overtime rules + comp-off (attendance_ext/overtime.py, Workstream O)
     path('attendance/overtime-records', att_overtime.records),
     path('attendance/overtime-records/batch', att_overtime.batch),
+    path('attendance/overtime-records/submit-batch', att_overtime.submit_batch),
+    path('attendance/overtime-records/<int:pk>/submit', att_overtime.submit),
     path('attendance/overtime-records/<int:pk>/decide', att_overtime.decide),
     path('attendance/overtime-summary', att_overtime.summary),
     path('attendance/overtime-evaluate', att_overtime.evaluate),

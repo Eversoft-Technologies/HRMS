@@ -314,6 +314,10 @@
       '.ob-badge.err{background:rgba(239,68,68,.15);color:#ef4444}',
       '.ob-badge.neutral{background:var(--bg3,#1c2433);color:var(--muted,#8a9bb8)}',
       '.ob-work-auth-wrap .ob-wa-badge-cell{text-align:center!important;vertical-align:middle}',
+      /* centred data columns: heading and values share one centre line */
+      '.ob-table th.ob-c,.ob-table td.ob-c{text-align:center!important;vertical-align:middle}',
+      '.ob-table td.ob-c .ob-empty-val{margin:0 auto}',
+      '.ob-table td.ob-c .ob-prog{justify-content:center}',
       '.ob-work-auth-wrap .ob-badge{display:inline-flex;align-items:center;justify-content:center;width:132px;height:24px;padding:0 6px;box-sizing:border-box;line-height:1}',
       /* pagination */
       '.ob-pg{display:flex;align-items:center;gap:10px;padding:12px 2px;font-size:12px;color:var(--muted,#8a9bb8)}',
@@ -1047,6 +1051,9 @@
     ['progress', 'Progress'],
   ];
   var ALL_COLS = DEFAULT_COLS.concat(OPTIONAL_COLS);
+  // Identity / free-text columns stay left-aligned; every other column is
+  // centred under its heading (see .ob-c).
+  var GRID_LEFT = { candidateCode: 1, name: 1, email: 1, address: 1 };
   var COLS = DEFAULT_COLS;                        // legacy alias (kept inert)
   var LS_COLS = 'hrms_ob_candidate_columns_v1';   // {key,on}[] in display order
 
@@ -1177,7 +1184,7 @@
     } else {
       body = pageRows.map(function (r) {
         return '<tr data-id="' + r.id + '">' + cols.map(function (c) {
-          return '<td>' + cell(r, c.key) + '</td>';
+          return '<td' + (GRID_LEFT[c.key] ? '' : ' class="ob-c"') + '>' + cell(r, c.key) + '</td>';
         }).join('') +
         '<td class="ob-actions">' + rowActions(r) + '</td></tr>';
       }).join('');
@@ -1185,7 +1192,7 @@
 
     var head = cols.map(function (c) {
       var arrow = state.sortKey === c.key ? (state.sortDir === 1 ? ' ▲' : ' ▼') : '';
-      return '<th data-sort="' + c.key + '">' + esc(colLabel(c.key)) + arrow + '</th>';
+      return '<th data-sort="' + c.key + '"' + (GRID_LEFT[c.key] ? '' : ' class="ob-c"') + '>' + esc(colLabel(c.key)) + arrow + '</th>';
     }).join('') + '<th>Actions</th>';
 
     return '<div class="ob-h">' +
@@ -1470,9 +1477,13 @@
              esc(state.stageErr) + '</div></div>';
     }
 
-    var head = spec.cols.map(function (c) {
+    /* Every column after the identity columns (Candidate, plus Email on Work
+       Authorization) is centred, heading and cells alike, so each value sits
+       exactly under the middle of its heading. */
+    var leftCols = state.page === '/work-auth' ? 2 : 1;
+    var head = spec.cols.map(function (c, i) {
       var arrow = state.sortKey === c[0] ? (state.sortDir === 1 ? ' ▲' : ' ▼') : '';
-      return '<th data-sort="' + c[0] + '">' + c[1] + arrow + '</th>';
+      return '<th data-sort="' + c[0] + '"' + (i >= leftCols ? ' class="ob-c"' : '') + '>' + c[1] + arrow + '</th>';
     }).join('');
 
     var body;
@@ -1486,12 +1497,12 @@
              '</div></td></tr>';
     } else {
       body = rows.map(function (r) {
-        return '<tr data-id="' + r.candidateId + '">' + spec.cols.map(function (c) {
+        return '<tr data-id="' + r.candidateId + '">' + spec.cols.map(function (c, i) {
           var val = c[2] ? c[2](r) : r[c[0]];
           if (val == null || val === '' || val === '—' || val === '-') val = '<span class="ob-empty-val">-</span>';
           else if (!c[2]) val = esc(val);
-          var badgeCell = state.page === '/work-auth' && c[2] ? ' class="ob-wa-badge-cell"' : '';
-          return '<td' + badgeCell + '>' + val + '</td>';
+          var cls = (i >= leftCols ? 'ob-c' : '') + (state.page === '/work-auth' && c[2] ? ' ob-wa-badge-cell' : '');
+          return '<td' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + '>' + val + '</td>';
         }).join('') + '</tr>';
       }).join('');
     }

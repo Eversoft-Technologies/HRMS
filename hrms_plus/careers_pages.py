@@ -26,6 +26,32 @@ WIDGET_JS = Path(__file__).resolve().parent / 'templates' / 'careers' / 'widget.
 _LOGO_RE = re.compile(r'^data:(image/(?:png|jpeg|jpg|gif|webp));base64,(.+)$', re.S)
 
 
+def status_page(request, token):
+    """Read-only candidate status tracker. Shows the reference, the job title,
+    a friendly stage and the last update date. Never notes, scores, knockout
+    reasons, reviewer names or anything about other candidates."""
+    from hrms_plus.models import JobApplication
+    s = C.get_settings()
+    token = str(token or '')
+    app = None
+    if 16 <= len(token) <= 64:
+        app = JobApplication.objects.select_related('job').filter(status_token=token).first()
+    if not app:
+        return _unavailable(request, s, 404, 'Status not found',
+                            'We could not find an application for this link. Check the link in your confirmation email.')
+    ctx = _ctx(request, s)
+    ctx.update({
+        'reference': f'APP-{app.id:06d}',
+        'job_title': app.job.title if app.job_id else 'Application',
+        'stage': C.STAGE_LABELS.get(app.status, 'In progress'),
+        'applied': app.created_at,
+        'updated': app.updated_at or app.created_at,
+    })
+    resp = _finish(render(request, 'careers/status.html', ctx), s, 'no-store')
+    resp['X-Robots-Tag'] = 'noindex, nofollow'
+    return resp
+
+
 def _finish(resp, s, cache='no-cache'):
     resp['Content-Security-Policy'] = C.frame_ancestors(s)
     resp['X-Content-Type-Options'] = 'nosniff'
@@ -90,6 +116,7 @@ def careers_index(request):
         'sel': {k: C.clean_text(request.GET.get(k), 120)[:120] for k in ('department', 'location', 'type', 'remote')},
         'filtered': any(request.GET.get(k) for k in ('q', 'department', 'location', 'type', 'remote')),
     })
+    ctx['job_qs'] = C.attribution_qs(request.GET, embed=ctx['embed'])
     return _finish(render(request, 'careers/list.html', ctx), s, 'public, max-age=60')
 
 
@@ -112,6 +139,7 @@ def careers_detail(request, ident):
         'form_token': C.form_token(job.id),
         'max_mb': C.RESUME_MAX_MB,
     })
+    ctx['referred_by'] = C.referral_label(request.GET)
     # The form token carries the time the form was served, so never cache it.
     return _finish(render(request, 'careers/detail.html', ctx), s, 'no-store')
 

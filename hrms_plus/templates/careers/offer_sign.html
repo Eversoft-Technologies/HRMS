@@ -1,0 +1,60 @@
+{% extends "careers/base.html" %}
+{% block title %}Your offer – {{ company.name }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">{% endblock %}
+{% block style %}
+.of{max-width:760px;margin:40px auto;padding:32px 28px}
+.of h1{font-size:24px;margin:0 0 6px}
+.of p{color:var(--muted);margin:0 0 16px}
+.of .letter{border:1px solid var(--border);border-radius:var(--radius-sm);padding:20px;margin:18px 0;background:var(--surface-2);color:var(--text)}
+.of label.ck{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:12px 0;cursor:pointer}
+.of .field{margin:14px 0}
+.of .field label{display:block;font-size:13px;font-weight:600;color:var(--ink);margin-bottom:6px}
+.of input[type=text]{width:100%;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--input);color:var(--ink);font:inherit}
+.of textarea{width:100%;min-height:80px;padding:10px 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--input);color:var(--ink);font:inherit}
+.of .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.of .err{padding:10px 12px;border-radius:8px;color:var(--danger);background:var(--danger-soft);font-size:14px;margin-bottom:12px}
+.of .ok{padding:10px 12px;border-radius:8px;color:var(--success);background:var(--success-soft);font-size:14px;margin-bottom:12px}
+.of .btn-decline{background:var(--surface);color:var(--danger);border-color:var(--border-strong)}
+{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="card of">
+    {% if state == "not_found" %}
+      <h1>Offer link not found</h1>
+      <p>This link is not valid. It may have been replaced. Please contact the recruiting team at {{ company.name }} if you expected an offer.</p>
+    {% elif state == "responded" %}
+      <h1>This offer has already been answered</h1>
+      <p>{% if offer.status == "signed" %}You accepted this offer{% if offer.signed_at %} on {{ offer.signed_at|date:"j M Y, H:i" }}{% endif %}. The {{ company.name }} team will be in touch with the next steps.
+      {% elif offer.status == "declined" %}You declined this offer. Thank you for letting {{ company.name }} know.
+      {% else %}This offer is not open for signing at the moment. Please contact the recruiting team at {{ company.name }}.{% endif %}</p>
+    {% elif state == "done_signed" %}
+      <h1>Thank you, {{ offer.signed_name }}</h1>
+      <div class="ok">Your acceptance has been recorded.</div>
+      <p>{{ company.name }} has received your signed offer. Keep this page for your records.</p>
+    {% elif state == "done_declined" %}
+      <h1>Offer declined</h1>
+      <p>We have recorded that you declined this offer. Thank you for your time and interest in {{ company.name }}.</p>
+    {% else %}
+      <h1>Your offer from {{ company.name }}</h1>
+      <p>Please read the offer letter below. To accept, type your full name, tick the consent box and choose Accept. You can also decline.</p>
+      {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+      <div class="letter">{{ offer.letter_html|safe }}</div>
+      <form method="post" action="" novalidate>
+        <div class="field">
+          <label for="signedName">Full name (as your signature)</label>
+          <input type="text" id="signedName" name="signedName" minlength="3" maxlength="200" autocomplete="name" required value="">
+        </div>
+        <label class="ck"><input type="checkbox" name="consent" value="on" required> I have read this offer and I accept the terms in it. I understand that typing my name here is my electronic signature.</label>
+        <div class="row">
+          <button class="btn" type="submit" name="action" value="accept">Accept offer</button>
+          <button class="btn btn-decline" type="submit" name="action" value="decline" formnovalidate>Decline</button>
+        </div>
+        <div class="field" style="margin-top:18px">
+          <label for="reason">If you are declining, you may tell us why (optional)</label>
+          <textarea id="reason" name="reason" maxlength="1000"></textarea>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

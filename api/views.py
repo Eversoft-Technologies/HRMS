@@ -410,7 +410,7 @@ def jobs(request):
         draft_source = dict(payload)
         draft_source.setdefault('customFields', body.get('customFields') or {})
         payload['socialResults'] = _auto_post_job(
-            draft_source, body.get('userEmail'), body.get('linkedinMessage'))
+            draft_source, body.get('userEmail'), body.get('linkedinMessage'), request=request)
     return Response(payload, status=201)
 
 
@@ -518,7 +518,7 @@ def poster_contact(email):
     }
 
 
-def _auto_post_job(job_payload, user_email=None, message=None):
+def _auto_post_job(job_payload, user_email=None, message=None, request=None):
     """Post the job to the creator's OWN linked social accounts.
 
     Never falls back to another user's credentials: a job must only ever appear
@@ -542,7 +542,7 @@ def _auto_post_job(job_payload, user_email=None, message=None):
                           'Settings → Email Configuration.'}]
     try:
         return social_poster.post_job(job_payload, social, message=message,
-                                      contact=poster_contact(email))
+                                      contact=poster_contact(email), request=request)
     except Exception as e:  # noqa: BLE001 - never break job creation on a posting error
         logger.warning('Social auto-post failed for %s: %s', email, e)
         return [{'platform': 'all', 'ok': False, 'error': str(e)}]
@@ -3594,10 +3594,14 @@ def _shift_end_overtime(att, shift, until, check_in=None, earlier=None, exact=Fa
 
 
 def _overtime_for(worked, shift, att=None, until=None):
-    """Overtime minutes of the day. Flexible shifts: worked minutes past the
-    day's hours. Fixed shifts: the time worked after the shift ends — when the
-    row and the moment it counts up to are given and the day's trail allows —
-    else worked minutes past the shift's overtime threshold."""
+    """Overtime minutes of the day under the employee's policy overtime_basis."""
+    if att is not None and getattr(att, 'email', ''):
+        try:
+            from .attendance_ext import overtime as ot_mod, policy as pol_mod
+            pol = pol_mod.resolve(att.email)
+            return ot_mod.compute_working_ot(att, worked, pol, shift=shift, until=until)
+        except Exception:
+            logger.debug('policy overtime fallback for %s', att.email, exc_info=True)
     if shift.is_flexible:
         return max(worked - int((shift.flex_hours_per_day or 8) * 60), 0)
     if att is not None and until is not None:
@@ -4799,6 +4803,7 @@ def _attendance_check_in(request, body):
 
     # Start a new session
     obj.check_in = now
+    obj.continue_work_until = None
     obj.save()
 
     # Create event (filed under the work day, so a night shift's timeline stays together)
@@ -5004,6 +5009,7 @@ def attendance_check_out(request):
     obj.check_out = close_at
     obj.presence = ''
     obj.presence_at = now
+    obj.continue_work_until = None
     # The browser can close a session when the employee leaves the geofence.
     # Stamping it keeps an auto-closed day distinguishable from one the person
     # ended themselves, which matters if they dispute the hours.
@@ -5463,19 +5469,63 @@ def _live_clock_extras(email, day, obj):
     # adding the minutes that pass after it (never during a break) until the
     # next refresh. Otherwise (flexible shift, trail that does not pair up) the
     # tile keeps using overtimeAfterMinutes as the worked-time threshold.
+    ot_mode = 'after_shift'
+    ot_grace = 0
+    work_target = threshold
+    try:
+        from .attendance_ext import day_status as ds_mod, overtime as ot_mod, policy as pol_mod
+        pol = pol_mod.resolve(email)
+        ot_grace = max(int(getattr(pol, 'overtime_grace_minutes', 0) or 0), 0)
+        work_target = ds_mod.full_day_minutes(pol, shift) or threshold
+        if pol.overtime_after_minutes is not None:
+            threshold = int(pol.overtime_after_minutes)
+            ot_mode = ot_mod.effective_basis(pol, 'policy')
+        else:
+            ot_mode = ot_mod.effective_basis(pol, 'shift')
+    except Exception:
+        logger.debug('live clock: policy lookup failed for %s', email, exc_info=True)
+
+    eff_threshold = threshold + ot_grace
     ot_extra = {'overtimeMode': 'threshold'}
-    if open_session and shift is not None and not shift.is_flexible:
+    if open_session and shift is not None and not shift.is_flexible and ot_mode in ('after_shift', 'both'):
         try:
-            base = _shift_end_overtime(obj, shift, local_now(), exact=True)
+            now_dt = local_now()
+            base = _shift_end_overtime(obj, shift, now_dt, exact=True)
         except Exception:
             logger.debug('live clock: overtime lookup failed for %s', email, exc_info=True)
             base = None
         if base is not None:
-            ot_extra = {'overtimeMode': 'shift-end', 'overtimeBaseMinutes': base,
-                        'shiftEndAt': _shift_end_dt(shift, obj.date).strftime('%Y-%m-%d %H:%M:%S')}
+            shift_end_dt = _shift_end_dt(shift, obj.date)
+            eff_end_dt = max(
+                shift_end_dt + timedelta(minutes=ot_grace),
+                now_dt + timedelta(minutes=max(ot_grace - base, 0)),
+            ) if ot_grace else shift_end_dt
+            base_adj = round(max(base - ot_grace, 0), 3)
+            if ot_mode == 'both':
+                session_mins = max((now_dt - obj.check_in).total_seconds() / 60 - _session_breaks(obj), 0) if obj.check_in else 0
+                worked_now = _prior_worked(obj) + session_mins
+                if worked_now >= eff_threshold and base >= ot_grace:
+                    ot_extra = {
+                        'overtimeMode': 'shift-end',
+                        'overtimeBaseMinutes': min(base_adj, round(max(worked_now - eff_threshold, 0), 3)),
+                        'shiftEndAt': eff_end_dt.strftime('%Y-%m-%d %H:%M:%S'),
+                    }
+                else:
+                    # Wait until daily threshold, shift end, and unpaid OT buffer are crossed.
+                    wait_to_end = max((eff_end_dt - now_dt).total_seconds() / 60, 0) if now_dt < eff_end_dt else 0
+                    eff_threshold = max(eff_threshold, int(worked_now + wait_to_end))
+            else:
+                ot_extra = {'overtimeMode': 'shift-end', 'overtimeBaseMinutes': base_adj,
+                            'shiftEndAt': eff_end_dt.strftime('%Y-%m-%d %H:%M:%S')}
     return {
         **ot_extra,
-        'overtimeAfterMinutes': threshold,
+        'overtimeAfterMinutes': eff_threshold,
+        'workTargetMinutes': work_target,
+        'overtimeGraceMinutes': ot_grace,
+        'continueWorkUntil': (
+            obj.continue_work_until.strftime('%Y-%m-%d %H:%M:%S')
+            if (open_session and obj is not None and obj.continue_work_until) else None
+        ),
         'onBreak': on_break,
         'breakStartedAt': since.strftime('%Y-%m-%d %H:%M:%S') if since else None,
         'breakId': active_break.id if active_break is not None else None,
@@ -5483,6 +5533,42 @@ def _live_clock_extras(email, day, obj):
         'priorWorkedMinutes': _prior_worked(obj) if open_session else 0,
         'breaksBeforeSessionMinutes': _break_minutes_before(obj, obj.check_in) if open_session else 0,
     }
+
+
+@api_view(['POST'])
+def attendance_continue_work(request):
+    """Pause check-out reminders while an employee intentionally continues working."""
+    body = request.data or {}
+    email = norm_email(body.get('email'))
+    if not email:
+        return err('email is required')
+    now = local_now()
+    obj = _current_attendance(email, now)
+    if not obj or not _is_checked_in(obj):
+        return Response({
+            'message': 'You are not checked in.',
+            'code': 'NO_OPEN_SESSION',
+            'checkedIn': False,
+        }, status=409)
+    try:
+        snooze_mins = int(body.get('snoozeMinutes') or 60)
+    except (TypeError, ValueError):
+        snooze_mins = 60
+    snooze_mins = max(15, min(snooze_mins, 480))
+    until = now + timedelta(minutes=snooze_mins)
+    obj.continue_work_until = until
+    obj.save(update_fields=['continue_work_until'])
+    Notification.objects.filter(
+        recipient=email,
+        link__startswith='/employees/checkin?checkout-',
+        is_read=False,
+    ).update(is_read=True)
+    return Response({
+        'ok': True,
+        'snoozeMinutes': snooze_mins,
+        'continueWorkUntil': until.strftime('%Y-%m-%d %H:%M:%S'),
+        'message': f'Continuing work — check-out reminder paused for {_fmt_dur(snooze_mins)}.',
+    })
 
 
 @api_view(['PUT', 'DELETE'])
@@ -7406,6 +7492,10 @@ def _checkout_reminders(email, now=None):
         end = _expected_end(row, shift)
         due = end + CHECKOUT_REMINDER_AFTER
 
+        # Respect explicit "Continue working" snooze for the currently open session
+        if current is not None and current.pk == row.pk and row.continue_work_until and now < row.continue_work_until:
+            continue
+
         # 1. Shift ended reminder right after shift end (end <= now < due)
         if current is not None and current.pk == row.pk:
             if end <= now < due:
@@ -7604,12 +7694,26 @@ def task_assignees(request):
     own = _employee_caller_email(request)
     if own:
         qs = qs.filter(email__iexact=own)
-    # ?teamId= narrows the picker to that team's members (team first, then
-    # assignee). The API re-checks membership on save.
-    team_id = request.GET.get('teamId')
-    if team_id:
+    # ?teamIds=1,2 or ?teamId=1 narrows the picker to members of those team(s);
+    # ?projectId= narrows to the project's assigned members / contributing teams.
+    team_ids = [t.strip() for t in str(request.GET.get('teamIds') or '').split(',') if t.strip()]
+    if request.GET.get('teamId'):
+        team_ids.append(str(request.GET.get('teamId')).strip())
+    if team_ids:
         from . import org_views
-        qs = qs.filter(email__in=org_views.team_member_emails(team_id))
+        team_emails = set()
+        for tid in team_ids:
+            team_emails.update(org_views.team_member_emails(tid))
+        qs = qs.filter(email__in=team_emails)
+    project_id = request.GET.get('projectId')
+    if project_id:
+        from .models import Project
+        from . import project_views as _pv
+        proj = Project.objects.filter(pk=project_id).first()
+        if proj is not None:
+            eligible = _pv.project_eligible_emails(proj)
+            if eligible is not None:
+                qs = qs.filter(email__in=eligible)
     qs = qs.order_by('email')[:10]
     return Response([
         {'id': u.id, 'name': u.full_name or '', 'email': norm_email(u.email)}
@@ -12568,6 +12672,10 @@ def attendance_day_detail(request):
             'name': shift.name if shift else 'General Shift',
             'start': _fmt_ampm(datetime.combine(day, shift.start_time)) if shift else '',
             'end': _fmt_ampm(datetime.combine(day, shift.end_time)) if shift else '',
+            'startHm': shift.start_time.strftime('%H:%M') if shift else '',
+            'endHm': shift.end_time.strftime('%H:%M') if shift else '',
+            'crossesMidnight': bool(shift and _crosses_midnight(shift)),
+            'flexible': bool(shift and shift.is_flexible),
         },
         'checkIn': _fmt_ampm(check_in), 'checkInAt': dt(check_in),
         'checkOut': _fmt_ampm(check_out), 'checkOutAt': dt(check_out),

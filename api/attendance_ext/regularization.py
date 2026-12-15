@@ -186,9 +186,22 @@ def resolve_times(att, email, day, raw_in, raw_out, now, shift=None, pol=None):
     if not (start <= fin_in < end):
         raise Invalid(f'The check-in must be within the work day of {company_date(day)}.')
     if fin_out <= fin_in:
-        raise Invalid(f'The check-out must be after the check-in ({_ampm(fin_in)}).')
+        hint = '' if v._crosses_midnight(shift) else (
+            ' If you worked past midnight, this day must be assigned a night shift; ask HR.')
+        raise Invalid(f'The check-out must be after the check-in ({_ampm(fin_in)}).' + hint)
     if fin_out > end:
         raise Invalid(f'The check-out must be within the work day (by {company_date(end)} {_ampm(end)}).')
+    if shift is not None and not shift.is_flexible:
+        # Requested times must fall inside the assigned shift (check-out may run
+        # to the shift end plus the check-out grace; a night shift to its tail).
+        s_start = datetime.combine(day, shift.start_time)
+        s_end = v._shift_end_dt(shift, day)
+        s_hi = end if v._crosses_midnight(shift) else s_end + timedelta(minutes=pol.get('checkout_grace_minutes') or 0)
+        window = f'{_ampm(s_start)} to {_ampm(s_end)}'
+        if req_in and not (s_start <= req_in < s_hi):
+            raise Invalid(f'The check-in must be within your shift ({window}).')
+        if req_out and not (s_start < req_out <= s_hi):
+            raise Invalid(f'The check-out must be within your shift ({window}).')
     if fin_in > now + FUTURE_SLACK or fin_out > now + FUTURE_SLACK:
         raise Invalid('A regularized time cannot be in the future.')
     if req_in and att and att.check_in:

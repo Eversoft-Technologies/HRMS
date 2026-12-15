@@ -586,6 +586,7 @@ class EmployeeAttendance(models.Model):
     # geofence, so the day is distinguishable from a manual check-out.
     auto_checkout_at = models.DateTimeField(null=True, blank=True)
     is_auto_checked_out = models.BooleanField(default=False)
+    continue_work_until = models.DateTimeField(null=True, blank=True)
     # The server's own record of an unbroken run of precise "outside the
     # office" readings (geofence-check). An automatic check-out is accepted
     # only when this run is long enough and still fresh, so a sleeping /
@@ -806,6 +807,19 @@ class Project(models.Model):
     class Meta:
         db_table = 'projects'
         ordering = ['-id']
+
+
+class ProjectMembership(models.Model):
+    """Specific employee assigned directly to a project."""
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='memberships')
+    email = models.CharField(max_length=255, db_index=True)
+    added_by = models.CharField(max_length=255, default='', blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'project_memberships'
+        ordering = ['id']
+        unique_together = (('project', 'email'),)
 
 
 class ProjectView(models.Model):
@@ -3295,10 +3309,13 @@ class AttendancePolicyProfile(models.Model):
     # Regularization
     regularize_within_days = models.PositiveIntegerField(default=3)
     # Overtime & comp-off
+    overtime_basis = models.CharField(max_length=20, default='auto')              # auto | after_shift | worked_hours | both
     overtime_after_minutes = models.PositiveIntegerField(null=True, blank=True)   # null = shift setting
+    overtime_grace_minutes = models.PositiveIntegerField(default=0)               # extra work buffer before OT starts
     overtime_daily_cap_minutes = models.PositiveIntegerField(default=240)
     overtime_weekly_cap_minutes = models.PositiveIntegerField(default=720)
     overtime_requires_approval = models.BooleanField(default=True)
+    overtime_manual_submit = models.BooleanField(default=False)
     comp_off_enabled = models.BooleanField(default=True)
     comp_off_half_day_minutes = models.PositiveIntegerField(default=240)
     comp_off_full_day_minutes = models.PositiveIntegerField(default=480)
@@ -3385,7 +3402,7 @@ class OvertimeRecord(models.Model):
     overtime_minutes = models.PositiveIntegerField(default=0)          # as computed (after daily cap)
     capped_minutes = models.PositiveIntegerField(default=0)            # cut by daily / weekly caps
     day_type = models.CharField(max_length=20, default='working')      # working | weekend | holiday
-    status = models.CharField(max_length=20, default='Pending', db_index=True)  # Pending | Approved | Rejected | Auto
+    status = models.CharField(max_length=20, default='Pending', db_index=True)  # Draft | Pending | Approved | Rejected | Auto
     approved_minutes = models.PositiveIntegerField(default=0)
     comp_off_days = models.DecimalField(max_digits=4, decimal_places=2, default=0)
     comp_off_ledger_id = models.IntegerField(null=True, blank=True)
