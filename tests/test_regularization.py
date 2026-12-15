@@ -26,7 +26,7 @@ class RegularizationTests(Base):
         self.assertEqual(self.row().punch_issue, 'missing_checkout')
 
     def file(self, who='emp@x.com', when=NOW, **body):
-        payload = {'date': '2026-11-18', 'checkOut': '18:30', 'reasonCode': 'forgot_badge'}
+        payload = {'date': '2026-11-18', 'checkOut': '18:00', 'reasonCode': 'forgot_badge'}
         payload.update(body)
         with at(when):
             return self.c[who].post('/api/attendance/regularization', payload, content_type='application/json')
@@ -53,7 +53,7 @@ class RegularizationTests(Base):
         c = AttendanceCorrection.objects.get(pk=r.json()['id'])
         self.assertEqual((c.kind, c.status, c.reason_code, c.reviewer_email),
                          ('regularize', 'Pending', 'forgot_badge', 'boss@x.com'))
-        self.assertEqual(c.requested_check_out, datetime(2026, 11, 18, 18, 30))
+        self.assertEqual(c.requested_check_out, datetime(2026, 11, 18, 18, 0))
         self.assertIsNone(c.requested_check_in)
         self.assertFalse(r.json()['late'])
         self.assertTrue(Notification.objects.filter(recipient='boss@x.com', title='Regularization to approve').exists())
@@ -86,6 +86,16 @@ class RegularizationTests(Base):
         self.assertEqual(r.status_code, 400)
         r = self.file(checkOut='', checkIn='')
         self.assertEqual(r.status_code, 400)
+
+    def test_times_must_fall_within_the_assigned_shift(self):
+        # day shift 09:00-18:00: an early check-in and a late check-out are refused
+        r = self.file(checkIn='08:30')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('within your shift', r.json()['message'])
+        r = self.file(checkOut='18:30')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('within your shift', r.json()['message'])
+        self.assertEqual(self.file(checkOut='17:45').status_code, 201)
 
     def test_future_time_is_refused(self):
         ShiftAssignment = __import__('api.models', fromlist=['ShiftAssignment']).ShiftAssignment
@@ -125,18 +135,18 @@ class RegularizationTests(Base):
         r = self.decide('boss@x.com', pk, note='ok')
         self.assertEqual(r.status_code, 200, r.content)
         att = self.row()
-        self.assertEqual(att.check_out, datetime(2026, 11, 18, 18, 30))
-        self.assertEqual(att.worked_minutes, 9 * 60 + 30)
-        # Overtime is now a pending OvertimeRecord; overtime_minutes holds only approved (payable) OT.
+        self.assertEqual(att.check_out, datetime(2026, 11, 18, 18, 0))
+        self.assertEqual(att.worked_minutes, 9 * 60)
+        # Check-out is at the shift end now, so no overtime is created.
         from api.models import OvertimeRecord
-        self.assertEqual(OvertimeRecord.objects.get(email='emp@x.com', date=D).overtime_minutes, 30)
+        self.assertFalse(OvertimeRecord.objects.filter(email='emp@x.com', date=D).exists())
         self.assertEqual(att.overtime_minutes, 0)
         self.assertEqual(att.early_exit_minutes, 0)
         self.assertEqual((att.status, att.late_minutes), ('present', 0))
         self.assertEqual(att.punch_issue, '')
         self.assertEqual(AttendanceCorrection.objects.get(pk=pk).status, 'Approved')
         evs = list(AttendanceEvent.objects.filter(email='emp@x.com', date=D).values_list('event', 'at'))
-        self.assertEqual(evs, [('check-in', datetime(2026, 11, 18, 9, 0)), ('check-out', datetime(2026, 11, 18, 18, 30))])
+        self.assertEqual(evs, [('check-in', datetime(2026, 11, 18, 9, 0)), ('check-out', datetime(2026, 11, 18, 18, 0))])
         audit = AttendanceAuditLog.objects.filter(email='emp@x.com', source='regularization')
         self.assertTrue(audit.filter(field='check_out', actor='boss@x.com').exists())
         self.assertTrue(audit.filter(field='worked_minutes').exists())
