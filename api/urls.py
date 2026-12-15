@@ -274,6 +274,7 @@ urlpatterns = [
     path('holiday-calendars/<int:pk>/import', holiday_views.holiday_calendar_import),
     path('leave/<int:pk>', views.leave_detail),
     path('leave/<int:pk>/approver', views.leave_approver),
+    path('leave/<int:pk>/proof', views.leave_proof),
 
     # Employees module — Task Tracker
     path('tasks', views.tasks),
