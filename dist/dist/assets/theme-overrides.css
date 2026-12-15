@@ -277,18 +277,19 @@ html[data-theme="light"] .ob-card,
 html[data-theme="light"] .ob-panel,
 html[data-theme="light"] .ob-wrap,
 html[data-theme="light"] .cp-card {
-  background: var(--surface, #ffffff);
+  background: var(--bg2, #e8e8ee);
   border-color: #e6ebf3;
   box-shadow: 0 1px 2px rgba(20, 30, 60, 0.04),
               0 4px 14px rgba(20, 30, 60, 0.05);
 }
 
-/* Form controls read as crisp white fields with a visible border, like the
-   app's .input-field, instead of grey-on-grey. */
+/* Form controls take the same fill and border as the app's .input-field, the
+   one Leave Management uses, instead of the pure white they used to be. */
 html[data-theme="light"] .ob-in,
 html[data-theme="light"] .ob-sel,
 html[data-theme="light"] .ob-ta,
 html[data-theme="light"] .ob-search {
+  background: var(--bg3, #e2e3e7);
   border-color: #d6deeb;
 }
 
@@ -2477,7 +2478,7 @@ html[data-theme="light"] .ob-card .n {
 /* Light mode panel & card overrides */
 html[data-theme="light"] .ob-panel,
 html[data-theme="light"] .ob-card {
-  background: var(--surface, #ffffff) !important;
+  background: var(--bg2, #e8e8ee) !important;
   border-color: var(--border2, #cbd5e1) !important;
 }
 
@@ -3678,6 +3679,42 @@ html body #hrms-live-dashboard-wrap .stat-card:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
               0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
 }
+/* ================================================================
+   IT Assets KPI tiles (hrms-assets.js)
+   ================================================================
+   The tiles already pick up the generic .stat-card lift, but its shadow is
+   a neutral navy that all but disappears on a light page. Give them the
+   accent-tinted shadow the app uses elsewhere (cf. the 0 6px 16px accent
+   shadow on raised controls) so hovering reads as clearly blue. Scoped to
+   .as-stats, so no other .stat-card on any page is affected. */
+.as-stats.stat-grid .stat-card.as-stat {
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1),
+              box-shadow .2s ease, border-color .2s ease;
+}
+.as-stats.stat-grid .stat-card.as-stat:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 32%, transparent) !important;
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border2));
+}
+
+/* ================================================================
+   Attendance policy KPI blocks (hrms-att-policy.js)
+   ================================================================
+   The Penalties tiles — Leave deducted / Loss of Pay / Warning / Waived —
+   had no hover at all. Give them the same accent-tinted lift as the IT
+   Assets tiles above, so the blue box shadow is one idiom across the app.
+   Selectors use .ap-kpis .ap-kpi, not bare .ap-kpi: the module injects its
+   own <style> at runtime, after this file, so an equal-specificity rule
+   here would lose. :hover already outranks it; the transition does not. */
+.ap-kpis .ap-kpi {
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1),
+              box-shadow .2s ease, border-color .2s ease;
+}
+.ap-kpis .ap-kpi:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 32%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border2));
+}
 
 /* --- Global search-bar hover --------------------------------------------
    Applies to native search inputs and text inputs named with a Search/Find
@@ -3741,4 +3778,3 @@ select:is([id*="status" i], [name*="status" i], [class*="status" i], [aria-label
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
               0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
 }
-
