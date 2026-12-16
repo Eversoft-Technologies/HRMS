@@ -8,7 +8,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 urlpatterns = []
-for _name in ('urls_careers', 'urls_org', 'urls_okr', 'urls_assets'):
+for _name in ('urls_careers', 'urls_ats', 'urls_analytics', 'urls_org', 'urls_okr', 'urls_assets'):
     try:
         urlpatterns += importlib.import_module(f'hrms_plus.{_name}').urlpatterns
     except ModuleNotFoundError as exc:

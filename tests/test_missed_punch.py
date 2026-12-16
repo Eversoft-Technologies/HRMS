@@ -43,9 +43,11 @@ class Base(TestCase):
         self.mail = patch('api.mailer.send_email', return_value={'ok': True})
         self.sent = self.mail.start()
         self.addCleanup(self.mail.stop)
-        emp = Role.objects.create(name='Employee')
+        emp, _ = Role.objects.get_or_create(name='Employee')
+        RolePermission.objects.filter(role=emp).delete()
         grant(emp, 'attendance.create')
-        hr = Role.objects.create(name='HR Manager')
+        hr, _ = Role.objects.get_or_create(name='HR Manager')
+        RolePermission.objects.filter(role=hr).delete()
         grant(hr, 'attendance.view', 'attendance.edit', 'attendance.create',
               'overtime.approve', 'attendance.regularize.approve')
         for email, role, mgr in (('emp@x.com', emp, 'boss@x.com'), ('boss@x.com', emp, ''),

@@ -8,7 +8,8 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from .permissions import require_perm
-from .models import Project, ProjectMilestone, ProjectStatusUpdate, Team, EmployeeTask, TimesheetEntry
+from .models import (AppUser, EmployeeTask, Project, ProjectMembership, ProjectMilestone,
+                     ProjectStatusUpdate, Team, TeamMembership, TimesheetEntry)
 from .serializers import ProjectSerializer, ProjectMilestoneSerializer, ProjectStatusUpdateSerializer
 
 
@@ -16,12 +17,73 @@ def _err(msg, status=400):
     return Response({'message': msg, 'error': msg}, status=status)
 
 
+def _people_name_map():
+    return {
+        str(u.email or '').strip().lower(): (u.full_name or str(u.email or '').strip().lower())
+        for u in AppUser.objects.filter(status='active').only('email', 'full_name')
+        if str(u.email or '').strip()
+    }
+
+
+def _sync_project_members(project, raw_emails, actor_email='', notify=True):
+    """Validate and sync ProjectMembership rows from an email list. Returns (emails, error_msg)."""
+    pmap = _people_name_map()
+    wanted, seen = [], set()
+    for raw in raw_emails or []:
+        em = str(raw or '').strip().lower()
+        if not em or em in seen:
+            continue
+        if em not in pmap:
+            return None, f'Member "{em}" must be a registered active employee.'
+        seen.add(em)
+        wanted.append(em)
+    existing = set(project.memberships.values_list('email', flat=True))
+    project.memberships.exclude(email__in=wanted).delete()
+    added = []
+    for em in wanted:
+        if em not in existing:
+            ProjectMembership.objects.create(project=project, email=em, added_by=actor_email or '')
+            added.append(em)
+    if notify and added:
+        try:
+            from .views import create_notification
+            for em in added:
+                if actor_email and em == actor_email:
+                    continue
+                create_notification(
+                    em,
+                    f'Added to project: {project.name}',
+                    f'You were assigned as a member of project "{project.name}".',
+                    'info',
+                    f'/employees/tasks?project={project.id}',
+                )
+        except Exception:
+            pass
+    return wanted, ''
+
+
+def project_eligible_emails(project):
+    """Eligible assignee emails when a project has explicit members or contributing teams; else None."""
+    direct = {str(e).strip().lower() for e in project.memberships.values_list('email', flat=True) if e}
+    teams = list(project.contributing_teams.filter(status='active'))
+    if not direct and not teams:
+        return None
+    out = set(direct)
+    if project.project_manager:
+        out.add(str(project.project_manager).strip().lower())
+    for t in teams:
+        if t.lead_email:
+            out.add(str(t.lead_email).strip().lower())
+        out.update(str(e).strip().lower() for e in TeamMembership.objects.filter(team=t).values_list('email', flat=True) if e)
+    return out
+
+
 @api_view(['GET', 'POST'])
 @require_perm({'GET': ['project.view', 'employee.view'], 'POST': 'project.create'})
 def projects_list(request):
     """List all projects or create a new project."""
     if request.method == 'GET':
-        qs = Project.objects.all().prefetch_related('contributing_teams', 'milestones', 'tasks', 'status_updates')
+        qs = Project.objects.all().prefetch_related('contributing_teams', 'memberships', 'milestones', 'tasks', 'status_updates')
         status = request.GET.get('status')
         if status:
             qs = qs.filter(status=status)
@@ -34,7 +96,7 @@ def projects_list(request):
             qs = qs.filter(archived_at__isnull=False)
         elif archived not in ('all', '1', 'true'):
             qs = qs.filter(archived_at__isnull=True)
-        serializer = ProjectSerializer(qs, many=True)
+        serializer = ProjectSerializer(qs, many=True, context={'people_map': _people_name_map()})
         return Response(serializer.data)
 
     body = request.data or {}
@@ -70,8 +132,13 @@ def projects_list(request):
     if 'contributingTeamIds' in body and isinstance(body['contributingTeamIds'], list):
         teams = Team.objects.filter(id__in=body['contributingTeamIds'])
         project.contributing_teams.set(teams)
+    if 'memberEmails' in body and isinstance(body['memberEmails'], list):
+        _, merr = _sync_project_members(project, body['memberEmails'], caller_email, notify=True)
+        if merr:
+            project.delete()
+            return _err(merr, 400)
 
-    return Response(ProjectSerializer(project).data, status=201)
+    return Response(ProjectSerializer(project, context={'people_map': _people_name_map()}).data, status=201)
 
 
 @api_view(['GET', 'PUT', 'DELETE'])
@@ -106,8 +173,12 @@ def project_detail(request, pk):
     if 'contributingTeamIds' in body and isinstance(body['contributingTeamIds'], list):
         teams = Team.objects.filter(id__in=body['contributingTeamIds'])
         project.contributing_teams.set(teams)
+    if 'memberEmails' in body and isinstance(body['memberEmails'], list):
+        _, merr = _sync_project_members(project, body['memberEmails'], _caller(request)[0], notify=True)
+        if merr:
+            return _err(merr, 400)
 
-    return Response(ProjectSerializer(project).data)
+    return Response(ProjectSerializer(project, context={'people_map': _people_name_map()}).data)
 
 
 @api_view(['GET', 'POST'])

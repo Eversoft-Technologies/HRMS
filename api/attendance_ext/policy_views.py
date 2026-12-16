@@ -28,7 +28,7 @@ from api.models import AppUser, AttendancePenalty, AttendancePolicyAssignment, A
 from api.timeutil import local_today
 
 from . import penalties as pen
-from .policy import BUILTIN, DRAFT_ID, FIELDS, PENALTY_ACTIONS, employees, preview, resolve
+from .policy import BUILTIN, DRAFT_ID, FIELDS, OVERTIME_BASES, PENALTY_ACTIONS, employees, preview, resolve
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +41,8 @@ WRITE_CODES = ['attendance.policy.manage']
 PENALTY_ALL_CODES = ['attendance.policy.view', 'attendance.policy.manage', 'attendance.penalty.waive', 'attendance.audit']
 WAIVE_CODES = ['attendance.penalty.waive']
 META = ('name', 'description', 'is_default', 'is_active', 'priority', 'departments', 'locations')
-BOOLS = {'use_shift_hours', 'count_early_outs', 'overtime_requires_approval', 'comp_off_enabled',
-         'is_default', 'is_active'}
+BOOLS = {'use_shift_hours', 'count_early_outs', 'overtime_requires_approval', 'overtime_manual_submit',
+         'comp_off_enabled', 'is_default', 'is_active'}
 # (min, max) of every integer rule.
 RANGES = {
     'full_day_minutes': (30, 1440), 'half_day_minutes': (0, 1440),
@@ -52,7 +52,8 @@ RANGES = {
     'regularize_within_days': (0, 90), 'overtime_daily_cap_minutes': (0, 1440),
     'overtime_weekly_cap_minutes': (0, 10080), 'comp_off_half_day_minutes': (0, 1440),
     'comp_off_full_day_minutes': (0, 1440), 'comp_off_expiry_days': (0, 730),
-    'overtime_after_minutes': (0, 1440), 'priority': (-1000, 1000),
+    'overtime_after_minutes': (0, 1440), 'overtime_grace_minutes': (0, 480),
+    'priority': (-1000, 1000),
 }
 
 
@@ -160,6 +161,10 @@ def clean(data, instance=None):
             v = str(v or '').strip()
             if v not in PENALTY_ACTIONS:
                 raise ValueError('Penalty action must be half_day_leave, lop_half_day or warning.')
+        elif k == 'overtime_basis':
+            v = str(v or '').strip()
+            if v not in OVERTIME_BASES:
+                raise ValueError('Overtime basis must be auto, after_shift, worked_hours or both.')
         elif k == 'comp_off_leave_type':
             v = str(v or '').strip()[:60] or 'Comp Off'
         elif k in RANGES:
@@ -362,6 +367,12 @@ def policy_options(request):
         'penaltyActions': [{'value': 'half_day_leave', 'label': 'Deduct ½ day leave (LOP if no balance)'},
                            {'value': 'lop_half_day', 'label': '½ day Loss of Pay'},
                            {'value': 'warning', 'label': 'Warning only'}],
+        'overtimeBases': [
+            {'value': 'auto', 'label': 'Auto (default)'},
+            {'value': 'after_shift', 'label': 'Shift end'},
+            {'value': 'worked_hours', 'label': 'Worked hours'},
+            {'value': 'both', 'label': 'Both (strict)'},
+        ],
         'employees': [{'email': e, 'name': names.get(e, e), 'department': p.department or '',
                        'location': p.location or '', 'employeeId': p.employee_id or ''}
                       for e, p in sorted(people.items(), key=lambda kv: names.get(kv[0], kv[0]).lower())],

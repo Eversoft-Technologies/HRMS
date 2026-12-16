@@ -1136,6 +1136,8 @@ class ProjectSerializer(serializers.ModelSerializer):
     contributingTeamIds = serializers.PrimaryKeyRelatedField(
         source='contributing_teams', many=True, queryset=Team.objects.all(), required=False
     )
+    members = serializers.SerializerMethodField()
+    memberEmails = serializers.SerializerMethodField()
     milestones = ProjectMilestoneSerializer(many=True, read_only=True)
     taskStats = serializers.SerializerMethodField()
     # Markdown, stored raw — the browser escapes before rendering.
@@ -1148,10 +1150,36 @@ class ProjectSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'projectCode', 'name', 'description', 'readme', 'status', 'projectManager',
             'startDate', 'targetEndDate', 'allocatedHours', 'createdBy',
-            'contributingTeams', 'contributingTeamIds', 'milestones', 'taskStats',
+            'contributingTeams', 'contributingTeamIds', 'members', 'memberEmails', 'milestones', 'taskStats',
             'latestStatus', 'archivedAt', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def _people_map(self):
+        pmap = self.context.get('people_map')
+        if pmap is not None:
+            return pmap
+        cached = getattr(self, '_cached_people_map', None)
+        if cached is None:
+            cached = {}
+            for u in AppUser.objects.filter(status='active').only('email', 'full_name'):
+                em = str(u.email or '').strip().lower()
+                if em:
+                    cached[em] = u.full_name or em
+            self._cached_people_map = cached
+        return cached
+
+    def get_members(self, obj):
+        pmap = self._people_map()
+        out = []
+        for m in obj.memberships.all():
+            em = str(m.email or '').strip().lower()
+            if em:
+                out.append({'email': em, 'name': pmap.get(em) or em})
+        return out
+
+    def get_memberEmails(self, obj):
+        return [str(m.email or '').strip().lower() for m in obj.memberships.all() if str(m.email or '').strip()]
 
     def validate_description(self, value):
         # The "Short description" is plain text of at most 255 characters. An

@@ -347,3 +347,171 @@ class EvaluateEndpointTests(OTBase):
         p = AttendancePolicyProfile.objects.create(name='Ops', overtime_after_minutes=300)
         AttendancePolicyAssignment.objects.create(email='emp@x.com', profile=p)
         self.assertEqual(self.close(WED, 400).overtime_minutes, 100)
+
+
+class OvertimeBasisTests(OTBase):
+    """Switchable overtime calculation modes: after_shift, worked_hours, and both."""
+
+    def _punch(self, day, in_hm, out_hm, email='emp@x.com'):
+        cin = datetime.combine(day, time(*in_hm))
+        cout = datetime.combine(day, time(*out_hm))
+        worked = int((cout - cin).total_seconds() // 60)
+        att, _ = EmployeeAttendance.objects.update_or_create(
+            email=email, date=day,
+            defaults={'check_in': cin, 'check_out': cout, 'worked_minutes': worked,
+                      'shift_id': self.day.id, 'status': 'present', 'employee_name': 'emp'})
+        ot.on_day_closed(att)
+        return OvertimeRecord.objects.filter(email=email, date=day).first()
+
+    def test_after_shift_mode_counts_post_shift_even_when_late(self):
+        self.setp(overtime_basis='after_shift', overtime_after_minutes=540)
+        rec = self._punch(WED, (10, 0), (19, 0))      # 9–6 shift; 10 AM – 7 PM = 9h worked, 1h after 6 PM
+        self.assertEqual(rec.overtime_minutes, 60)
+
+    def test_worked_hours_mode_ignores_shift_end_for_late_and_early(self):
+        self.setp(overtime_basis='worked_hours', overtime_after_minutes=None)
+        self.assertIsNone(self._punch(MON, (10, 0), (19, 0)))     # 9h worked <= 9h threshold -> 0 OT
+        rec_early = self._punch(WED, (8, 0), (18, 0))             # 10h worked -> 60m OT
+        self.assertEqual(rec_early.overtime_minutes, 60)
+
+    def test_both_mode_requires_full_hours_and_after_shift_end(self):
+        self.setp(overtime_basis='both', overtime_after_minutes=540)
+        self.assertIsNone(self._punch(MON, (10, 0), (19, 0)))                  # 1h late, 9h worked -> 0 OT
+        self.assertEqual(self._punch(date(2026, 11, 17), (10, 0), (20, 0)).overtime_minutes, 60)  # 1h late, stays 2h -> 1h OT
+        self.assertIsNone(self._punch(WED, (8, 0), (18, 0)))                   # 1h early, leaves at 6 PM -> 0 OT
+        self.assertEqual(self._punch(date(2026, 11, 19), (9, 0), (19, 0)).overtime_minutes, 60)   # on time, stays 1h -> 1h OT
+
+    def test_policy_api_updates_and_validates_overtime_basis(self):
+        from django.test import Client
+        from api.models import Permission, Role, RolePermission, AppUser
+        pol_admin = Role.objects.create(name='OT Policy Admin')
+        p_mgr, _ = Permission.objects.get_or_create(code='attendance.policy.manage',
+                                                    defaults={'name': 'Manage policies'})
+        RolePermission.objects.get_or_create(role=pol_admin, permission=p_mgr)
+        AppUser.objects.create(email='poladmin@x.com', full_name='Pol Admin', password='x',
+                               role='admin', role_ref=pol_admin, status='active')
+        adm = Client(HTTP_X_USER_EMAIL='poladmin@x.com')
+        bad = adm.patch(f'/api/attendance/policies/{self.profile.pk}',
+                        {'overtime_basis': 'invalid'}, content_type='application/json')
+        self.assertEqual(bad.status_code, 400)
+        ok = adm.patch(f'/api/attendance/policies/{self.profile.pk}',
+                       {'overtime_basis': 'both', 'overtime_grace_minutes': 60, 'overtime_manual_submit': True},
+                       content_type='application/json')
+        self.assertEqual(ok.status_code, 200, ok.content)
+        self.assertEqual(ok.json()['overtime_basis'], 'both')
+        self.assertEqual(ok.json()['overtime_grace_minutes'], 60)
+        self.assertTrue(ok.json()['overtime_manual_submit'])
+
+        too_high = adm.patch(f'/api/attendance/policies/{self.profile.pk}',
+                             {'overtime_grace_minutes': 999}, content_type='application/json')
+        self.assertEqual(too_high.status_code, 400)
+
+    def test_overtime_grace_buffer_excludes_initial_extra_hour_across_modes(self):
+        # Shift is 09:00-18:00 (9h). First 60m extra is excused; only work past +60m counts.
+        for idx, basis in enumerate(('after_shift', 'worked_hours', 'both')):
+            self.setp(overtime_basis=basis, overtime_after_minutes=None, overtime_grace_minutes=60)
+            d1 = date(2026, 11, 23 + idx)      # Mon/Tue/Wed next week (safe offset if <=25; 23,24,25 Nov 2026 are Mon,Tue,Wed)
+            self.assertIsNone(self._punch(d1, (9, 0), (19, 0)))          # +1h extra -> 0m OT
+            rec = self._punch(date(2026, 11, 16 + idx), (9, 0), (19, 30)) # +1h30m extra -> 30m OT
+            self.assertEqual(rec.overtime_minutes, 30, f'basis={basis}')
+
+        # In `both` mode: 1h late (10:00) -> 20:00 = 10h worked (60m buffer consumed) -> 0m OT;
+        # stays to 20:30 = 10h30m worked, 2h30m after shift -> 30m OT.
+        self.setp(overtime_basis='both', overtime_after_minutes=None, overtime_grace_minutes=60)
+        self.assertIsNone(self._punch(date(2026, 11, 19), (10, 0), (20, 0)))
+        rec_late = self._punch(date(2026, 11, 20), (10, 0), (20, 30))
+        self.assertEqual(rec_late.overtime_minutes, 30)
+
+
+class ManualSubmitTests(OTBase):
+    """Overtime stays in Draft on check-out when manual submission is enabled."""
+
+    def test_manual_submit_lifecycle_and_notifications(self):
+        # Even if overtime_requires_approval=False, manual_submit keeps it Draft (never auto-submitted/auto-approved)
+        self.setp(overtime_manual_submit=True, overtime_requires_approval=False)
+        rec = self.close(WED, 600)
+        self.assertEqual((rec.status, rec.overtime_minutes, rec.approver_email), ('Draft', 60, ''))
+        self.assertEqual(self.att(WED).overtime_minutes, 0)
+        self.assertFalse(Notification.objects.filter(recipient='boss@x.com').exists())
+
+        # Manager cannot see Draft in Approvals / scope=team or decide it yet
+        team = self.c['boss@x.com'].get('/api/attendance/overtime-records?scope=team').json()
+        self.assertEqual(team['count'], 0)
+        inbox = self.c['boss@x.com'].get('/api/my-team/inbox').json()
+        self.assertEqual(inbox['byType']['overtime'], 0)
+        self.assertEqual(self.decide('boss@x.com', rec.id).status_code, 409)
+
+        # Employee sees Draft in scope=mine + summary, with canSubmit=True
+        mine = self.c['emp@x.com'].get('/api/attendance/overtime-records').json()
+        self.assertTrue(mine['items'][0]['canSubmit'])
+        summ = self.c['emp@x.com'].get('/api/attendance/overtime-summary?month=2026-11').json()
+        self.assertEqual((summ['draftCount'], summ['draftMinutes']), (1, 60))
+        self.assertTrue(summ['policy']['overtimeManualSubmit'])
+
+        # Manager/outsider cannot submit someone else's overtime
+        self.assertEqual(
+            self.c['boss@x.com'].post(f'/api/attendance/overtime-records/{rec.id}/submit', {},
+                                      content_type='application/json').status_code, 403)
+
+        # Employee submits -> becomes Pending and notifies manager with note
+        res = self.c['emp@x.com'].post(f'/api/attendance/overtime-records/{rec.id}/submit',
+                                       {'note': 'Release hotfix'}, content_type='application/json')
+        self.assertEqual(res.status_code, 200, res.content)
+        rec.refresh_from_db()
+        self.assertEqual((rec.status, rec.approver_email, rec.note), ('Pending', 'boss@x.com', 'Release hotfix'))
+        notif = Notification.objects.get(recipient='boss@x.com', title='Overtime to approve')
+        self.assertIn('Release hotfix', notif.message)
+        self.assertEqual(self.c['boss@x.com'].get('/api/my-team/inbox').json()['byType']['overtime'], 1)
+
+        # Duplicate submit is blocked; manager approves -> payable updated
+        self.assertEqual(
+            self.c['emp@x.com'].post(f'/api/attendance/overtime-records/{rec.id}/submit', {},
+                                     content_type='application/json').status_code, 409)
+        self.assertEqual(self.decide('boss@x.com', rec.id).status_code, 200)
+        self.assertEqual(self.att(WED).overtime_minutes, 60)
+
+    def test_manual_batch_submit(self):
+        self.setp(overtime_manual_submit=True)
+        a = self.close(MON, 600)
+        b = self.close(WED, 600)
+        r = self.c['emp@x.com'].post('/api/attendance/overtime-records/submit-batch',
+                                     {'ids': [a.id, b.id], 'note': 'Month close'},
+                                     content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertEqual((body['ok'], body['failed']), (2, 0))
+        a.refresh_from_db(); b.refresh_from_db()
+        self.assertEqual((a.status, b.status), ('Pending', 'Pending'))
+
+
+class ContinueWorkReminderTests(OTBase):
+    """Worked-hours completion metadata and Continue Working snooze API."""
+
+    def test_today_metadata_and_continue_work_pauses_checkout_reminders(self):
+        from api import views as att_views
+        self.open_day(start=time(9, 0))
+        with at(datetime(2026, 11, 18, 17, 30)):
+            today = self.c['emp@x.com'].get('/api/attendance/today?email=emp@x.com').json()
+        self.assertEqual(today['workTargetMinutes'], 480)   # 9-6 shift minus 1h break = 480m net full day
+        self.assertIsNone(today['continueWorkUntil'])
+
+        # Employee chooses Continue Working for 60 minutes -> reminders suppressed during snooze
+        with at(datetime(2026, 11, 18, 18, 5)):
+            cw = self.c['emp@x.com'].post('/api/attendance/continue-work',
+                                          {'email': 'emp@x.com', 'snoozeMinutes': 60},
+                                          content_type='application/json')
+            self.assertEqual(cw.status_code, 200, cw.content)
+            self.assertTrue(cw.json()['ok'])
+            att_views._checkout_reminders('emp@x.com', datetime(2026, 11, 18, 18, 45))
+            self.assertFalse(Notification.objects.filter(recipient='emp@x.com',
+                                                         link__startswith='/employees/checkin?checkout-').exists())
+            today2 = self.c['emp@x.com'].get('/api/attendance/today?email=emp@x.com').json()
+            self.assertEqual(today2['continueWorkUntil'], cw.json()['continueWorkUntil'])
+
+        # Checking out clears continue_work_until
+        with at(datetime(2026, 11, 18, 19, 15)):
+            out = self.c['emp@x.com'].post('/api/attendance/check-out', {'email': 'emp@x.com'},
+                                           content_type='application/json')
+            self.assertEqual(out.status_code, 200, out.content)
+        row = self.att(WED)
+        self.assertIsNone(row.continue_work_until)

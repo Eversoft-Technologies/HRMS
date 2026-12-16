@@ -24,6 +24,7 @@ cross-origin calls only from the configured allowed origins (never ``*``,
 never with credentials).
 """
 import base64
+import csv
 import hashlib
 import hmac
 import html
@@ -31,11 +32,12 @@ import io
 import json
 import logging
 import re
+import secrets
 import threading
 import time
 import zipfile
 from datetime import datetime, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.conf import settings
 from django.core import signing
@@ -43,15 +45,15 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Count, F, Q
+from django.db.models import Count, F, OuterRef, Q, Subquery
 from django.http import HttpResponse
 from django.utils.cache import patch_vary_headers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from api.models import AppUser, CompanyDetail, JobFormTemplate, JobPost, MasterDataSet
+from api.models import AppUser, CompanyDetail, JobFormTemplate, JobPost, MasterDataSet, ResumeBankEntry
 from api.timeutil import local_now
-from hrms_plus.models import JobApplication
+from hrms_plus.models import ApplicationNote, JobApplication, JobHiringPlan
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +74,11 @@ DEFAULT_SETTINGS = {
 STATUSES = list(JobApplication.STATUSES)
 SOURCES = ('careers', 'widget', 'referral', 'manual')
 OPEN_STATUSES = ('new', 'screening', 'interview', 'offer')
+STAGE_LABELS = {                    # what a candidate sees on the status tracker
+    'new': 'Received', 'screening': 'Under review', 'interview': 'Interview stage', 'offer': 'Offer stage',
+    'hired': 'Hired', 'rejected': 'Not moving forward', 'withdrawn': 'Withdrawn',
+}
+EXPORT_MAX = 5000
 TRANSITIONS = {
     'new': ['screening', 'rejected', 'withdrawn'],
     'screening': ['interview', 'rejected', 'withdrawn'],
@@ -772,13 +779,18 @@ def send_confirmation(app, actor=''):
     e = html.escape
     base = public_base()
     jobs_link = (f'<p style="margin:12px 0 0;"><a href="{e(base)}/careers">See other open roles</a></p>' if base else '')
+    status_link = ''
+    if base:
+        tok = ensure_status_token(app)
+        status_link = (f'<p style="margin:12px 0 0;"><a href="{e(base)}/careers/status/{e(tok)}">'
+                       'Track your application status</a></p>')
     try:
         body = mailer.render_branded(
             title='Application received',
             intro=(f'Hi {e(app.full_name)}, thank you for applying for <b>{e(job.title)}</b> at {e(company)}. '
                    'Our recruiting team will review your application and get back to you if your profile is a match.'),
             highlight_html=(f'<p style="font-size:13px;color:#64748b;margin:0;">Reference: APP-{app.id:06d}</p>'
-                            + jobs_link),
+                            + status_link + jobs_link),
             company=company, signoff=True)
         res = mailer.send_email(app.email, f'We received your application: {job.title}', html=body) or {}
     except Exception as exc:                                   # never let mail break the flow
@@ -819,6 +831,14 @@ def _after_apply(app_id):
     job = app.job
     e = html.escape
     send_confirmation(app)
+    from .ats import get_settings as ats_settings
+    if ats_settings().get('autoScoreResumes') and app.resume_data:
+        try:
+            score_application(app, 'system')
+        except ScoringError as exc:                 # no text, AI down, ...: logged, never blocks anything
+            logger.info('careers: auto-score skipped for APP-%06d (%s)', app.id, exc.code)
+        except Exception:
+            logger.exception('careers: auto-score failed for APP-%06d', app.id)
     title = 'New job application'
     message = f'{app.full_name} applied for {job.title} ({job.code or job.id}) via {app.source}.'
     link = f'/recruit/applications/{app.id}'
@@ -988,15 +1008,27 @@ def public_apply(request):
     source = str(body.get('source') or 'careers').lower()
     if source not in ('careers', 'widget', 'referral'):
         source = 'careers'
-    detail = urlsplit(origin).netloc if st == 'allowed' else _hostname(body.get('sourceDetail'))
     if st == 'allowed':
         source = 'widget' if source == 'careers' else source
+    detail = urlsplit(origin).netloc if st == 'allowed' else _hostname(body.get('sourceDetail'))
+    # Campaign + referral attribution. Read from the apply body, falling back to the
+    # query string of the page the form was on, so the existing pages need no change.
+    page_q = _referer_query(request)
+    code = str(body.get('ref') or body.get('sourceDetail') or page_q.get('ref') or '').strip().lower()
+    utm = _UTM_STRIP.sub('', str(body.get('utmSource') or page_q.get('utm_source') or ''))[:255]
+    # A referral code (new links) or a legacy referrer email; only an active employee counts.
+    if (REF_RE.match(code) or '@' in code) and resolve_referrer(code):
+        source, detail = 'referral', code      # unknown codes are ignored, never an error
+    elif utm:
+        detail = utm
+    elif REF_RE.match(detail or ''):
+        detail = ''                                       # an unknown referral code is ignored
 
     with transaction.atomic():
         app = JobApplication.objects.create(
             job=job, resume_name=rname, resume_mime=mime, resume_data=base64.b64encode(raw).decode('ascii'),
             resume_sha256=sha, source=source, source_detail=detail, status='new', consent=True, ip_hash=iph,
-            **clean)
+            status_token=new_status_token(), **clean)
         JobPost.objects.filter(pk=job.pk).update(applicants=F('applicants') + 1)
         from .ats import apply_screening
         apply_screening(app, questions)
@@ -1112,11 +1144,46 @@ def app_row(a):
     }
 
 
-def _list_qs(params, request=None):
+def _hiring_manager_job_ids(email):
+    """Job ids whose hiring plan names this email as hiring manager ([] when none)."""
+    em = str(email or '').strip().lower()
+    if not em:
+        return []
+    return list(JobHiringPlan.objects.filter(hiring_manager_email__iexact=em).values_list('job_id', flat=True))
+
+
+def _view_access(request):
+    """(email, user, job_ids, err). job_ids is None for full recruitment.view;
+    a list when the caller has no recruitment.view but is the hiring manager of
+    those jobs (read-only, their own jobs). Anyone else gets the usual 401/403."""
+    email, user, err = _require(request, VIEW)
+    if not err:
+        return email, user, None, None
+    from api.payroll_ext.security import caller
+    cur_email, cur_user = caller(request)
+    if cur_email:
+        ids = _hiring_manager_job_ids(cur_email)
+        if ids:
+            return cur_email, cur_user, ids, None
+    return None, None, None, err
+
+
+def _score_map(rows):
+    """{resume_score_id: score} for these applications, in one query."""
+    from api.models import ResumeScore
+    ids = {a.resume_score_id for a in rows if a.resume_score_id}
+    if not ids:
+        return {}
+    return dict(ResumeScore.objects.filter(pk__in=ids).values_list('id', 'score'))
+
+
+def _list_qs(params, request=None, job_ids=None):
     qs = JobApplication.objects.select_related('job').defer('resume_data', 'cover_letter', 'answers')
     if request is not None:
         from api import region as regions
         qs = regions.scope(qs, request, 'job__region')   # a recruiter sees only their region's applications
+    if job_ids is not None:
+        qs = qs.filter(job_id__in=job_ids)               # hiring manager: their own jobs only
     job = _to_int(params.get('job'), 0)
     if job:
         qs = qs.filter(job_id=job)
@@ -1125,7 +1192,14 @@ def _list_qs(params, request=None):
         qs = qs.filter(source=src)
     q = clean_text(params.get('q'), 100)
     if q:
-        qs = qs.filter(Q(full_name__icontains=q) | Q(email__icontains=q) | Q(phone__icontains=q))
+        text = Q(full_name__icontains=q) | Q(email__icontains=q) | Q(phone__icontains=q)
+        # A referral keeps the referrer's email in source_detail. An email is matched exactly, so
+        # alice@x.com does not also return the referrals of malice@x.com.
+        if '@' in q:
+            text |= Q(source_detail__iexact=q) | Q(source_detail__iexact=referral_code(q))
+        else:
+            text |= Q(source_detail__icontains=q)
+        qs = qs.filter(text)
     for param, op in (('from', 'gte'), ('to', 'lte')):
         v = str(params.get(param) or '').strip()
         if v:
@@ -1134,52 +1208,483 @@ def _list_qs(params, request=None):
             except ValueError:
                 continue
             qs = qs.filter(**{f'created_at__date__{op}': d})
+    raw_min = str(params.get('minScore') or '').strip()
+    if raw_min:
+        # Only applications whose resume has been scored at or above the minimum.
+        from api.models import ResumeScore
+        m = min(max(_to_int(raw_min, 0), 0), 100)
+        qs = qs.filter(resume_score_id__in=ResumeScore.objects.filter(score__gte=m).values('id'))
+    if _bool(params.get('hideKnockedOut')):
+        qs = qs.filter(Q(knockouts=[]) | Q(knockouts__isnull=True))
     return qs
 
 
+# ---------------------------------------------------------------------------
+# referrals, job-link attribution, duplicates, resume bank -> job
+# ---------------------------------------------------------------------------
+# A referral's source_detail is the referrer's referral code (referral_code), so no employee email appears
+# in public URLs. Older rows may hold the referrer's email; resolve_referrer accepts both.
+ATTRIBUTION_RULES = (
+    ('src', re.compile(r'[a-z]{1,20}')),
+    ('ref', re.compile(r'[A-Za-z0-9._@+\-]{1,255}')),
+    ('utm_source', re.compile(r'[A-Za-z0-9._\-]{1,60}')),
+)
+REFERRAL_NOTIFY = ('interview', 'hired')
+
+def new_status_token():
+    return secrets.token_urlsafe(24)[:64]
+
+
+def ensure_status_token(app):
+    if not app.status_token:
+        app.status_token = new_status_token()
+        app.save(update_fields=['status_token'])
+    return app.status_token
+
+
+def attribution_qs(params, embed=False):
+    """Query string for the job links on the list page. Keeps ?src, ?ref and ?utm_source (only well-formed
+    values) and the embed flag, so the attribution survives the click through to the job detail page."""
+    pairs = [('embed', '1')] if embed else []
+    for key, rx in ATTRIBUTION_RULES:
+        value = str(params.get(key) or '').strip()
+        if value and rx.fullmatch(value):
+            pairs.append((key, value))
+    return ('?' + urlencode(pairs)) if pairs else ''
+
+
+REFERRAL_CODE_RE = re.compile(r'r[0-9a-f]{10}')
+
+
+def referral_code(email):
+    """Stable referral code for an employee: 'r' + 10 hex chars of HMAC-SHA256(email, SECRET_KEY).
+    It is what the employee's referral link carries, so their email stays out of public URLs."""
+    key = str(settings.SECRET_KEY).encode('utf-8')
+    msg = ('referral:' + str(email or '').strip().lower()).encode('utf-8')
+    return 'r' + hmac.new(key, msg, hashlib.sha256).hexdigest()[:10]
+
+
+def resolve_referrer(value):
+    """The active employee (AppUser) a referral points at, or None. Accepts a referral code (scans the
+    active employees) or a legacy email. Computed on every call, not cached."""
+    v = str(value or '').strip()
+    if not v or len(v) > 255:
+        return None
+    if REFERRAL_CODE_RE.fullmatch(v):
+        for u in AppUser.objects.filter(status='active').only('email', 'full_name'):
+            if referral_code(u.email) == v:
+                return u
+        return None
+    if '@' not in v:
+        return None
+    return AppUser.objects.filter(email__iexact=v, status='active').first()
+
+
+def referrer_label(user):
+    """'Priya K.' for a known referrer (first name and last initial only), else 'an employee'."""
+    parts = str(getattr(user, 'full_name', '') or '').split()
+    if not parts:
+        return 'an employee'
+    if len(parts) == 1:
+        return parts[0][:40]
+    return f'{parts[0][:40]} {parts[-1][0].upper()}.'
+
+
+def referral_label(params):
+    """The detail page's "Referred by" label, or None when the visit is not a referral. Mirrors the apply
+    form script: src is kept when it is widget or referral, otherwise a ?ref= means referral."""
+    ref = str(params.get('ref') or '').strip()[:255]
+    src = str(params.get('src') or '')
+    if src not in ('widget', 'referral'):
+        src = 'referral' if ref else 'careers'
+    if src != 'referral' or not ref:
+        return None
+    return referrer_label(resolve_referrer(ref))
+
+
+def notify_referrer(app, new_status):
+    """Tell the referrer that a referral reached interview or hired. The message names neither the candidate
+    nor their contact details. Skipped when the referrer cannot be resolved to an active employee."""
+    if app.source != 'referral' or new_status not in REFERRAL_NOTIFY:
+        return
+    referrer = resolve_referrer(app.source_detail)
+    if not referrer:
+        return
+    from api.views import create_notification
+    try:
+        create_notification(referrer.email, f'Your referral reached {new_status}',
+                            f'A candidate you referred for {app.job.title} moved to {new_status}.',
+                            'info', '/dashboard')
+    except Exception:
+        logger.exception('careers: referrer notification failed for APP-%06d', app.id)
+
+
+def _status_qs(qs, params):
+    status = str(params.get('status') or '').strip().lower()
+    if status == 'open':
+        return qs.filter(status__in=OPEN_STATUSES)
+    if status:
+        return qs.filter(status=status)
+    return qs
+
+
+SORTS = ('newest', 'oldest', 'score_desc', 'score_asc')
+
+
+def _sorted_qs(qs, sort):
+    """newest (default) | oldest | score_desc | score_asc; unscored rows sort last."""
+    if sort == 'oldest':
+        return qs.order_by('created_at', 'id')
+    if sort in ('score_desc', 'score_asc'):
+        from api.models import ResumeScore
+        qs = qs.annotate(score_sort=Subquery(
+            ResumeScore.objects.filter(pk=OuterRef('resume_score_id')).values('score')[:1]))
+        order = F('score_sort').desc(nulls_last=True) if sort == 'score_desc' else F('score_sort').asc(nulls_last=True)
+        return qs.order_by(order, '-created_at', '-id')
+    return qs.order_by('-created_at', '-id')
+
+
 @api_view(['GET'])
-def recruit_applications(request):
-    email, user, err = _require(request, VIEW)
+def recruit_referral_link(request, job_id):
+    """GET recruit/jobs/<id>/referral-link -> {url, code}. Any signed-in user. The link carries the caller's
+    referral code, not their email; only open job postings get a link."""
+    email, user, err = _require(request, None)
     if err:
         return err
-    base = _list_qs(request.query_params, request)
+    job = public_jobs_qs().filter(pk=job_id).first()
+    if not job:
+        return _msg('This job is not open for applications.', 404, 'NOT_FOUND')
+    code = referral_code(email)
+    return Response({'url': f'{public_base(request)}{job_url(job)}?src=referral&ref={code}', 'code': code})
+
+
+def _open_duplicates(job, email='', phone=''):
+    """Open applications for this job that share the email (any case) or the normalised phone."""
+    from .ats import norm_phone
+    em = str(email or '').strip()
+    ph = norm_phone(phone)
+    cond = Q(email__iexact=em) if em else None
+    if ph:
+        cond = (cond | Q(phone_norm=ph)) if cond is not None else Q(phone_norm=ph)
+    if cond is None:
+        return []
+    return list(JobApplication.objects.filter(job=job, status__in=OPEN_STATUSES).filter(cond)
+                .order_by('-created_at', '-id')[:20])
+
+
+def _dup_rows(job, email='', phone='', blind=False):
+    return [{'id': a.id, 'reference': f'APP-{a.id:06d}', 'status': a.status,
+             'fullName': f'Candidate #{a.id}' if blind else a.full_name, 'source': a.source}
+            for a in _open_duplicates(job, email, phone)]
+
+
+def _status_choice(body):
+    """Starting status for a recruiter-created application: 'new' (default) or 'screening'; None if invalid."""
+    status = str(body.get('status') or 'new').strip().lower()
+    return status if status in ('new', 'screening') else None
+
+
+@api_view(['POST'])
+def recruit_duplicate_check(request):
+    """POST recruit/applications/duplicate-check  body {jobId, email, phone}
+    -> {matches: [{id, reference, status, fullName, source}]} (open applications for that job)."""
+    email, user, err = _require(request, EDIT)
+    if err:
+        return err
+    body = request.data if isinstance(request.data, dict) else {}
+    from api import region as regions
+    job_id = _to_int(body.get('jobId'), 0)
+    job = regions.scope(JobPost.objects.filter(pk=job_id), request).first() if job_id else None
+    if not job:
+        return _msg('Please choose a valid job posting.', 400, 'JOB_REQUIRED')
+    blind = request.query_params.get('blind') == '1' or _bool(body.get('blind'))
+    return Response({'matches': _dup_rows(job, body.get('email'), body.get('phone'), blind)})
+
+
+def _manual_create(request):
+    """Recruiter-initiated manual / referral application creation (`POST /api/recruit/applications`).
+
+    Optional body fields: status ('new' | 'screening'); sendAck (email the applicant their confirmation and
+    return it as 'ack': {ok, error}); createAnyway (create even when an open application for the same job
+    and email/phone exists. Without it such a request gets 409 DUPLICATE_APPLICATION with the matches)."""
+    email, user, err = _require(request, EDIT)
+    if err:
+        return err
+    body = request.data if isinstance(request.data, dict) else {}
+    job_id = _to_int(body.get('jobId'), 0)
+    from api import region as regions
+    job = regions.scope(JobPost.objects.filter(pk=job_id), request).first() if job_id else None
+    if not job:
+        return _msg('Please choose a valid job posting.', 400, 'JOB_REQUIRED', errors={'jobId': 'Select a job.'})
+    status = _status_choice(body)
+    if status is None:
+        return _msg('Choose "new" or "screening" as the starting status.', 400, 'INVALID_STATUS')
+
+    s = get_settings()
+    questions = job_questions(job, s)
+    optional_qs = [dict(q, required=False) for q in questions]
+    clean, errors = validate_application(body, optional_qs)
+
+    raw_resume = body.get('resume')
+    raw_bytes, mime, rname = b'', '', ''
+    if isinstance(raw_resume, dict) and raw_resume.get('data'):
+        raw_bytes, mime, rname, rerr = check_resume(raw_resume)
+        if rerr:
+            errors['resume'] = rerr
+
+    if errors:
+        first = next(iter(errors.values()))
+        return _msg(first if len(errors) == 1 else 'Please fix the highlighted fields.',
+                    400, 'VALIDATION_FAILED', errors=errors)
+
+    if not _bool(body.get('createAnyway')):
+        dups = _dup_rows(job, clean.get('email'), clean.get('phone'))
+        if dups:
+            return _msg('This candidate already has an open application for this job.', 409,
+                        'DUPLICATE_APPLICATION', matches=dups)
+
+    src = str(body.get('source') or 'manual').strip().lower()
+    if src not in ('manual', 'referral'):
+        src = 'manual'
+    detail = clean_text(body.get('sourceDetail'), 255)[:255]
+    sha = hashlib.sha256(raw_bytes).hexdigest() if raw_bytes else ''
+    b64_data = base64.b64encode(raw_bytes).decode('ascii') if raw_bytes else ''
+
+    with transaction.atomic():
+        app = JobApplication.objects.create(
+            job=job,
+            resume_name=rname,
+            resume_mime=mime,
+            resume_data=b64_data,
+            resume_sha256=sha,
+            source=src,
+            source_detail=detail,
+            status=status,
+            consent=bool(body.get('consent', True)),
+            reviewed_by=email,
+            **clean,
+        )
+        JobPost.objects.filter(pk=job.pk).update(applicants=F('applicants') + 1)
+        from .ats import apply_screening
+        apply_screening(app, questions)
+    ack = send_confirmation(app, actor=email) if _bool(body.get('sendAck')) else None
+    _audit('careers.manual_add', app, request, email, {'source': src, 'sourceDetail': detail, 'status': status})
+    d = app_detail(app, user)
+    d['ack'] = ack
+    return Response(d, status=201)
+
+
+@api_view(['POST'])
+def recruit_resume_bank_send_to_job(request, pk):
+    """POST recruit/resume-bank/<pk>/send-to-job  body {jobId, status ('new' | 'screening'), createAnyway}.
+    Creates a manual application (source_detail 'Resume Bank') from a Resume Bank entry. The entry is not changed.
+    Same duplicate rule as manual create. Returns 201 {ok, id, reference, status, jobId}."""
+    email, user, err = _require(request, EDIT)
+    if err:
+        return err
+    from api import region as regions
+    entry = regions.scope(ResumeBankEntry.objects.filter(pk=pk), request).first()
+    if not entry:
+        return _msg('Resume not found.', 404, 'NOT_FOUND')
+    body = request.data if isinstance(request.data, dict) else {}
+    job_id = _to_int(body.get('jobId'), 0)
+    job = regions.scope(JobPost.objects.filter(pk=job_id), request).first() if job_id else None
+    if not job:
+        return _msg('Please choose a valid job posting.', 400, 'JOB_REQUIRED')
+    status = _status_choice(body)
+    if status is None:
+        return _msg('Choose "new" or "screening" as the starting status.', 400, 'INVALID_STATUS')
+    addr = (entry.email or '').strip()
+    if not addr:
+        return _msg('This resume has no email address, so it cannot be sent to a job.', 400, 'EMAIL_REQUIRED')
+    if not _bool(body.get('createAnyway')):
+        dups = _dup_rows(job, addr, entry.phone)
+        if dups:
+            return _msg('This candidate already has an open application for this job.', 409,
+                        'DUPLICATE_APPLICATION', matches=dups)
+
+    resume_data, sha = '', ''
+    if entry.resume_has_file and entry.resume_file_data:
+        try:
+            sha = hashlib.sha256(base64.b64decode(entry.resume_file_data)).hexdigest()
+            resume_data = entry.resume_file_data
+        except (ValueError, TypeError):
+            pass
+    has_file = bool(resume_data)
+    s = get_settings()
+    questions = job_questions(job, s)
+    with transaction.atomic():
+        app = JobApplication.objects.create(
+            job=job,
+            full_name=((entry.name or '').strip() or addr)[:200],
+            email=addr[:255],
+            phone=(entry.phone or '')[:40],
+            location=(entry.location or '')[:200],
+            linkedin_url='',
+            resume_name=(entry.resume_file_name or '')[:255] if has_file else '',
+            resume_mime=(entry.resume_file_mime or '')[:100] if has_file else '',
+            resume_data=resume_data,
+            resume_sha256=sha,
+            source='manual',
+            source_detail='Resume Bank',
+            status=status,
+            consent=False,            # no privacy consent is recorded for bank entries
+            reviewed_by=email,
+        )
+        JobPost.objects.filter(pk=job.pk).update(applicants=F('applicants') + 1)
+        from .ats import apply_screening
+        apply_screening(app, questions)
+    _audit('careers.resume_bank_send', app, request, email,
+           {'source': 'manual', 'sourceDetail': 'Resume Bank', 'status': status, 'resumeBankId': entry.id})
+    return Response({'ok': True, 'id': app.id, 'reference': f'APP-{app.id:06d}', 'status': status,
+                     'jobId': job.id}, status=201)
+
+
+@api_view(['GET', 'POST'])
+def recruit_applications(request):
+    if request.method == 'POST':
+        return _manual_create(request)
+    email, user, job_ids, err = _view_access(request)
+    if err:
+        return err
+    base = _list_qs(request.query_params, request, job_ids)
     counts = {r['status']: r['n'] for r in base.values('status').annotate(n=Count('id'))}
-    qs = base
-    status = str(request.query_params.get('status') or '').strip().lower()
-    if status == 'open':
-        qs = qs.filter(status__in=OPEN_STATUSES)
-    elif status:
-        qs = qs.filter(status=status)
+    qs = _status_qs(base, request.query_params)
     total = qs.count()
     page = max(_to_int(request.query_params.get('page'), 1), 1)
     size = min(max(_to_int(request.query_params.get('pageSize'), 50), 1), 200)
-    rows = list(qs.order_by('-created_at', '-id')[(page - 1) * size: page * size])
+    sort = str(request.query_params.get('sort') or 'newest').strip().lower()
+    if sort not in SORTS:
+        sort = 'newest'
+    rows = list(_sorted_qs(qs, sort)[(page - 1) * size: page * size])
+    scores = _score_map(rows)
     from . import ats
     blind = request.query_params.get('blind') == '1'
-    dups = {} if blind else ats.duplicate_counts(rows)
+    dups = {} if blind else ats.duplicate_summary(rows)
     items = []
     for a in rows:
         d = app_row(a)
-        d['duplicates'] = dups.get(a.id, 0)
+        d['score'] = scores.get(a.resume_score_id) if a.resume_score_id else None
+        info = dups.get(a.id, {'total': 0, 'sameJob': 0, 'otherJobs': 0})
+        d['duplicates'] = info['total']
+        d['duplicateSameJob'] = info['sameJob']
+        d['duplicateOtherJobs'] = info['otherJobs']
         items.append(ats.mask_row(d) if blind else d)
-    return Response({'items': items, 'total': total, 'page': page, 'pageSize': size, 'blind': blind,
+    return Response({'items': items, 'total': total, 'page': page, 'pageSize': size, 'blind': blind, 'sort': sort,
+                     'canEdit': False if job_ids is not None else _can(user, EDIT),
                      'counts': {k: counts.get(k, 0) for k in STATUSES}})
+
+
+# ---------------------------------------------------------------------------
+# referrals, status tokens, mentions
+# ---------------------------------------------------------------------------
+REF_RE = re.compile(r'^r[0-9a-f]{10}$')
+_UTM_STRIP = re.compile(r'[^A-Za-z0-9_.\-]')
+
+
+MENTION_RE = re.compile(r'(?<![\w@.])@([A-Za-z0-9._+\-]+(?:@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+)?)')
+
+
+def _resolve_mentions(text):
+    """Recruiter emails named in the text as @name or @name@domain (case-insensitive)."""
+    from api.payroll_ext.security import has_perm
+    out = []
+    for t in sorted({m.lower() for m in MENTION_RE.findall(text or '')}):
+        if '@' in t:
+            cands = AppUser.objects.filter(status='active', email__iexact=t)
+        else:
+            cands = AppUser.objects.filter(status='active', email__istartswith=t + '@')
+        for u in cands[:5]:
+            em = u.email.lower()
+            if ('@' in t and em != t) or ('@' not in t and em.split('@')[0] != t):
+                continue
+            if has_perm(u, VIEW) and em not in out:
+                out.append(em)
+            break
+    return out
+
+
+def _notes_payload(app, limit=50):
+    rows = ApplicationNote.objects.filter(application=app).order_by('-created_at', '-id')[:limit]
+    return [{'id': n.id, 'author': n.author_email, 'body': n.body, 'mentions': n.mentions or [],
+             'createdAt': _iso(n.created_at)} for n in rows]
+
+
+def _referrer_name(source_detail):
+    if str(source_detail or '').startswith('ref:'):
+        u = resolve_referrer(str(source_detail)[4:])
+        return (u.full_name or u.email) if u else ''
+    return ''
+
+
+def _referer_query(request):
+    """Query-string values of the page the form was on (Referer), e.g. utm_source / ref."""
+    try:
+        ref = request.META.get('HTTP_REFERER', '')
+        q = urlsplit(ref).query if ref else ''
+        return {k: v[0] for k, v in parse_qs(q).items() if v}
+    except ValueError:
+        return {}
+
+
+@api_view(['GET'])
+def recruit_applications_export(request):
+    """CSV of the applications matching the list filters (max 5000 rows).
+    Cells that start with = + - @ are prefixed with ' (spreadsheet formula injection)."""
+    email, user, job_ids, err = _view_access(request)
+    if err:
+        return err
+    qs = _status_qs(_list_qs(request.query_params, request, job_ids), request.query_params)
+    rows = list(qs.order_by('-created_at', '-id')[:EXPORT_MAX])
+    scores = _score_map(rows)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(EXPORT_COLUMNS)
+    for a in rows:
+        cells = [f'APP-{a.id:06d}', a.full_name, a.email, a.phone, a.job.code if a.job_id else '',
+                 a.job.title if a.job_id else '', a.status, a.source, a.source_detail,
+                 scores.get(a.resume_score_id) if a.resume_score_id else '',
+                 'yes' if a.knockouts else 'no', _iso(a.created_at) or '']
+        w.writerow([_csv_cell(c) for c in cells])
+    from api.payroll_ext.security import audit
+    audit('careers.export', 'job_application', 'export', request=request, email=email,
+          changes={'rows': len(rows), 'capped': len(rows) >= EXPORT_MAX})
+    resp = HttpResponse(buf.getvalue(), content_type='text/csv; charset=utf-8')
+    resp['Content-Disposition'] = f'attachment; filename="applications-{local_now().strftime("%Y%m%d")}.csv"'
+    resp['Cache-Control'] = 'no-store'
+    resp['X-Content-Type-Options'] = 'nosniff'
+    return resp
+
+
+EXPORT_COLUMNS =['reference', 'full_name', 'email', 'phone', 'job_code', 'job_title', 'status', 'source',
+                  'source_detail', 'score', 'knocked_out', 'created_at']
+
+
+def _csv_cell(v):
+    s = '' if v is None else str(v)
+    if s[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + s
+    return s
 
 
 @api_view(['GET'])
 def recruit_meta(request):
-    email, user, err = _require(request, VIEW)
+    email, user, job_ids, err = _view_access(request)
     if err:
         return err
     from api import region as regions
-    job_ids = set(regions.scope(JobApplication.objects.all(), request, 'job__region')
-                  .values_list('job_id', flat=True).distinct())
-    jobs = regions.scope(JobPost.objects.filter(Q(status__iexact='Active') | Q(pk__in=job_ids)), request).order_by('title')
+    full = job_ids is None
+    if full:
+        app_job_ids = set(regions.scope(JobApplication.objects.all(), request, 'job__region')
+                          .values_list('job_id', flat=True).distinct())
+        jobs = regions.scope(JobPost.objects.filter(Q(status__iexact='Active') | Q(pk__in=app_job_ids)), request).order_by('title')
+    else:
+        jobs = JobPost.objects.filter(pk__in=job_ids).order_by('title')
     return Response({
         'jobs': [{'id': j.id, 'code': j.code, 'title': j.title, 'status': j.status} for j in jobs],
         'statuses': STATUSES, 'sources': list(SOURCES), 'transitions': TRANSITIONS,
-        'canEdit': _can(user, EDIT), 'canOnboard': _can(user, EDIT) and _can(user, 'onboarding.create'),
-        'canOffer': _can(user, 'offer.manage'),
+        'canEdit': full and _can(user, EDIT), 'canOnboard': full and _can(user, EDIT) and _can(user, 'onboarding.create'),
+        'canOffer': full and _can(user, 'offer.manage'), 'hiringManagerOnly': not full,
         'blindByDefault': __import__('hrms_plus.ats', fromlist=['get_settings']).get_settings()['blindByDefault'],
         'publicBase': public_base(request),
     })
@@ -1220,6 +1725,9 @@ def app_detail(app, user=None):
     oc = OnboardingCandidate.objects.filter(email__iexact=app.email, is_deleted=False).first()
     d['onboarding'] = {'id': oc.id, 'code': oc.candidate_code, 'status': oc.status} if oc else None
     d['confirmation'] = confirmation_status(app)
+    d['notes'] = _notes_payload(app)
+    d['statusPath'] = f'/careers/status/{app.status_token}' if app.status_token else ''
+    d['referrerName'] = _referrer_name(app.source_detail)
     return d
 
 
@@ -1234,16 +1742,31 @@ def _get_app(pk, request=None):
 @api_view(['GET', 'PATCH'])
 def recruit_application_detail(request, pk):
     if request.method == 'GET':
-        email, user, err = _require(request, VIEW)
+        email, user, job_ids, err = _view_access(request)
         if err:
             return err
         app = _get_app(pk, request)
-        if not app:
+        if not app or (job_ids is not None and app.job_id not in job_ids):
             return _msg('Application not found.', 404, 'NOT_FOUND')
+        ensure_status_token(app)                       # legacy rows get their tracker link on first read
         d = app_detail(app, user)
+        d['canEdit'] = job_ids is None and _can(user, EDIT)
+        if job_ids is not None:
+            d['notes'] = []                            # internal recruiter notes stay with recruiters
         if request.query_params.get('blind') == '1':
             from .ats import mask_row
             d = mask_row(d)
+        elif job_ids is not None:
+            # A hiring manager sees the application itself, not other candidates' records.
+            d.update({'duplicates': 0, 'duplicateSameJob': 0, 'duplicateOtherJobs': 0, 'duplicateMatches': []})
+        else:
+            from .ats import duplicate_matches
+            matches = duplicate_matches(app)
+            same_cnt = sum(1 for m in matches if m['sameJob'])
+            d['duplicates'] = len(matches)
+            d['duplicateSameJob'] = same_cnt
+            d['duplicateOtherJobs'] = len(matches) - same_cnt
+            d['duplicateMatches'] = matches
         return Response(d)
 
     email, user, err = _require(request, EDIT)
@@ -1269,16 +1792,17 @@ def recruit_application_detail(request, pk):
     app.reviewed_by = email
     app.save(update_fields=['status', 'stage_note', 'reviewed_by', 'updated_at'])
     _audit('careers.status', app, request, email, {'from': old, 'to': new}, note)
+    notify_referrer(app, new)
     return Response(app_detail(app, user))
 
 
 @api_view(['GET'])
 def recruit_application_resume(request, pk):
-    email, user, err = _require(request, VIEW)
+    email, user, job_ids, err = _view_access(request)
     if err:
         return err
     app = _get_app(pk, request)
-    if not app or not app.resume_data:
+    if not app or not app.resume_data or (job_ids is not None and app.job_id not in job_ids):
         return _msg('Resume not found.', 404, 'NOT_FOUND')
     try:
         raw = base64.b64decode(app.resume_data)
@@ -1314,33 +1838,38 @@ def recruit_application_resend_confirmation(request, pk):
     return Response({'ok': True, 'confirmation': confirmation_status(app)})
 
 
-@api_view(['POST'])
-def recruit_application_score(request, pk):
+class ScoringError(Exception):
+    """A scoring outcome the caller maps to an HTTP answer (or logs, for auto-scoring)."""
+
+    def __init__(self, code, message, status, **extra):
+        super().__init__(message)
+        self.code, self.message, self.status, self.extra = code, message, status, extra
+
+
+def score_application(app, actor=''):
     """Score the resume against the job with the Resume Scoring engine
-    (api.ai.score_resume_ai; keyword heuristic if the model is down) and save
-    it as an api.ResumeScore row, like the Resume Scoring page does."""
-    email, user, err = _require(request, EDIT)
-    if err:
-        return err
-    app = _get_app(pk, request)
-    if not app or not app.resume_data:
-        return _msg('This application has no resume to score.', 404, 'NOT_FOUND')
+    (api.ai.score_resume_ai; keyword heuristic if the model is down) and save it
+    as an api.ResumeScore row, like the Resume Scoring page does. Used by the
+    recruiter endpoint and by the background auto-score after an apply.
+    Returns the saved score dict; raises ScoringError."""
+    if not app.resume_data:
+        raise ScoringError('NOT_FOUND', 'This application has no resume to score.', 404)
     from api import ai
     from api.serializers import ResumeScoreSerializer
     from api.views import _save_resume
     raw = base64.b64decode(app.resume_data)
     text = extract_text(raw, app.resume_mime).strip()
     if len(text) < 20:
-        return _msg('No readable text was found in this resume (it may be a scanned image).', 422, 'NO_TEXT')
+        raise ScoringError('NO_TEXT', 'No readable text was found in this resume (it may be a scanned image).', 422)
     job = app.job
     try:
         result = ai.score_resume_ai(resume_text=text, jd_text=job.description or '', candidate_name=app.full_name,
                                     role=job.title)
     except ai.AIUnavailable as exc:
-        return _msg(exc.message, 503, 'AI_UNAVAILABLE')
+        raise ScoringError('AI_UNAVAILABLE', exc.message, 503)
     except Exception as exc:
-        logger.exception('careers: scoring failed for %s', pk)
-        return _msg(f'Scoring failed: {exc}', 502, 'SCORING_FAILED')
+        logger.exception('careers: scoring failed for APP-%06d', app.id)
+        raise ScoringError('SCORING_FAILED', f'Scoring failed: {exc}', 502)
     initials = ''.join(p[0] for p in app.full_name.split()[:2]).upper()[:10]
     payload = {
         'name': app.full_name, 'initials': initials, 'role': job.title,
@@ -1354,11 +1883,27 @@ def recruit_application_score(request, pk):
     }
     ser = ResumeScoreSerializer(data=payload)
     if not ser.is_valid():
-        return _msg('The score could not be saved.', 400, 'SCORE_INVALID', errors=ser.errors)
-    data, _created = _save_resume(ser, getattr(job, 'region', '') or '', email or '')
+        raise ScoringError('SCORE_INVALID', 'The score could not be saved.', 400, errors=ser.errors)
+    data, _created = _save_resume(ser, getattr(job, 'region', '') or '', actor or '')
     app.resume_score_id = data.get('id')
     app.save(update_fields=['resume_score_id', 'updated_at'])
-    _audit('careers.score', app, request, email, {'score': payload['score'], 'resumeScoreId': app.resume_score_id})
+    return {'score': payload['score'], 'resumeScoreId': app.resume_score_id}
+
+
+@api_view(['POST'])
+def recruit_application_score(request, pk):
+    """Score the resume (see score_application) and audit it."""
+    email, user, err = _require(request, EDIT)
+    if err:
+        return err
+    app = _get_app(pk, request)
+    if not app:
+        return _msg('This application has no resume to score.', 404, 'NOT_FOUND')
+    try:
+        res = score_application(app, email or '')
+    except ScoringError as exc:
+        return _msg(exc.message, exc.status, exc.code, **exc.extra)
+    _audit('careers.score', app, request, email, {'score': res['score'], 'resumeScoreId': res['resumeScoreId']})
     return Response(app_detail(app, user))
 
 
@@ -1441,3 +1986,196 @@ def recruit_careers_settings(request):
     base = public_base(request)
     return Response({'settings': s, 'customFields': custom_field_options(), 'canEdit': _can(user, EDIT),
                      'urls': {'base': base, 'careers': base + '/careers', 'widget': base + '/careers/widget.js'}})
+
+
+# ---------------------------------------------------------------------------
+# bulk moves, internal notes, resume bank, requisition matches, referral links
+# ---------------------------------------------------------------------------
+BULK_MAX = 200
+BULK_ACTIONS = {'screening': 'screening', 'reject': 'rejected'}
+
+
+@api_view(['POST'])
+def recruit_applications_bulk(request):
+    """{ids, action: 'screening' | 'reject', note}. Same TRANSITIONS rules as the
+    detail PATCH; one shared note for every rejected row. Rows outside the
+    caller's region (or in a state that cannot move) are reported as errors."""
+    email, user, err = _require(request, EDIT)
+    if err:
+        return err
+    body = request.data if isinstance(request.data, dict) else {}
+    ids = []
+    for v in (body.get('ids') if isinstance(body.get('ids'), list) else []):
+        i = _to_int(v, 0)
+        if i > 0 and i not in ids:
+            ids.append(i)
+    if not ids:
+        return _msg('Select at least one application.', 400, 'NO_IDS')
+    if len(ids) > BULK_MAX:
+        return _msg(f'Select at most {BULK_MAX} applications at a time.', 400, 'TOO_MANY')
+    action = str(body.get('action') or '').strip().lower()
+    if action not in BULK_ACTIONS:
+        return _msg('Choose a valid bulk action.', 400, 'INVALID_ACTION')
+    new = BULK_ACTIONS[action]
+    note = clean_text(body.get('note'), 2000, multiline=True)[:2000]
+    if new == 'rejected' and len(note) < 3:
+        return _msg('Add a short note explaining the rejection.', 400, 'NOTE_REQUIRED')
+    results, updated = [], 0
+    for pk in ids:
+        app = _get_app(pk, request)
+        if not app:
+            results.append({'id': pk, 'ok': False, 'error': 'Application not found or outside your region.'})
+            continue
+        if new not in TRANSITIONS.get(app.status, []):
+            results.append({'id': pk, 'ok': False,
+                            'error': f'An application in "{app.status}" cannot move to "{new}".'})
+            continue
+        old = app.status
+        app.status = new
+        if note:
+            app.stage_note = note
+        app.reviewed_by = email
+        app.save(update_fields=['status', 'stage_note', 'reviewed_by', 'updated_at'])
+        _audit('careers.status', app, request, email, {'from': old, 'to': new, 'bulk': True}, note)
+        results.append({'id': pk, 'ok': True})
+        updated += 1
+    return Response({'results': results, 'updated': updated, 'status': new})
+
+
+MENTION_LIMIT = 2000
+
+
+@api_view(['GET', 'POST'])
+def recruit_application_notes(request, pk):
+    """Internal notes on an application (never change its status). @mentions of
+    recruiters get an in-app notification with a link to the application."""
+    email, user, err = _require(request, EDIT)
+    if err:
+        return err
+    app = _get_app(pk, request)
+    if not app:
+        return _msg('Application not found.', 404, 'NOT_FOUND')
+    if request.method == 'GET':
+        return Response({'notes': _notes_payload(app)})
+    body = request.data if isinstance(request.data, dict) else {}
+    text = clean_text(body.get('body'), MENTION_LIMIT, multiline=True)
+    if not text:
+        return _msg('Write a note first.', 400, 'NOTE_REQUIRED')
+    if len(text) > MENTION_LIMIT:
+        return _msg(f'Notes must be {MENTION_LIMIT:,} characters or fewer.', 400, 'NOTE_TOO_LONG')
+    mentions = _resolve_mentions(text)
+    note = ApplicationNote.objects.create(application=app, author_email=email or '', body=text, mentions=mentions)
+    from api.views import create_notification
+    ref = f'APP-{app.id:06d}'
+    for em in mentions:
+        if em == (email or '').lower():
+            continue
+        try:
+            create_notification(em, f'{email} mentioned you on {ref}', text[:200], 'info',
+                                f'/recruit/applications/{app.id}')
+        except Exception:
+            logger.exception('careers: mention notification failed for %s', ref)
+    _audit('careers.note', app, request, email, {'mentions': len(mentions)})
+    return Response({'ok': True, 'notes': _notes_payload(app),
+                      'note': {'id': note.id, 'author': note.author_email, 'body': note.body,
+                               'mentions': mentions, 'createdAt': _iso(note.created_at)}}, status=201)
+
+
+@api_view(['POST'])
+def recruit_application_resume_bank(request, pk):
+    """Copy an applicant's resume into the Resume Bank. Idempotent per application."""
+    email, user, err = _require(request, EDIT)
+    if err:
+        return err
+    app = _get_app(pk, request)
+    if not app:
+        return _msg('Application not found.', 404, 'NOT_FOUND')
+    from api.models import ResumeBankEntry, ResumeScore
+    source = f'Application APP-{app.id:06d}'
+    existing = ResumeBankEntry.objects.filter(source=source).order_by('id').first()
+    if existing:
+        return Response({'ok': True, 'created': False, 'entryId': existing.id})
+    job = app.job
+    tech = job.title or ''
+    if app.resume_score_id:
+        rs = ResumeScore.objects.filter(pk=app.resume_score_id).only('skills').first()
+        skills = [str(s).strip() for s in (rs.skills or []) if str(s).strip()][:8] if rs and isinstance(rs.skills, list) else []
+        if skills:
+            tech = ', '.join(skills)
+    entry = ResumeBankEntry.objects.create(
+        name=app.full_name[:255], email=app.email[:255], phone=app.phone[:60], location=app.location[:500],
+        technology=tech[:1000], experience='', source=source[:120], status='Available', notes='',
+        resume_file_name=app.resume_name[:255], resume_file_mime=app.resume_mime[:100],
+        resume_file_data=app.resume_data or '', resume_has_file=bool(app.resume_data),
+        region=(getattr(job, 'region', '') or '')[:10], created_by=email or '')
+    _audit('careers.resume_bank', app, request, email, {'entryId': entry.id})
+    return Response({'ok': True, 'created': True, 'entryId': entry.id}, status=201)
+
+
+MATCH_STOP = {'with', 'from', 'that', 'this', 'will', 'have', 'your', 'about', 'years', 'role', 'team', 'work',
+              'working', 'their', 'there', 'which', 'when', 'where', 'senior', 'junior', 'lead', 'level', 'other',
+              'more', 'must', 'good', 'best', 'through', 'across', 'hiring', 'job', 'position', 'staff'}
+MATCH_LIMIT = 25
+
+
+def _keywords(text):
+    out = []
+    for w in re.findall(r'[a-z0-9+#]+', str(text or '').lower()):
+        if len(w) > 3 and w not in MATCH_STOP and w not in out:
+            out.append(w)
+    return out[:12]
+
+
+@api_view(['GET'])
+def recruit_job_matches(request, job_id):
+    """Candidates worth a look for this requisition: Resume Bank entries whose
+    skills / name / location share a keyword with the job title, and past
+    rejected / withdrawn / hired applicants for similar roles. Current applicants
+    to this job are excluded. Region-scoped; blind=1 masks names and emails."""
+    email, user, err = _require(request, VIEW)
+    if err:
+        return err
+    from api import region as regions
+    from api.models import ResumeBankEntry
+    job = regions.scope(JobPost.objects.filter(pk=job_id), request).first()
+    if not job:
+        return _msg('Job not found.', 404, 'NOT_FOUND')
+    blind = request.query_params.get('blind') == '1'
+    kws = _keywords(job.title)
+    current = {(e or '').lower() for e in JobApplication.objects.filter(job=job).values_list('email', flat=True)}
+    if not kws:
+        return Response({'bank': [], 'applicants': [], 'keywords': [], 'blind': blind})
+    bank_q = Q()
+    for kw in kws:
+        bank_q |= Q(technology__icontains=kw) | Q(name__icontains=kw) | Q(location__icontains=kw)
+    bank = []
+    for e in regions.scope(ResumeBankEntry.objects.filter(bank_q), request, 'region').order_by('-updated_at', '-id')[:300]:
+        text = ' '.join([e.technology or '', e.name or '', e.location or '']).lower()
+        hit = [k for k in kws if k in text]
+        if not hit or (e.email or '').lower() in current:
+            continue
+        bank.append({'id': e.id, 'name': f'Candidate #{e.id}' if blind else e.name,
+                     'email': '' if blind else e.email, 'technology': e.technology,
+                     'status': e.status, 'reason': 'Skills match: ' + ', '.join(hit)})
+        if len(bank) >= MATCH_LIMIT:
+            break
+    app_q = Q()
+    for kw in kws:
+        app_q |= Q(job__title__icontains=kw)
+    applicants = []
+    past = regions.scope(JobApplication.objects.select_related('job')
+                         .filter(app_q, status__in=('rejected', 'withdrawn', 'hired')).exclude(job=job),
+                         request, 'job__region').order_by('-created_at', '-id')[:300]
+    for a in past:
+        hit = [k for k in kws if k in (a.job.title or '').lower()]
+        if not hit or (a.email or '').lower() in current:
+            continue
+        applicants.append({'id': a.id, 'reference': f'APP-{a.id:06d}',
+                           'name': f'Candidate #{a.id}' if blind else a.full_name,
+                           'email': '' if blind else a.email, 'jobTitle': a.job.title, 'status': a.status,
+                           'reason': 'Applied for a similar role: ' + ', '.join(hit)})
+        if len(applicants) >= MATCH_LIMIT:
+            break
+    return Response({'bank': bank, 'applicants': applicants, 'keywords': kws, 'blind': blind})
+
+

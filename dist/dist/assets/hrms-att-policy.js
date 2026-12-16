@@ -104,6 +104,10 @@
       '.ap-hint{font-size:11.5px;color:var(--text3);margin-top:4px;line-height:1.45}',
       '.ap-check{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer;user-select:none}',
       '.ap-chips{display:flex;flex-wrap:wrap;gap:6px}',
+      '.ap-seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg3)}',
+      '.ap-seg button{background:transparent;border:none;border-right:1px solid var(--border);padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;color:var(--text2);cursor:pointer}',
+      '.ap-seg button:last-child{border-right:none}',
+      '.ap-seg button[aria-pressed="true"]{background:var(--accent);color:#fff}',
       '.ap-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--bg3);border:1px solid var(--border);font-size:12px;color:var(--text2);cursor:pointer;font-family:inherit}',
       '.ap-chip.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}',
       '.ap-chip i{font-style:normal;font-weight:700;font-size:11px}',
@@ -184,10 +188,13 @@
       ['regularize_within_days', 'Regularize missed punches within (days)', 'num', 'Deadline for flagged days; 0 = the missed-punch policy setting.']
     ],
     overtime: [
+      ['overtime_basis', 'Overtime calculation rule', 'otbasis', ''],
       ['overtime_after_minutes', 'Overtime after (minutes worked)', 'numnull', 'Blank = the shift setting.'],
+      ['overtime_grace_minutes', 'Extra-work buffer before overtime (minutes)', 'num', 'First N extra minutes past shift/threshold do not earn overtime (e.g. 60 = 1h buffer).'],
       ['overtime_daily_cap_minutes', 'Daily overtime cap (minutes)', 'num', ''],
       ['overtime_weekly_cap_minutes', 'Weekly overtime cap (minutes)', 'num', ''],
       ['overtime_requires_approval', 'Overtime needs approval', 'bool', ''],
+      ['overtime_manual_submit', 'Require manual submission by employee', 'bool', 'When checked, overtime stays in Draft after check-out until the employee submits it to their manager (never auto-submitted or auto-approved).'],
       ['comp_off_enabled', 'Comp-off for weekend / holiday work', 'bool', ''],
       ['comp_off_half_day_minutes', 'Comp-off ½ day after (minutes)', 'num', ''],
       ['comp_off_full_day_minutes', 'Comp-off full day after (minutes)', 'num', ''],
@@ -284,11 +291,31 @@
   }
 
   /* ── render: editor ──────────────────────────────────────────────────── */
+  var OT_BASIS_HINT = {
+    auto: 'Default: counts time worked after shift end if "Overtime after" is blank; uses daily worked minutes when "Overtime after" is set.',
+    after_shift: 'Case A (Shift end): counts time worked after the scheduled shift end (e.g. 10 AM – 7 PM on 9–6 shift gives 1h OT).',
+    worked_hours: 'Case B (Worked hours): counts worked minutes beyond the daily threshold (10 AM – 7 PM on 9h threshold gives 0h OT).',
+    both: 'Combined (Strict): requires BOTH full daily hours AND time after shift end — late arrivals must make up missed hours first, and early arrivals before shift start do not create OT.'
+  };
   function fieldHtml(f, def) {
     var k = def[0], label = def[1], type = def[2], hint = def[3], v = f[k], ro = canManage() ? '' : ' disabled';
-    var h = '<div class="ap-field' + (type === 'area' || type === 'leaves' ? ' ap-wide' : '') + '">';
+    var h = '<div class="ap-field' + (type === 'area' || type === 'leaves' || type === 'otbasis' ? ' ap-wide' : '') + '">';
     if (type === 'bool') {
       h += '<label class="ap-check" style="text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:var(--text)"><input type="checkbox" data-f="' + k + '"' + (v ? ' checked' : '') + ro + '> ' + esc(label) + '</label>';
+    } else if (type === 'otbasis') {
+      var curBasis = v || 'auto';
+      var opts = (S.opts && S.opts.overtimeBases) || [
+        { value: 'auto', label: 'Auto (default)' },
+        { value: 'after_shift', label: 'Shift end' },
+        { value: 'worked_hours', label: 'Worked hours' },
+        { value: 'both', label: 'Both (strict)' }
+      ];
+      h += '<label>' + esc(label) + '</label><div class="ap-seg" role="group" aria-label="' + esc(label) + '">' +
+        opts.map(function (o) {
+          var on = o.value === curBasis;
+          return '<button type="button" data-act="otbasis" data-v="' + esc(o.value) + '" aria-pressed="' + on + '"' + ro + '>' + esc(o.label) + '</button>';
+        }).join('') + '</div>';
+      hint = OT_BASIS_HINT[curBasis] || '';
     } else {
       h += '<label>' + esc(label) + '</label>';
       if (type === 'area') h += '<textarea class="input-field" rows="2" data-f="' + k + '"' + ro + '>' + esc(v || '') + '</textarea>';
@@ -492,6 +519,11 @@
       var lv = t.getAttribute('data-v'), la = S.form.penalty_leave_types || [], li = la.indexOf(lv);
       if (li >= 0) la.splice(li, 1); else la.push(lv);
       S.form.penalty_leave_types = la; paintPanel(); return;
+    }
+    if (act === 'otbasis') {
+      readForm();
+      S.form.overtime_basis = t.getAttribute('data-v') || 'auto';
+      paintPanel(); return;
     }
     if (act === 'preview') {
       readForm();

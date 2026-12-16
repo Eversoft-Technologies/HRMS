@@ -207,6 +207,8 @@
       '.kpi-fd-pd input{accent-color:var(--accent,#6366f1);width:15px;height:15px}',
       '.kpi-fd-fl{font-size:12px;font-weight:600;color:var(--text2,#666);margin:10px 0 5px}',
       '.kpi-fd-sel{width:100%;background:var(--bg2,#f8fafc);border:1px solid var(--border,#e5e7eb);border-radius:8px;color:var(--text1,#111);font:inherit;font-size:13px;padding:9px 11px}',
+      '.kpi-fd-sel,.kpi-fd-btn:not(.primary){transition:border-color .15s ease,box-shadow .15s ease}',
+      '@media(hover:hover){.kpi-fd-sel:hover,.kpi-fd-btn:not(.primary):hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--border2,#c1c3c5)) !important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--accent) 28%,transparent) !important}}',
       '.kpi-fd-f{display:flex;gap:10px;padding:16px 22px;border-top:1px solid var(--border,#e5e7eb)}',
       '.kpi-fd-btn{flex:1;text-align:center;border-radius:9px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;border:1px solid var(--border,#e5e7eb);background:var(--bg2,#f8fafc);color:var(--text1,#111)}',
       '.kpi-fd-btn.primary{background:var(--accent,#6366f1);color:#fff;border-color:var(--accent,#6366f1)}',
@@ -308,6 +310,30 @@
       '.kpi-loading{display:flex;align-items:center;justify-content:center;height:240px;color:var(--text3,#888);font-size:14px;font-weight:500}',
       /* empty */
       '.kpi-empty{text-align:center;color:var(--text3,#888);font-size:14px;padding:48px 0}',
+      '.kpi-funnel{display:flex;flex-direction:column;gap:14px}',
+      '.kpi-fnote{font-size:12px;color:var(--text3,#888)}',
+      '.kpi-fsec{border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:12px 14px;background:var(--card,#fff)}',
+      '.kpi-fsec-h{font-weight:700;font-size:13px;margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+      '.kpi-fhint{font-weight:400;font-size:11px;color:var(--text3,#888)}',
+      '.kpi-frows{display:flex;flex-direction:column;gap:8px}',
+      '.kpi-frow{display:grid;grid-template-columns:170px 1fr 70px 110px;align-items:center;gap:10px;font-size:12.5px}',
+      '.kpi-fmuted{opacity:.7}',
+      '.kpi-flabel{color:var(--text2,#555)}',
+      '.kpi-fval{font-weight:700;text-align:right}',
+      '.kpi-fsub{font-size:11px;color:var(--text3,#888)}',
+      '.kpi-fbar{height:8px;border-radius:4px;background:var(--border,#e5e7eb);overflow:hidden}',
+      '.kpi-fbar-fill{height:100%;background:var(--accent,#6366f1);border-radius:4px}',
+      '.kpi-fbar-conv,.kpi-fbar-hire{background:#10b981}',
+      '.kpi-fbar-sm{width:120px;display:inline-block;vertical-align:middle}',
+      '.kpi-fbadge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--border,#e5e7eb);color:var(--text2,#555)}',
+      '.kpi-fbadge-warn{background:#fee2e2;color:#b91c1c}',
+      '.kpi-fchips{display:flex;gap:6px;margin-bottom:8px}',
+      '.kpi-fchip{font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--border,#e5e7eb);background:transparent;cursor:pointer;color:var(--text2,#555)}',
+      '.kpi-fchip.active{border-color:var(--accent,#6366f1);color:var(--accent,#6366f1);font-weight:700}',
+      '.kpi-ftable{width:100%;border-collapse:collapse;font-size:12.5px}',
+      '.kpi-ftable th,.kpi-ftable td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border,#e5e7eb)}',
+      '.kpi-ftable th{font-size:11px;color:var(--text3,#888);font-weight:600}',
+      '.kpi-fnum{text-align:right;font-variant-numeric:tabular-nums}',
       /* layout and grid wrappers */
       '.kpi-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}',
       '@media(max-width:1100px){.kpi-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}',
@@ -426,6 +452,7 @@
     var t = [
       ['overview',  '📊 Overview'],
       ['pipeline',  '🔄 Pipeline'],
+      ['funnel',    '🧭 Funnel & Sources'],
       ['resumes',   '📄 Resume Scoring'],
       ['recordings','🎥 Recordings'],
       ['trends',    '📈 Trends'],
@@ -618,6 +645,11 @@
 
         updateToolbarUI();
         loadAndRender();
+        return;
+      }
+      if (act === 'funnel-sla') {
+        funnelSla = parseInt(el.getAttribute('data-days'), 10) || 5;
+        loadFunnel();
         return;
       }
       if (act === 'team-download') { downloadTeamCsv(); return; }
@@ -846,6 +878,7 @@
   }
 
   function loadAndRender() {
+    if (state.tab === 'funnel') { loadFunnel(); return; }
     var refreshLbl = document.getElementById('kpi-refresh-lbl');
     if (refreshLbl) {
       refreshLbl.innerHTML = '<span class="kpi-spinner"></span> Updating…';
@@ -867,6 +900,137 @@
       if (lbl) lbl.textContent = 'Updated ' + new Date().toLocaleTimeString('en-US');
       renderBody();
     });
+  }
+
+  /* ── Recruitment funnel tab (GET /api/recruit/analytics/funnel) ─────── */
+  var FUNNEL_LABELS = { new: 'New', screening: 'Screening', interview: 'Interview', offer: 'Offer',
+                        hired: 'Hired', rejected: 'Rejected', withdrawn: 'Withdrawn' };
+  var FUNNEL_STAGES = ['new', 'screening', 'interview', 'offer', 'hired'];
+  var funnelSla = 5;   // days an application may sit in New / Screening before it is a bottleneck
+
+  function funnelMessage(text) {
+    return '<div class="kpi-empty">' + esc(text) + '</div>';
+  }
+
+  function barWidth(v) {
+    var n = (typeof v === 'number' && isFinite(v)) ? v : 0;
+    return Math.max(0, Math.min(100, n));
+  }
+
+  function fmtRate(v) {
+    return (typeof v === 'number' && isFinite(v)) ? v.toFixed(1) + '%' : '—';
+  }
+
+  /* The funnel honours the custom window (from / to). The relative ranges
+     (Today, This Week, ...) are not translated here, so the note says so. */
+  function funnelWindowLabel() {
+    if (state.from || state.to) return (state.from || 'start') + ' to ' + (state.to || 'today');
+    return 'all time';
+  }
+
+  function funnelQuery() {
+    var q = '/recruit/analytics/funnel?slaDays=' + encodeURIComponent(funnelSla);
+    if (state.from) q += '&from=' + encodeURIComponent(state.from);
+    if (state.to) q += '&to=' + encodeURIComponent(state.to);
+    return q;
+  }
+
+  function renderFunnel(d) {
+    var stages = d.stages || {};
+    var maxStage = 1;
+    FUNNEL_STAGES.forEach(function (k) { maxStage = Math.max(maxStage, Number(stages[k]) || 0); });
+    var method = d.method === 'history'
+      ? 'Conversion uses each application\'s status-change history.'
+      : 'Conversion is estimated from current status (no status history recorded yet).';
+    var windowNote = 'Window: ' + funnelWindowLabel() + '.';
+    if (state.range !== 'all' && state.range !== 'custom' && !state.from && !state.to) {
+      windowNote += ' Relative ranges are not applied here; use Custom range to narrow it.';
+    }
+    var html = '<div class="kpi-funnel">' +
+      '<div class="kpi-fnote">' + esc(method) + ' ' + esc(windowNote) + '</div>';
+
+    /* stage counts: where applications sit now */
+    html += '<div class="kpi-fsec"><div class="kpi-fsec-h">Stages <span class="kpi-fhint">current status</span></div><div class="kpi-frows">';
+    FUNNEL_STAGES.forEach(function (k) {
+      var n = Number(stages[k]) || 0;
+      html += '<div class="kpi-frow"><span class="kpi-flabel">' + esc(FUNNEL_LABELS[k]) + '</span>' +
+        '<div class="kpi-fbar"><div class="kpi-fbar-fill" style="width:' + (n / maxStage * 100).toFixed(1) + '%"></div></div>' +
+        '<span class="kpi-fval">' + esc(n) + '</span></div>';
+    });
+    ['rejected', 'withdrawn'].forEach(function (k) {
+      html += '<div class="kpi-frow kpi-fmuted"><span class="kpi-flabel">' + esc(FUNNEL_LABELS[k]) + '</span>' +
+        '<span></span><span class="kpi-fval">' + esc(Number(stages[k]) || 0) + '</span></div>';
+    });
+    html += '</div></div>';
+
+    /* stage-to-stage conversion */
+    html += '<div class="kpi-fsec"><div class="kpi-fsec-h">Conversion <span class="kpi-fhint">reached next stage of those who reached this one</span></div><div class="kpi-frows">';
+    (d.conversion || []).forEach(function (c) {
+      html += '<div class="kpi-frow"><span class="kpi-flabel">' + esc(FUNNEL_LABELS[c.from]) + ' → ' + esc(FUNNEL_LABELS[c.to]) + '</span>' +
+        '<div class="kpi-fbar"><div class="kpi-fbar-fill kpi-fbar-conv" style="width:' + barWidth(c.rate).toFixed(1) + '%"></div></div>' +
+        '<span class="kpi-fval">' + esc(fmtRate(c.rate)) + '</span>' +
+        '<span class="kpi-fsub">' + esc(c.toCount) + ' of ' + esc(c.fromCount) + '</span></div>';
+    });
+    html += '</div></div>';
+
+    /* SLA bottlenecks */
+    var sla = d.sla || { days: funnelSla, bottlenecks: 0, items: [] };
+    var items = sla.items || [];
+    html += '<div class="kpi-fsec"><div class="kpi-fsec-h">SLA bottlenecks ' +
+      '<span class="kpi-fbadge' + (sla.bottlenecks ? ' kpi-fbadge-warn' : '') + '">' +
+      esc(sla.bottlenecks) + ' over ' + esc(sla.days) + ' days</span></div>' +
+      '<div class="kpi-fchips">' + [3, 5, 7, 14].map(function (n) {
+        return '<button class="kpi-fchip' + (funnelSla === n ? ' active' : '') + '" data-kact="funnel-sla" data-days="' + n + '">' + n + ' days</button>';
+      }).join('') + '</div>';
+    if (items.length) {
+      html += '<table class="kpi-ftable"><thead><tr><th>Reference</th><th>Job</th><th>Status</th><th class="kpi-fnum">Days in stage</th></tr></thead><tbody>' +
+        items.map(function (i) {
+          return '<tr><td>' + esc(i.reference) + '</td><td>' + esc(i.jobTitle || '—') + '</td><td>' +
+            esc(FUNNEL_LABELS[i.status] || i.status) + '</td><td class="kpi-fnum">' + esc(i.daysInStage) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    } else {
+      html += '<div class="kpi-fnote">Nothing has waited longer than ' + esc(sla.days) + ' days in New or Screening.</div>';
+    }
+    html += '</div>';
+
+    /* source effectiveness */
+    html += '<div class="kpi-fsec"><div class="kpi-fsec-h">Source effectiveness</div>' +
+      '<table class="kpi-ftable"><thead><tr><th>Source</th><th class="kpi-fnum">Applications</th><th class="kpi-fnum">Interviewed</th>' +
+      '<th class="kpi-fnum">Offered</th><th class="kpi-fnum">Hired</th><th>Hire rate</th></tr></thead><tbody>' +
+      (d.sources || []).map(function (s) {
+        return '<tr><td>' + esc(s.source) + '</td><td class="kpi-fnum">' + esc(s.applications) +
+          '</td><td class="kpi-fnum">' + esc(s.interviewed) + '</td><td class="kpi-fnum">' + esc(s.offered) +
+          '</td><td class="kpi-fnum">' + esc(s.hired) + '</td><td>' +
+          '<div class="kpi-fbar kpi-fbar-sm"><div class="kpi-fbar-fill kpi-fbar-hire" style="width:' + barWidth(s.hireRate).toFixed(1) + '%"></div></div> ' +
+          '<span class="kpi-fnum">' + esc(fmtRate(s.hireRate)) + '</span></td></tr>';
+      }).join('') + '</tbody></table></div>';
+
+    html += '</div>';
+    return html;
+  }
+
+  function loadFunnel() {
+    state.lastRenderedTab = 'funnel';   // so returning to a KPI tab rebuilds its body
+    var lbl = document.getElementById('kpi-refresh-lbl');
+    if (lbl) lbl.innerHTML = '<span class="kpi-spinner"></span> Updating…';
+    var failed = 'Could not load the funnel. Check your connection and try again.';
+    try {
+      api(funnelQuery()).then(function (r) {
+        if (state.tab !== 'funnel') return;   // the user switched tabs while this was loading
+        var html;
+        try {
+          if (r.status === 403) html = funnelMessage('You do not have access to recruitment analytics.');
+          else if (!r.ok || !r.data) html = funnelMessage(failed);
+          else html = renderFunnel(r.data);
+        } catch (_) {
+          html = funnelMessage('The funnel could not be displayed.');
+        }
+        setBody(html);
+        if (lbl) lbl.textContent = 'Updated ' + new Date().toLocaleTimeString('en-US');
+      });
+    } catch (_) {
+      setBody(funnelMessage(failed));
+    }
   }
 
   function renderBody() {

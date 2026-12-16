@@ -991,10 +991,9 @@
       '.hram-range-err{font-size:11px;color:var(--danger,#ef4444);flex-basis:100%}' +
       '.hram-btn{padding:6px 12px;border-radius:6px;border:1px solid var(--border2,#d1d5db);background:var(--bg,#fff);color:var(--text,#111827);font-size:12px;font-weight:600;cursor:pointer}' +
       '.hram-btn:hover{background:var(--bg3,#f3f4f6)}' +
-      '.hram-history-grid{overflow-x:auto!important;overflow-y:auto!important;max-height:480px}' +
+      '.hram-history-grid{overflow-x:auto!important;overflow-y:auto!important;max-height:min(480px,calc(100vh - 250px))}' +
       '.hram-grid-table{min-width:925px}' +
       '.hram-history-row{display:grid!important;grid-template-columns:205px 95px 60px 85px 95px 80px 70px 60px 100px 75px!important;align-items:center!important;min-width:925px}' +
-      '.hram-history-row *{text-overflow:clip!important}' +
       '.hram-grid-head{position:sticky;top:0;z-index:5;background:var(--bg3,#f9fafb);border-bottom:1px solid var(--border2,#e5e7eb)}' +
       '.hram-grid-head{height:40px}' +
       '.hram-grid-head>div{height:40px;padding:0 9px;font-size:11px;line-height:40px;font-weight:700;color:var(--text3,#6b7280);text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;overflow:visible;text-overflow:clip;box-sizing:border-box}' +
@@ -1031,6 +1030,7 @@
       '.hram-table td.hram-status-cell{text-align:center;vertical-align:middle}' +
       '.hram-status-cell{text-align:center!important;line-height:52px!important;overflow:hidden!important}' +
       '.hram-status-cell .hram-status-badge{display:inline-flex;align-items:center;justify-content:center;width:84px;height:24px;padding:0 6px;font-size:11px;box-sizing:border-box;line-height:24px;vertical-align:middle}' +
+      '@media(max-width:1100px){.hram-history-controls{width:100%;align-items:center}.hram-history-controls input.hram-search{width:auto;min-width:180px;flex:1 1 200px}.hram-history-grid{max-height:min(480px,calc(100vh - 250px))}.hram-grid-table{width:100%;min-width:760px}.hram-history-row{width:100%;min-width:760px;grid-template-columns:minmax(175px,2.4fr) minmax(78px,1.05fr) minmax(42px,.55fr) minmax(58px,.8fr) minmax(64px,.9fr) minmax(60px,.85fr) minmax(50px,.7fr) minmax(38px,.55fr) minmax(78px,1fr) minmax(52px,.7fr)!important}.hram-emp-row{width:100%;min-width:0;max-width:100%}.hram-ta-identity{min-width:0;width:100%}.hram-ta-identity strong,.hram-ta-email{width:100%!important}}' +
       '.hram-caption{font-size:11px;color:var(--text3,#9ca3af);margin-top:8px}' +
       '.hram-grid{margin-top:14px}' +
       '.hram-ring-row{display:flex;gap:16px;margin-bottom:8px}' +

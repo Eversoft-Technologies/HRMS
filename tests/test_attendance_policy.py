@@ -60,8 +60,9 @@ class Base(TestCase):
         self.mail = patch('api.mailer.send_email', return_value={'ok': True})
         self.sent = self.mail.start()
         self.addCleanup(self.mail.stop)
-        roles = {'emp': Role.objects.create(name='Employee'), 'hr': Role.objects.create(name='HR Manager'),
-                 'admin': Role.objects.create(name='Settings Admin')}
+        roles = {'emp': Role.objects.get_or_create(name='Employee')[0],
+                 'hr': Role.objects.get_or_create(name='HR Manager')[0],
+                 'admin': Role.objects.get_or_create(name='Settings Admin')[0]}
         grant(roles['emp'], 'attendance.create')
         grant(roles['hr'], 'attendance.create', 'attendance.view', 'attendance.edit',
               'attendance.policy.view', 'attendance.penalty.waive', 'attendance.regularize.approve')

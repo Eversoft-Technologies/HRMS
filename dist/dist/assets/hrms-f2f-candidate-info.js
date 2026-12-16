@@ -105,6 +105,26 @@
   function candidateCard() { return cardByTitle('Schedule Interview & Generate Link'); }
   function shareCard() { return cardByTitle('Share Interview Link'); }
   function linksCard() { return cardByTitle('All Interview Links'); }
+  function tagScheduleControls() {
+    var card = candidateCard();
+    if (!card) return;
+    var inputs = card.querySelectorAll('input[type="date"],input[type="time"]');
+    for (var i = 0; i < inputs.length; i++) inputs[i].classList.add('f2fcd-schedule-input');
+    var labels = card.querySelectorAll('div');
+    for (var j = 0; j < labels.length; j++) {
+      if ((labels[j].textContent || '').trim() !== 'Platform') continue;
+      var choices = labels[j].nextElementSibling;
+      if (!choices) continue;
+      var buttons = choices.querySelectorAll('button');
+      for (var k = 0; k < buttons.length; k++) buttons[k].classList.add('f2fcd-platform-button');
+    }
+    var nodes = card.querySelectorAll('*');
+    for (var m = 0; m < nodes.length; m++) {
+      if (nodes[m].childElementCount !== 0 || !STRICT_EMAIL.test((nodes[m].textContent || '').trim())) continue;
+      var row = findClickableRow(nodes[m], card);
+      if (row) row.classList.add('f2fcd-candidate-row');
+    }
+  }
 
   /* ---- styles ---- */
   function ensureStyle() {
@@ -115,7 +135,7 @@
       // React node, repositioned by JS — see positionShareCardBelowPanel())
       // tucked seamlessly underneath it. Rounded top / flat bottom, since
       // this is the box that now visually opens the column.
-      '.f2fcd-panel{background:var(--bg2,#151b2e);border:1px solid var(--border2);border-bottom:none;border-radius:12px 12px 0 0;padding:20px;box-sizing:border-box;}',
+      '.f2fcd-panel{background:var(--bg2,#151b2e);border:1px solid var(--border2);border-bottom:none;border-radius:12px 12px 0 0;padding:20px;box-sizing:border-box;transition:border-color .15s ease,box-shadow .15s ease;}',
       '.f2fcd-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;}',
       '.f2fcd-hd b{font-size:12px;font-weight:700;color:var(--text2,var(--text));}',
       '.f2fcd-body{margin-top:10px;display:flex;flex-direction:column;gap:10px;}',
@@ -125,6 +145,10 @@
       '.f2fcd-lbl{font-size:10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:var(--text3,#64748b);margin-bottom:3px;}',
       '.f2fcd-val{font-size:12px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       '.f2fcd-block{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:9px 11px;}',
+      '.f2fcd-tile,.f2fcd-block,.f2fcd-schedule-input,.f2fcd-platform-button{transition:border-color .15s ease,box-shadow .15s ease;}',
+      '@media(hover:hover){.f2fcd-panel:hover,.f2fcd-tile:hover,.f2fcd-block:hover,.f2fcd-schedule-input:hover,.f2fcd-platform-button:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--border2,#c1c3c5)) !important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--accent) 28%,transparent) !important;}}',
+      '.f2fcd-candidate-row{transition:background-color .15s ease,box-shadow .15s ease;}',
+      '.f2fcd-candidate-row:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)!important;box-shadow:inset 3px 0 0 var(--accent)!important;}',
       '.f2fcd-block .f2fcd-lbl{margin-bottom:6px;}',
       '.f2fcd-scroll{position:relative;max-height:150px;overflow-y:auto;font-size:11.5px;line-height:1.55;color:var(--text2,var(--text));white-space:pre-wrap;word-break:break-word;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--text3,#64748b) transparent;padding-right:6px;}',
       '.f2fcd-scroll::-webkit-scrollbar{width:8px;}',
@@ -757,6 +781,7 @@
   /* ---- boot ---- */
   function tick() {
     if (!onPage()) return;
+    tagScheduleControls();
     var c = candidateCard(), s = shareCard();
     if (c || s) { if (!loaded && !loading) load(false); hideFollowupNote(); render(); }
   }
