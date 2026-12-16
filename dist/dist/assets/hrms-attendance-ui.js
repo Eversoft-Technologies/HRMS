@@ -198,10 +198,13 @@
 
   /* Same idiom as the presence-chart / admin sidecars: find a card by its
      heading text (no stable class/id in the bundle to hook into). */
+  var ccCache = {};
   function cardContaining(re) {
+    var hit = ccCache[re.source];
+    if (hit && hit.isConnected && re.test((hit.textContent || '').slice(0, 60))) return hit;
     var els = document.querySelectorAll('.card, [class*="card"]');
     for (var i = 0; i < els.length; i++) {
-      if (re.test((els[i].textContent || '').slice(0, 60))) return els[i];
+      if (re.test((els[i].textContent || '').slice(0, 60))) return (ccCache[re.source] = els[i]);
     }
     return null;
   }
@@ -436,9 +439,9 @@
         '</div>' +
         (!loaded ? '<div class="hram-empty">Loading…</div>' :
           (!list.length ? '<div class="hram-empty">No attendance records for this range.</div>' :
-            '<div class="hram-table-wrap"><table class="hram-table"><thead><tr>' +
+            '<div class="hram-table-wrap"><table class="hram-table hram-tc hram-tc-emp"><thead><tr>' +
               '<th>Employee</th><th>Date</th><th>Day</th><th>Check In</th><th>Check Out</th><th>Working</th>' +
-              '<th>Break</th><th>OT</th><th>Status</th><th>Mode</th>' +
+              '<th>Break</th><th>OT</th><th class="hram-th-status">Status</th><th>Mode</th>' +
             '</tr></thead><tbody>' +
             list.slice(hp.start(list), hp.start(list) + HIST_PAGE).map(function (r) {
               return '<tr>' +
@@ -455,7 +458,7 @@
                 '<td>' + (r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')) + '</td>' +
                 '</tr>';
             }).join('') +
-            '</div></div></div>' +
+            '</tbody></table></div>' +
             hp.html(list)));
 
       hp.wire(el, render);
@@ -634,33 +637,7 @@
     controls.className = 'hram-ta-controls';
     var body = document.createElement('div');
     var search = '', statusFilter = 'all', rows = [], loaded = false, page = 0, userSize = 0;
-
-    /* How many employees fit on one page so this card ends level with the
-       Live Team Presence card beside it. That card's own height is the
-       height of what is in it (title + chart), not its stretched box, so
-       it is measured from its contents. When the two cards are stacked
-       (phone / narrow window) there is nothing to line up with: 5 a page. */
-    function pageSize() {
-      try {
-        var host = body.parentNode, card = host && host.parentNode;
-        var pres = cardContaining(/Live Team Presence/i);
-        if (!card || !pres || pres === card) return 5;
-        var cr = card.getBoundingClientRect(), pr = pres.getBoundingClientRect();
-        if (!cr.width || Math.abs(pr.top - cr.top) > 40) return 5;
-        var bottom = 0;
-        Array.prototype.forEach.call(pres.children, function (k) {
-          var r = k.getBoundingClientRect();
-          if (r.height && r.bottom > bottom) bottom = r.bottom;
-        });
-        if (!bottom) return 5;
-        var natural = bottom - pr.top + (parseFloat(getComputedStyle(pres).paddingBottom) || 0) - (window.__hrmsPcExtra || 0);
-        var row = body.querySelector('.hram-ta-row');
-        var rowH = row ? row.getBoundingClientRect().height : 61;
-        var head = body.getBoundingClientRect().top - cr.top;
-        var avail = natural - head - (parseFloat(getComputedStyle(card).paddingBottom) || 0) - 44; // 44 = pager
-        return Math.max(3, Math.min(10, Math.floor(avail / (rowH || 61))));
-      } catch (e) { return 5; }
-    }
+    body.className = 'hram-ta-body';
 
     function filtered() {
       return rows.filter(function (r) {
@@ -676,14 +653,14 @@
 
     function renderBody() {
       var list = filtered();
-      var auto = pageSize();
+      var TA_SIZES = [5, 10, 25, 50], auto = TA_SIZES[0];
       var size = userSize || auto;
       var pages = Math.max(1, Math.ceil(list.length / size));
       if (page > pages - 1) page = pages - 1;
       if (page < 0) page = 0;
       var start = page * size, shown = list.slice(start, start + size);
-      var sizeOpts = PAGE_SIZES.concat(auto).filter(function (n, i, a) { return a.indexOf(n) === i; }).sort(function (x, y) { return x - y; });
-      var pager = list.length <= Math.min(size, auto, PAGE_SIZES[0]) ? '' :
+      var sizeOpts = TA_SIZES;
+      var pager = !list.length ? '<div class="hram-ta-pager-slot"></div>' :
         '<div class="hrms-dir-pagination hrms-pg-split">' +
           '<div class="hrms-pg-count">Showing ' + (start + 1) + '–' + (start + shown.length) + ' of ' + list.length + '</div>' +
           '<div class="hrms-dir-pagination-controls">' + sizeSelect('data-ta-size', size, sizeOpts) +
@@ -692,9 +669,9 @@
             '<button type="button" class="hrms-dir-page-btn" data-ta-page="next" aria-label="Next page"' + (page >= pages - 1 ? ' disabled' : '') + '>Next</button>' +
           '</div>' +
         '</div>';
-      body.innerHTML = !loaded ? '<div class="hram-empty">Loading…</div>' :
-        (!list.length ? '<div class="hram-empty">No attendance records for today.</div>' :
-          shown.map(function (r, j) {
+      body.innerHTML = !loaded ? '<div class="hram-ta-list"><div class="hram-empty">Loading…</div></div><div class="hram-ta-pager-slot"></div>' :
+        (!list.length ? '<div class="hram-ta-list"><div class="hram-empty">No attendance records for today.</div></div>' + pager :
+          '<div class="hram-ta-list">' + shown.map(function (r, j) {
             var i = start + j;
             return '<div class="hram-ta-row">' +
               '<span class="hram-muted hram-ta-num">' + (i + 1) + '</span>' +
@@ -708,7 +685,7 @@
                 '<span class="hram-muted">' + esc(r.checkInTime || '--') + ' → ' + esc(r.checkOutTime || '--') + '</span>' +
               '</div>' +
               '</div>';
-          }).join('') + pager);
+          }).join('') + '</div>' + pager);
     }
 
     body.addEventListener('change', function (e) {
@@ -723,13 +700,6 @@
       page += b.getAttribute('data-ta-page') === 'next' ? 1 : -1;
       renderBody();
     });
-    // The page size depends on the neighbouring card, which finishes drawing
-    // a little later and changes with the window: fit again when it does.
-    var refit = null;
-    window.addEventListener('resize', function () {
-      clearTimeout(refit); refit = setTimeout(function () { if (body.isConnected) renderBody(); }, 150);
-    });
-
     controls.innerHTML =
       '<input type="text" class="hram-ta-search" placeholder="Search employee" autocomplete="off" autocapitalize="off" spellcheck="false" name="hram-today-q" data-lpignore="true" data-1p-ignore>' +
       '<select class="hram-ta-status">' +
@@ -745,10 +715,6 @@
       api('/api/attendance?date=' + todayStr()).then(function (data) {
         rows = Array.isArray(data) ? data : [];
         loaded = true; renderBody();
-        // once more after the first rows exist (real row height) and after
-        // the presence chart beside it has been drawn
-        setTimeout(function () { if (body.isConnected) renderBody(); }, 60);
-        setTimeout(function () { if (body.isConnected) renderBody(); }, 1200);
       }).catch(function (e) { console.error('[hrms-attendance-ui]', e); rows = []; loaded = true; renderBody(); });
     }
 
@@ -785,6 +751,7 @@
     var host = document.createElement('div');
     host.id = 'hram-today-attn';
     host.appendChild(widget.body);
+    card.classList.add('hram-ta-card');
     card.appendChild(host);
   }
 
@@ -1035,8 +1002,8 @@
       '.hram-grid-row>div{height:52px;padding:0 9px;font-size:12px;line-height:52px;white-space:nowrap;overflow:hidden;text-overflow:clip;text-align:left;box-sizing:border-box}' +
       '.hram-grid-row>div:nth-child(n+3):nth-child(-n+10),.hram-grid-head>div:nth-child(n+3):nth-child(-n+10){text-align:center}' +
       '.hram-grid-row>div:nth-child(9),.hram-grid-head>div:nth-child(9){overflow:hidden!important}' +
-      '.hram-table{width:100%;min-width:925px;table-layout:fixed;border-collapse:collapse;font-size:12px}.hram-table:not(:has(th:nth-child(5))){min-width:0}' +
-      '.hram-table:not(:has(th:nth-child(5))) th:nth-child(1),.hram-table:not(:has(th:nth-child(5))) td:nth-child(1){width:54px;text-align:center}.hram-table:has(th:nth-child(5)) th:nth-child(1),.hram-table:has(th:nth-child(5)) td:nth-child(1){width:205px}' +
+      '.hram-table{width:100%;min-width:960px;table-layout:fixed;border-collapse:collapse;font-size:12px}.hram-table:not(:has(th:nth-child(5))){min-width:0}' +
+      '.hram-table:not(:has(th:nth-child(5))) th:nth-child(1),.hram-table:not(:has(th:nth-child(5))) td:nth-child(1){width:54px;text-align:center}.hram-table:has(th:nth-child(5)) th:nth-child(1),.hram-table:has(th:nth-child(5)) td:nth-child(1){width:240px}' +
       '.hram-table:not(:has(th:nth-child(5))) th:nth-child(2),.hram-table:not(:has(th:nth-child(5))) td:nth-child(2){width:38%;text-align:left}.hram-table:has(th:nth-child(5)) th:nth-child(2),.hram-table:has(th:nth-child(5)) td:nth-child(2){width:95px}' +
       '.hram-table:not(:has(th:nth-child(5))) th:nth-child(3),.hram-table:not(:has(th:nth-child(5))) td:nth-child(3){width:24%;text-align:left}.hram-table:has(th:nth-child(5)) th:nth-child(3),.hram-table:has(th:nth-child(5)) td:nth-child(3){width:60px}' +
       '.hram-table:not(:has(th:nth-child(5))) th:nth-child(4),.hram-table:not(:has(th:nth-child(5))) td:nth-child(4){width:auto;text-align:left}.hram-table:has(th:nth-child(5)) th:nth-child(4),.hram-table:has(th:nth-child(5)) td:nth-child(4){width:85px}' +
@@ -1051,11 +1018,12 @@
       '.hram-table td{padding:9px;border-bottom:1px solid var(--border2,#f3f4f6);white-space:nowrap;text-align:left;vertical-align:middle;box-sizing:border-box}' +
       '.hram-strong{font-weight:600;color:var(--text,#111827)}' +
       '.hram-emp-cell{white-space:normal}' +
-      '.hram-emp-row{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:0;width:187px;min-width:187px;max-width:187px;height:52px;text-align:left;box-sizing:border-box}' +
-      '.hram-ta-identity{text-align:left!important;display:flex!important;flex-direction:column!important;justify-content:center!important;gap:1px!important;height:52px!important;line-height:normal!important}' +
-      '.hram-ta-identity strong{display:block!important;width:187px!important;font-size:12.5px!important;line-height:16px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}' +
-      '.hram-ta-email{display:block!important;width:187px!important;font-size:11.5px!important;line-height:15px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}' +
-      '.hram-avatar-sm{width:26px;height:26px;font-size:10px}' +
+      '.hram-emp-row{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px;width:100%;min-width:0;max-width:100%;height:52px;text-align:left;box-sizing:border-box}' +
+      '.hram-ta-identity{text-align:left!important;display:flex!important;flex-direction:column!important;justify-content:center!important;gap:1px!important;height:52px!important;line-height:normal!important;flex:1 1 0!important;min-width:0!important}' +
+      '.hram-ta-identity strong{display:block!important;width:100%!important;font-size:12.5px!important;line-height:16px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}' +
+      '.hram-ta-email{display:block!important;width:100%!important;font-size:11.5px!important;line-height:15px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}' +
+      '.hram-avatar-sm{width:26px;height:26px;font-size:10px;flex:0 0 26px}' +
+      '.hram-table.hram-tc th,.hram-table.hram-tc td{text-align:center}.hram-table.hram-tc-emp th:first-child,.hram-table.hram-tc-emp td:first-child{text-align:left}.hram-table th.hram-th-status{text-align:center}' +
       '.hram-status-badge{display:inline-block;padding:3px 8px;border-radius:4px;font-weight:600;font-size:10px;text-transform:capitalize;background:var(--bg3,#f3f4f6);color:var(--text2,#374151)}' +
       '.hram-status-badge.late{background:#fef3c7;color:#92400e}' +
       '.hram-status-badge.present{background:#dcfce7;color:#166534}' +
@@ -1091,7 +1059,25 @@
       '.hram-ta-controls input,.hram-ta-controls select,.hram-ms-search,.hram-ms-rate{padding:6px 9px;border:1px solid var(--border2,#d1d5db);border-radius:6px;font-size:12px;font-weight:400;text-transform:none;background:var(--bg,#fff);color:var(--text,#111827)}' +
       '.hram-ta-search{width:190px}' +
       '.hram-ms-search{width:190px}' +
-      '.hram-ta-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border2,#f3f4f6)}' +
+      /* Fixed geometry, no JS measuring: five rows tall, the pager's slot always reserved, so the
+         card never changes height while it loads, filters or pages. The Live Team Presence card
+         beside it stretches to the same height (grid) and its chart fills the room. */
+      '.hram-ta-card{display:flex;flex-direction:column}' +
+      '.hram-ta-card>:not(.card-title):not(#hram-today-attn){display:none!important}' +
+      '#hram-today-attn{flex:1 1 auto;display:flex;flex-direction:column}' +
+      '.hram-ta-body{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}' +
+      '.hram-ta-pager-slot{min-height:44px}' +
+      '.hram-ta-list{height:325px;flex:0 0 auto;overflow-y:auto;overscroll-behavior:auto;padding-right:16px}' +
+      '.hram-ta-list .hram-empty{padding:24px 0}' +
+      /* Chrome/Edge/Safari ignore ::-webkit-scrollbar once scrollbar-width is set, so the
+         standard properties are only given to browsers without the pseudo-elements. */
+      '.hram-ta-list::-webkit-scrollbar{width:4px}' +
+      '.hram-ta-list::-webkit-scrollbar-track{background:transparent}' +
+      '.hram-ta-list::-webkit-scrollbar-button{display:none;width:0;height:0}' +
+      '.hram-ta-list::-webkit-scrollbar-thumb{background:#c3cde0;border-radius:4px}' +
+      '.hram-ta-list::-webkit-scrollbar-thumb:hover{background:#a9b6cf}' +
+      '@supports not selector(::-webkit-scrollbar){.hram-ta-list{scrollbar-width:thin;scrollbar-color:#c3cde0 transparent}}' +
+      '.hram-ta-row{display:flex;align-items:center;gap:10px;height:65px;box-sizing:border-box;padding:10px 0;border-bottom:1px solid var(--border2,#f3f4f6)}' +
       '.hram-ta-row:last-child,.hram-ta-row:has(+ .hram-ta-pager){border-bottom:none}' +
       '.hram-ta-pager{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;margin-top:6px;padding-top:10px;border-top:1px solid var(--border2,#f3f4f6);font-size:11.5px;color:var(--text3,#6b7280)}' +
       '.hram-ta-pager-ctl{display:inline-flex;align-items:center;gap:6px}' +
@@ -1206,9 +1192,9 @@
         '</div>' +
         (!loaded ? '<div class="hram-empty">Loading…</div>' :
           (!list.length ? '<div class="hram-empty">No attendance records for this range.</div>' :
-            '<div class="hram-table-wrap"><table class="hram-table"><thead><tr>' +
+            '<div class="hram-table-wrap"><table class="hram-table hram-tc"><thead><tr>' +
               '<th>Date</th><th>Day</th><th>Check In</th><th>Check Out</th><th>Working</th>' +
-              '<th>Break</th><th>OT</th><th>Status</th><th>Mode</th>' +
+              '<th>Break</th><th>OT</th><th class="hram-th-status">Status</th><th>Mode</th>' +
             '</tr></thead><tbody>' +
             list.slice(hp.start(list), hp.start(list) + histSize).map(function (r) {
               return '<tr>' +
@@ -1358,10 +1344,13 @@
   var POLL_MS = 15000;
 
   /* ── find the card by heading text (same idiom as the other sidecars) ── */
+  var ccCache = {};
   function cardContaining(re) {
+    var hit = ccCache[re.source];
+    if (hit && hit.isConnected && re.test(hit.textContent || '')) return hit;
     var els = document.querySelectorAll('.card, [class*="card"]');
     for (var i = 0; i < els.length; i++) {
-      if (re.test(els[i].textContent || '')) return els[i];
+      if (re.test(els[i].textContent || '')) return (ccCache[re.source] = els[i]);
     }
     return null;
   }
@@ -1463,11 +1452,13 @@
     host.id = CHART_ID;
     host.innerHTML =
       '<style>' +
-        '#' + CHART_ID + '{padding:10px 4px 2px;}' +
-        '#' + CHART_ID + ' .hrms-pc-bars{display:flex;align-items:flex-end;gap:18px;}' +
+        '.hrms-pc-card{display:flex;flex-direction:column}' +
+        '.hrms-pc-card>:not(.card-title):not(#' + CHART_ID + '){display:none!important}' +
+        '#' + CHART_ID + '{padding:10px 4px 2px;flex:1 1 auto;display:flex;flex-direction:column;}' +
+        '#' + CHART_ID + ' .hrms-pc-bars{flex:1 1 auto;display:flex;align-items:stretch;gap:18px;}' +
         '#' + CHART_ID + ' .hrms-pc-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;}' +
         '#' + CHART_ID + ' .hrms-pc-val{font-family:var(--font-d,inherit);font-weight:700;font-size:16px;color:var(--text,#111827);line-height:1;}' +
-        '#' + CHART_ID + ' .hrms-pc-track{position:relative;width:100%;max-width:56px;height:var(--pc-track,' + TRACK_H + 'px);}' +
+        '#' + CHART_ID + ' .hrms-pc-track{position:relative;width:100%;max-width:56px;flex:1 1 auto;min-height:' + TRACK_H + 'px;}' +
         '#' + CHART_ID + ' .hrms-pc-fill{position:absolute;left:0;width:100%;border-radius:8px 8px 3px 3px;box-shadow:0 3px 8px rgba(0,0,0,.12);}' +
         '#' + CHART_ID + ' .hrms-pc-fill:hover{filter:brightness(1.08);}' +
         '#' + CHART_ID + ' .hrms-pc-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border-radius:999px;background:var(--bg3,rgba(0,0,0,.04));border:1px solid var(--border2,rgba(0,0,0,.08));font-size:11px;font-weight:600;color:var(--text2,#374151);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
@@ -1475,23 +1466,6 @@
       '</style>' +
       '<div class="hrms-pc-bars">' + cols + '</div>';
     return host;
-  }
-
-  /* The presence card is stretched to the height of the card beside it, which is often
-     taller than its own content. Grow the bar track by the spare room so the chart
-     fills the card. The growth is published as window.__hrmsPcExtra so the Today's
-     attendance list can leave it out when it sizes itself to this card (no loop). */
-  function fitTrack(card, chart) {
-    try {
-      if (!card || !chart || !card.contains(chart)) return;
-      var base = 140, cur = parseFloat(chart.style.getPropertyValue('--pc-track')) || base;
-      var cr = card.getBoundingClientRect();
-      var room = cr.bottom - (parseFloat(getComputedStyle(card).paddingBottom) || 0) - chart.getBoundingClientRect().bottom;
-      var next = Math.max(base, Math.min(420, Math.floor(cur + room - 2)));
-      if (Math.abs(next - cur) < 2) return;
-      chart.style.setProperty('--pc-track', next + 'px');
-      window.__hrmsPcExtra = next - base;
-    } catch (e) {}
   }
 
   /* ── mount / refresh ──────────────────────────────────────────────────── */
@@ -1510,7 +1484,6 @@
 
     var signature = rows.map(function (r) { return r.label + ':' + r.count; }).join('|');
     if (existingChart && existingChart.dataset.sig === signature && card.contains(existingChart)) {
-      fitTrack(card, existingChart);
       return; // nothing changed, and our chart is still in place
     }
 
@@ -1528,9 +1501,8 @@
     if (existingChart && existingChart.parentNode) existingChart.parentNode.removeChild(existingChart);
     var chart = buildChart(rows);
     chart.dataset.sig = signature;
+    card.classList.add('hrms-pc-card');
     card.appendChild(chart);
-    window.__hrmsPcExtra = 0;
-    fitTrack(card, chart);
   }
 
   function start() {
@@ -1544,7 +1516,6 @@
       setTimeout(function () { scheduled = false; tick(); }, 50);
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
     window.addEventListener('popstate', tick);
-    window.addEventListener('resize', function () { setTimeout(tick, 120); });
     setInterval(tick, POLL_MS);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
