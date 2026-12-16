@@ -700,7 +700,7 @@
     var list = actions || [
       { label: '4 leave requests', type: 'leave', color: 'blue', path: '/employees/leave#leave-requests' },
       { label: '4 WFH requests', type: 'wfh', color: 'purple', path: '/employees/checkin#hrms-att-wfh' },
-      { label: '0 attendance corrections', type: 'correction', color: 'orange', path: '/employees/attendance' },
+      { label: '0 attendance corrections', type: 'correction', color: 'orange', path: '/employees/checkin?regularizations=1#hrms-att-regz' },
       { label: '3 work deliverables', type: 'submission', color: 'green', path: '/employees/submissions#submission-queue' },
       { label: '14 active job posts', type: 'job', color: 'cyan', path: '/recruit/job-board#active-jobs' }
     ];
