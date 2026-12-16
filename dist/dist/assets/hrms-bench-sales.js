@@ -617,15 +617,10 @@
       '.bss-toolbar>.bss-btn,.bss-toolbar>div>.bss-btn{flex:1 1 auto;width:100%;text-align:center}',
       '.bss-toolbar>div{flex:1 1 auto}}',
       '@media (max-width:420px){#' + ID.root + '{padding:12px 10px}}',
-      '.bss-pg{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 8px;font-size:12.5px;color:var(--muted,#8a9bb8)}.bss-pgsp{flex:1}',
-      '.bss-pg button{min-width:30px;height:30px;padding:0 8px;background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:8px;color:var(--text,#e6edf7);font:inherit;font-size:12px;font-weight:600;cursor:pointer}',
-      '.bss-pg button:hover:not(:disabled){border-color:var(--accent,#4f8ef7);color:var(--accent,#4f8ef7)}.bss-pg button:disabled{opacity:.4;cursor:not-allowed}',
-      '.bss-pg button.cur{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff}',
-      '.bss-pg select{background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:8px;color:var(--text,#e6edf7);font:inherit;font-size:12px;padding:5px 6px}',
       '@media (max-width:768px){.bss-wrap{max-height:calc(100vh - 340px)}',
       /* clear the floating AI-assistant button and the chat bar so they never sit on the last rows / pager */
       '#' + ID.root + '{padding-bottom:140px}',
-      '.bss-pg{justify-content:center}.bss-pgsp{display:none}}',
+      '}',
       '@media print{.sidebar,.topbar,.bss-toolbar{display:none!important}',
       '#' + ID.root + '{overflow:visible!important;padding:0!important;color:#000!important}',
       '.bss-wrap{border-color:#ccc!important;background:#fff!important;color:#000!important;max-height:none!important;overflow:visible!important}',
@@ -798,16 +793,19 @@
   }
   function pagerHtml(st, sl, kind) {
     if (sl.total <= PAGE_SIZES[0]) return '';
-    var p = st.pgNo, nums = [];
-    var lo = Math.max(1, p - 2), hi = Math.min(sl.pages, lo + 4); lo = Math.max(1, hi - 4);
-    for (var i = lo; i <= hi; i++) nums.push(i);
-    return '<div class="bss-pg" data-pgk="' + kind + '"><span>' + (sl.start + 1) + '&ndash;' + (sl.start + sl.rows.length) + ' of ' + sl.total + '</span><span class="bss-pgsp"></span>' +
-      '<button type="button" data-pg="first"' + (p <= 1 ? ' disabled' : '') + '>&laquo;</button>' +
-      '<button type="button" data-pg="prev"' + (p <= 1 ? ' disabled' : '') + '>&lsaquo;</button>' +
-      nums.map(function (n) { return '<button type="button" data-pg="' + n + '"' + (n === p ? ' class="cur"' : '') + '>' + n + '</button>'; }).join('') +
-      '<button type="button" data-pg="next"' + (p >= sl.pages ? ' disabled' : '') + '>&rsaquo;</button>' +
-      '<button type="button" data-pg="last"' + (p >= sl.pages ? ' disabled' : '') + '>&raquo;</button>' +
-      '<select class="bss-psize">' + PAGE_SIZES.map(function (z) { return '<option' + (z === st.pgSize ? ' selected' : '') + '>' + z + '</option>'; }).join('') + '</select><span>per page</span></div>';
+    var p = st.pgNo;
+    /* Same pager as the Dashboard directory: count on the left, size select, Prev,
+       the current page and Next on the right. */
+    return '<div class="hrms-dir-pagination hrms-pg-split" data-pgk="' + kind + '">' +
+      '<div class="hrms-pg-count">Showing ' + (sl.start + 1) + '&ndash;' + (sl.start + sl.rows.length) + ' of ' + sl.total + '</div>' +
+      '<div class="hrms-dir-pagination-controls">' +
+        '<label class="hrms-dir-page-size"><select class="bss-psize" aria-label="Rows per page">' +
+          PAGE_SIZES.map(function (z) { return '<option value="' + z + '"' + (z === st.pgSize ? ' selected' : '') + '>' + z + ' / page</option>'; }).join('') +
+        '</select></label>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="prev" aria-label="Previous page"' + (p <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<span class="hrms-dir-page-current" aria-current="page">' + p + '</span>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="next" aria-label="Next page"' + (p >= sl.pages ? ' disabled' : '') + '>Next</button>' +
+      '</div></div>';
   }
   // Returns true when the click/change was a pager control (and re-renders the table).
   function handlePager(e, st, pagesFn, refresh) {
@@ -822,7 +820,7 @@
     var v = b.getAttribute('data-pg'), pages = pagesFn();
     st.pgNo = v === 'first' ? 1 : v === 'last' ? pages : v === 'prev' ? st.pgNo - 1 : v === 'next' ? st.pgNo + 1 : Number(v);
     refresh(true);
-    var w = b.closest('.bss-pg'); var host = w && w.parentNode;
+    var w = b.closest('.hrms-dir-pagination'); var host = w && w.parentNode;
     if (host && host.scrollIntoView) host.scrollIntoView({ block: 'start' });
     return true;
   }

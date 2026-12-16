@@ -23,3 +23,9 @@
 .hrms-dir-page-btn { min-width:64px;cursor:pointer; }
 .hrms-dir-page-btn:disabled { opacity:.45;cursor:not-allowed; }
 .hrms-dir-page-current { display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:36px;box-sizing:border-box;padding:0 12px;border-radius:10px;background:#315eea;color:#fff;font-size:13px;font-weight:700; }
+
+/* The floating AI-assistant button sits bottom-right and used to cover the pager of the
+   list pages that end with one. Give those pages room under the pager so it scrolls clear. */
+@media screen and (min-width: 769px) {
+  #hrms-ob-root, #hrms-bs-root, #hrms-jobs-root, #hrms-rb-root, #hrms-cc-root { padding-bottom: 104px !important; }
+}

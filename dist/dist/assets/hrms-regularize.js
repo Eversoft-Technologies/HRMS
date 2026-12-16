@@ -142,6 +142,8 @@
       P + ' .hrz-row.approved{border-left-color:var(--success);}',
       P + ' .hrz-row.rejected{border-left-color:var(--danger);}',
       P + ' .hrz-row.queue{border-left-color:var(--accent);}',
+      '#hrms-att-regz.hrz-review-highlight,' + P + '.hrz-review-highlight{animation:hrz-review-highlight 2.5s ease-out;scroll-margin-top:16px;}',
+      '@keyframes hrz-review-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}',
       P + ' .hrz-main{flex:1 1 240px;min-width:0;}',
       P + ' .hrz-what{font-size:13px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px;flex-wrap:wrap;}',
       P + ' .hrz-msg2{font-size:12px;color:var(--text2);margin-top:2px;word-break:break-word;}',
@@ -653,15 +655,18 @@
   }
 
   /* Notification links: ?regularize=YYYY-MM-DD opens that day's form once;
-     ?regularizations=1 / ?regularize-overdue= scroll the panel into view. */
+     ?regularizations=1 / ?regularize-overdue= highlights the panel. */
   function autoOpen() {
     if (S.autoDone || !S.mounts.length) return;
     var m = /[?&]regularize=(\d{4}-\d{2}-\d{2})/.exec(location.search);
     if (m) { S.autoDone = true; open({ date: m[1] }); return; }
     if (/[?&](regularizations?|regularize-overdue)=/.test(location.search)) {
       S.autoDone = true;
-      var q = S.mounts[0].querySelector('[data-hrz-queue]') || S.mounts[0];
+      var q = document.getElementById('hrms-att-regz') || S.mounts[0];
       if (q.scrollIntoView) q.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      q.classList.remove('hrz-review-highlight');
+      void q.offsetWidth;
+      q.classList.add('hrz-review-highlight');
     }
   }
 
