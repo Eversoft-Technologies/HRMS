@@ -156,6 +156,7 @@ form.apply fieldset{border:0;padding:0;margin:0 0 18px}
 
 <div class="wrap">
   {% if embed %}<p style="margin:0 0 12px"><a href="/careers{{ embed_q }}">← All open positions</a></p><h1 style="margin:0 0 6px">{{ job.title }}</h1>{% endif %}
+  {% if referred_by %}<p class="referred-by" style="margin:0 0 12px;font-size:14px;">Referred by {{ referred_by }}.</p>{% endif %}
   <div class="layout">
     <article class="card prose" aria-labelledby="about-h">
       <h2 id="about-h">About the role</h2>
@@ -304,8 +305,8 @@ form.apply fieldset{border:0;padding:0;margin:0 0 18px}
   if (!form || !window.fetch || !window.FileReader) return;
   var MAX = (parseInt(form.getAttribute('data-max-mb'), 10) || 5) * 1024 * 1024;
   var params = new URLSearchParams(location.search);
-  var src = params.get('src'); if (src !== 'widget' && src !== 'referral') src = 'careers';
   var ref = (params.get('ref') || '').slice(0, 255);
+  var src = params.get('src'); if (src !== 'widget' && src !== 'referral') src = ref ? 'referral' : 'careers';
 
   function errEl(k) { return document.getElementById('e-' + k); }
   function inputFor(k) {

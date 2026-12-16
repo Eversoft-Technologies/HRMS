@@ -152,3 +152,45 @@ class ProjectTests(TestCase):
         }, content_type='application/json')
         self.assertEqual(react_res.status_code, 200)
         self.assertIn('bob@co.com', react_res.json()['reactions']['+1'])
+
+    def test_project_direct_members_and_assignee_scoping(self):
+        from api.models import Notification
+        # Reject unknown employee
+        bad = self.hr_client.post('/api/projects', data={
+            'projectCode': 'PRJ-BAD', 'name': 'Bad', 'memberEmails': ['nobody@co.com']
+        }, content_type='application/json')
+        self.assertEqual(bad.status_code, 400)
+        self.assertFalse(Project.objects.filter(project_code='PRJ-BAD').exists())
+
+        # Create project with Alice assigned directly as member
+        res = self.hr_client.post('/api/projects', data={
+            'projectCode': 'PRJ-MEM', 'name': 'Member Project', 'memberEmails': ['alice@co.com']
+        }, content_type='application/json')
+        self.assertEqual(res.status_code, 201, res.content)
+        body = res.json()
+        pid = body['id']
+        self.assertEqual(body['memberEmails'], ['alice@co.com'])
+        self.assertEqual([m['name'] for m in body['members']], ['Alice Backend'])
+        self.assertTrue(Notification.objects.filter(recipient='alice@co.com', title='Added to project: Member Project').exists())
+
+        # Task assignee search with ?projectId= returns Alice, not Bob
+        a_hits = self.hr_client.get(f'/api/tasks/assignees?q=a&projectId={pid}').json()
+        b_hits = self.hr_client.get(f'/api/tasks/assignees?q=b&projectId={pid}').json()
+        self.assertEqual([u['email'] for u in a_hits], ['alice@co.com'])
+        self.assertEqual(b_hits, [])
+
+        # Replace members with Bob via PUT
+        upd = self.hr_client.put(f'/api/projects/{pid}', data={'memberEmails': ['bob@co.com']},
+                                 content_type='application/json')
+        self.assertEqual(upd.status_code, 200, upd.content)
+        self.assertEqual(upd.json()['memberEmails'], ['bob@co.com'])
+        b_hits2 = self.hr_client.get(f'/api/tasks/assignees?q=b&projectId={pid}').json()
+        self.assertEqual([u['email'] for u in b_hits2], ['bob@co.com'])
+
+        # Comma-separated ?teamIds= narrows candidates to selected teams only
+        be_only = self.hr_client.get(f'/api/tasks/assignees?q=a&teamIds={self.team_be.id}').json()
+        be_bob = self.hr_client.get(f'/api/tasks/assignees?q=b&teamIds={self.team_be.id}').json()
+        both = self.hr_client.get(f'/api/tasks/assignees?q=b&teamIds={self.team_be.id},{self.team_fe.id}').json()
+        self.assertEqual([u['email'] for u in be_only], ['alice@co.com'])
+        self.assertEqual(be_bob, [])
+        self.assertEqual([u['email'] for u in both], ['bob@co.com'])

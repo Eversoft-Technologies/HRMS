@@ -77,6 +77,148 @@
   }
 
   var isCheckedIn = false;   // set by cachedState() once the helpers exist
+  var todaySnapshot = null;
+  var CONTINUE_KEY_PREFIX = 'hrms_continue_until_';
+  var SHIFT_PROMPT_ID = 'hrms-shift-done-modal';
+
+  function continueStorageKey(email, day) {
+    return CONTINUE_KEY_PREFIX + String(email || '').toLowerCase() + '_' + (day || todayStamp());
+  }
+  function getLocalSnooze(email, day) {
+    try { return Number(localStorage.getItem(continueStorageKey(email, day)) || 0) || 0; } catch (_) { return 0; }
+  }
+  function setLocalSnooze(email, day, untilMs) {
+    try { localStorage.setItem(continueStorageKey(email, day), String(untilMs || 0)); } catch (_) {}
+  }
+  function closeShiftDonePrompt() {
+    var m = document.getElementById(SHIFT_PROMPT_ID);
+    if (m && m.parentNode) m.parentNode.removeChild(m);
+  }
+  function fmtHm(mins) {
+    mins = Math.max(0, Math.round(Number(mins) || 0));
+    var h = Math.floor(mins / 60), r = mins % 60;
+    return h ? (h + 'h ' + (r < 10 ? '0' : '') + r + 'm') : (r + 'm');
+  }
+  function liveNetWorkedMinutes(rec) {
+    if (!rec || !rec.checkedIn) return Number(rec && rec.workedMinutes) || 0;
+    var inAt = parseLocal(rec.checkIn) || checkInAt;
+    if (!inAt) return Number(rec.workedMinutes) || 0;
+    var now = Date.now();
+    var brkStart = parseLocal(rec.breakStartedAt);
+    var brkNow = (rec.onBreak && brkStart) ? Math.max(0, (now - brkStart) / 60000) : 0;
+    var breakMin = (Number(rec.breakMinutes) || 0) + brkNow;
+    var prior = Number(rec.priorWorkedMinutes) || 0;
+    var sessionBreak = Math.max(0, breakMin - (Number(rec.breaksBeforeSessionMinutes) || 0));
+    return prior + Math.max(0, (now - inAt) / 60000 - sessionBreak);
+  }
+  function showShiftDonePrompt(rec, workedMins, targetMins) {
+    if (document.getElementById(SHIFT_PROMPT_ID) || document.getElementById('hrms-geo-modal')) return;
+    var grace = Number(rec.overtimeGraceMinutes) || 0;
+    var snoozeMins = grace >= 60 ? grace : 60;
+    var snoozeLabel = fmtHm(snoozeMins);
+    var back = document.createElement('div');
+    back.id = SHIFT_PROMPT_ID;
+    back.setAttribute('style',
+      'position:fixed;inset:0;z-index:100002;background:rgba(15,23,42,0.58);' +
+      'display:flex;align-items:center;justify-content:center;padding:20px;' +
+      "font-family:'Segoe UI',Arial,sans-serif;");
+    var extraHint = grace > 0
+      ? ('First ' + escHtml(fmtHm(grace)) + ' past shift hours is unpaid buffer; overtime calculates after that.')
+      : 'Check out now if you have wrapped up for the day, or continue working to pause reminders.';
+    back.innerHTML =
+      '<div role="dialog" aria-modal="true" style="background:var(--bg2,#0f172a);color:var(--text,#f8fafc);' +
+      'border:1px solid var(--border2,rgba(255,255,255,0.14));border-radius:14px;width:100%;max-width:440px;' +
+      'padding:22px 24px;box-shadow:0 20px 50px rgba(0,0,0,.45);">' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">' +
+      '<span style="width:10px;height:10px;border-radius:50%;background:#22c55e;flex-shrink:0;"></span>' +
+      '<h3 style="margin:0;font-size:17px;font-weight:700;">Shift hours completed</h3></div>' +
+      '<p style="margin:0 0 8px;font-size:13.5px;line-height:1.5;opacity:.92;">' +
+      'You have worked <b>' + escHtml(fmtHm(workedMins)) + '</b> today (target <b>' + escHtml(fmtHm(targetMins)) + '</b>).</p>' +
+      '<p style="margin:0 0 18px;font-size:12.5px;line-height:1.5;opacity:.75;">' + extraHint + '</p>' +
+      '<div id="hrms-sd-err" style="display:none;color:#f87171;font-size:12.5px;margin-bottom:10px;"></div>' +
+      '<div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">' +
+      '<button type="button" id="hrms-sd-cont" style="padding:9px 14px;border-radius:9px;border:1px solid var(--border2,rgba(255,255,255,0.18));' +
+      'background:transparent;color:var(--text,#f8fafc);font-size:13px;font-weight:600;cursor:pointer;">Continue working (remind in ' + escHtml(snoozeLabel) + ')</button>' +
+      '<button type="button" id="hrms-sd-out" style="padding:9px 16px;border-radius:9px;border:none;' +
+      'background:#2563eb;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Check Out</button>' +
+      '</div></div>';
+    document.body.appendChild(back);
+    var errEl = back.querySelector('#hrms-sd-err');
+    var btnOut = back.querySelector('#hrms-sd-out');
+    var btnCont = back.querySelector('#hrms-sd-cont');
+    function setBusy(v) { btnOut.disabled = v; btnCont.disabled = v; btnOut.style.opacity = v ? '.65' : '1'; btnCont.style.opacity = v ? '.65' : '1'; }
+    btnOut.addEventListener('click', function () {
+      setBusy(true); errEl.style.display = 'none';
+      var p = syncAttendance(false);
+      Promise.resolve(p).then(function (ok) {
+        if (ok) {
+          isCheckedIn = false; checkInAt = null;
+          if (todaySnapshot) todaySnapshot.checkedIn = false;
+          rememberState(false); stopGeoWatch(); paintState();
+          closeShiftDonePrompt();
+          notice('Checked out', 'Your work session has been checked out for today.');
+        } else {
+          setBusy(false);
+          errEl.textContent = 'Could not check out right now. Try the topbar Check-Out toggle.';
+          errEl.style.display = 'block';
+        }
+      });
+    });
+    btnCont.addEventListener('click', function () {
+      var em = sessionEmail() || (rec && rec.email) || '';
+      var day = (rec && rec.date) || todayStamp();
+      setBusy(true); errEl.style.display = 'none';
+      fetch('/api/attendance/continue-work', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: em, snoozeMinutes: snoozeMins })
+      }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          var untilMs = (res.ok && res.d && res.d.continueWorkUntil) ? (parseLocal(res.d.continueWorkUntil) || (Date.now() + snoozeMins * 60000)) : (Date.now() + snoozeMins * 60000);
+          setLocalSnooze(em, day, untilMs);
+          if (todaySnapshot) todaySnapshot.continueWorkUntil = (res.d && res.d.continueWorkUntil) || todaySnapshot.continueWorkUntil;
+          closeShiftDonePrompt();
+          notice('Continuing work', (res.d && res.d.message) || ('Check-out reminder paused for ' + snoozeLabel + '.'));
+        }).catch(function () {
+          setLocalSnooze(em, day, Date.now() + snoozeMins * 60000);
+          closeShiftDonePrompt();
+          notice('Continuing work', 'Check-out reminder paused for ' + snoozeLabel + '.');
+        });
+    });
+    try {
+      if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        var dn = new Notification('Shift hours completed', {
+          body: 'Worked ' + fmtHm(workedMins) + ' today. Check out or continue working.'
+        });
+        dn.onclick = function () { try { window.focus(); } catch (_) {} dn.close(); };
+      }
+    } catch (_) {}
+  }
+  function maybePromptShiftDone() {
+    var rec = todaySnapshot;
+    if (!rec || !rec.checkedIn || !isCheckedIn || rec.onBreak) {
+      if (!isCheckedIn) closeShiftDonePrompt();
+      return;
+    }
+    var target = Number(rec.workTargetMinutes) || 0;
+    if (target <= 0) return;
+    var worked = liveNetWorkedMinutes(rec);
+    if (worked < target) return;
+    var em = sessionEmail() || rec.email || '';
+    var day = rec.date || todayStamp();
+    var serverUntil = parseLocal(rec.continueWorkUntil) || 0;
+    var localUntil = getLocalSnooze(em, day);
+    if (Date.now() < Math.max(serverUntil, localUntil)) {
+      closeShiftDonePrompt();
+      return;
+    }
+    showShiftDonePrompt(rec, worked, target);
+  }
+  function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
 
   /* ── helpers ─────────────────────────────────────────────────────────── */
   function detectDevice() {
@@ -1801,6 +1943,7 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d) return isCheckedIn;
+        todaySnapshot = d;
         var truth = !!d.checkedIn;
         isCheckedIn = truth;
         checkInAt = (truth && d.checkIn) ? parseLocal(d.checkIn) : null;
@@ -1811,6 +1954,7 @@
         if (!truth && d.locationStatus === 'Pending' && !offsiteWaiting()) setOffsiteWaiting(true);
         paintState();
         if (truth) ensureGeoWatch(); else stopGeoWatch();
+        maybePromptShiftDone();
         return truth;
       })
       .catch(function () {
@@ -1868,15 +2012,25 @@
   // covers this one, where localStorage writes fire no event.
   window.addEventListener('storage', function (e) {
     if (e.key === 'hrms_session') syncFromServer(true);
+    else if (e.key && e.key.indexOf(CONTINUE_KEY_PREFIX) === 0) maybePromptShiftDone();
   });
   var lastSeenEmail = sessionEmail();
+  var shiftPollTick = 0;
   setInterval(function () {
     var now = sessionEmail();
     if (now !== lastSeenEmail) {
       lastSeenEmail = now;
+      todaySnapshot = null;
+      closeShiftDonePrompt();
       syncFromServer(true);
     }
   }, 2000);
+  setInterval(function () {
+    if (!isCheckedIn) { closeShiftDonePrompt(); return; }
+    shiftPollTick = (shiftPollTick + 1) % 4;
+    if (shiftPollTick === 0 && !document.hidden) syncFromServer(true);
+    else maybePromptShiftDone();
+  }, 20000);
 
   /* Switching between office and remote work mid-day is verified on the
      server against the right fence, so it needs a position too. The app's own
@@ -1914,7 +2068,8 @@
     var d = e && e.detail ? e.detail : {};
     var rec = d.record || {};
     if (d.checkedIn && rec.checkIn) checkInAt = parseLocal(rec.checkIn) || checkInAt;
-    else if (d.checkedIn === false) checkInAt = null;
+    else if (d.checkedIn === false) { checkInAt = null; closeShiftDonePrompt(); if (todaySnapshot) todaySnapshot.checkedIn = false; }
+    if (d.checkedIn) syncFromServer(true);
     paintTip();
   });
 

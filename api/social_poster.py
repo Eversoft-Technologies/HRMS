@@ -94,7 +94,62 @@ def _as_list(value):
     return []
 
 
-def build_message(job, contact=None):
+def job_apply_url(job, request=None):
+    """Return the public careers apply URL for an open (Active) job, or ''.
+
+    Preview calls happen before the job is saved, so when `code` and `id`
+    are both empty we use `JobPost.next_code()`, matching what `JobPost.save()`
+    will assign immediately on submission. Closed/draft jobs and disabled
+    careers portals return '' so non-open jobs never emit a dead link.
+    """
+    job = job or {}
+    explicit = (job.get('applyUrl') or job.get('apply_url') or '').strip()
+    if explicit:
+        return explicit
+
+    status = (job.get('status') or 'Active').strip().lower()
+    if status != 'active':
+        return ''
+
+    base = ''
+    try:
+        from hrms_plus import careers as careers_mod
+        if not careers_mod.get_settings().get('enabled', True):
+            return ''
+        base = careers_mod.public_base(request)
+    except Exception:  # noqa: BLE001
+        from django.conf import settings
+        base = (getattr(settings, 'HRMS_PUBLIC_URL', '') or '').strip().rstrip('/')
+        if not base and request is not None:
+            base = f'{request.scheme}://{request.get_host()}'
+
+    if not base:
+        return ''
+
+    ident = (job.get('code') or '').strip().upper()
+    if not ident and job.get('id'):
+        ident = str(job.get('id')).strip()
+    if not ident:
+        try:
+            from .models import JobPost
+            ident = JobPost.next_code()
+        except Exception:  # noqa: BLE001
+            ident = ''
+    return f'{base}/careers/{ident}' if ident else f'{base}/careers/'
+
+
+def _with_query(url, **params):
+    """`url` with `params` set in its query string (other parameters kept, same-named ones replaced)."""
+    if not url:
+        return url
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in params]
+    query += list(params.items())
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
+def build_message(job, contact=None, apply_url=None):
     """Draft LinkedIn announcement for a job.
 
     This is only a starting point — the recruiter reviews and edits it in the
@@ -102,6 +157,7 @@ def build_message(job, contact=None):
     field is better than omitting it.
 
     `contact` is an optional {'email','phone','name'} for the closing block.
+    `apply_url` overrides the public careers apply URL when already resolved.
     """
     title = (job.get('title') or 'New role').strip()
     custom = job.get('customFields') or job.get('custom_fields') or {}
@@ -162,16 +218,27 @@ def build_message(job, contact=None):
     if skills:
         bits.append('Required Skills:\n' + '\n'.join(f'✔ {s}' for s in skills))
 
-    # ---- contact -----------------------------------------------------------
+    # ---- apply link & contact ----------------------------------------------
+    resolved_apply_url = (apply_url if apply_url is not None else job_apply_url(job)) or ''
+    resolved_apply_url = _with_query(resolved_apply_url, utm_source='linkedin')   # this draft is the LinkedIn post
+    apply_lines = []
+    if resolved_apply_url:
+        apply_lines.append(f'\U0001f517 Apply online: {resolved_apply_url}')
+
     contact = contact or {}
     email, phone = (contact.get('email') or '').strip(), (contact.get('phone') or '').strip()
     if email or phone:
-        lines = ['\U0001f4cc Interested candidates, please DM your resume or share it to:']
+        apply_lines.append(
+            '\U0001f4cc Interested candidates can apply via the link above or share their resume to:'
+            if resolved_apply_url else
+            '\U0001f4cc Interested candidates, please DM your resume or share it to:'
+        )
         if email:
-            lines.append(f'\U0001f4e7 {email}')
+            apply_lines.append(f'\U0001f4e7 {email}')
         if phone:
-            lines.append(f'\U0001f4de {phone}')
-        bits.append('\n'.join(lines))
+            apply_lines.append(f'\U0001f4de {phone}')
+    if apply_lines:
+        bits.append('\n'.join(apply_lines))
 
     # ---- hashtags ----------------------------------------------------------
     tags, seen = [], set()
@@ -262,14 +329,16 @@ _POSTERS = {
 }
 
 
-def post_job(job, social, message=None, contact=None):
+def post_job(job, social, message=None, contact=None, request=None, apply_url=None):
     """Post `job` to every linked platform that has credentials.
 
     `message` is the text the recruiter approved in the preview dialog; when
-    omitted we fall back to a freshly built draft.
+    omitted we fall back to a freshly built draft (including the public careers
+    apply URL for open jobs when available).
     Returns a list of per-platform result dicts.
     """
-    message = (message or '').strip() or build_message(job, contact)
+    resolved_url = apply_url if apply_url is not None else job_apply_url(job, request=request)
+    message = (message or '').strip() or build_message(job, contact, apply_url=resolved_url)
     results = []
     for key, poster in _POSTERS.items():
         cfg = _platform_cfg(social, key)

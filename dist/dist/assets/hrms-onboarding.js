@@ -242,7 +242,14 @@
       '.ob-btn:disabled{opacity:.5;cursor:not-allowed}',
       '.ob-in,.ob-sel,.ob-ta{background:var(--bg2,#141b26);color:var(--text,#e6edf7);border:1px solid var(--border,#2a3446);',
       'border-radius:8px;padding:8px 10px;font-size:13px;font-family:inherit;width:100%;box-sizing:border-box}',
-      '.ob-in:focus,.ob-sel:focus,.ob-ta:focus{outline:none;border-color:var(--accent,#4f8ef7)}',
+      '.ob-in,.ob-sel,.ob-ta{transition:border-color .16s ease,background .16s ease,box-shadow .16s ease}',
+      '.ob-in:hover:not(:disabled),.ob-sel:hover:not(:disabled),.ob-ta:hover:not(:disabled){',
+      'border-color:color-mix(in srgb, var(--accent,#4f8ef7) 55%, var(--border,#2a3446));',
+      'background:color-mix(in srgb, var(--accent,#4f8ef7) 4%, var(--bg2,#141b26))}',
+      '.ob-in:focus,.ob-sel:focus,.ob-ta:focus{outline:none;border-color:var(--accent,#4f8ef7);',
+      'box-shadow:0 0 0 3px color-mix(in srgb, var(--accent,#4f8ef7) 16%, transparent)}',
+      '#ob-dtype:hover{background:color-mix(in srgb, var(--accent,#4f8ef7) 12%, var(--bg2,#141b26))!important;',
+      'box-shadow:0 0 0 3px color-mix(in srgb, var(--accent,#4f8ef7) 15%, transparent)}',
       '.ob-ta{min-height:70px;resize:vertical}',
       '.ob-search{max-width:280px}',
       '.ob-search{max-width:280px}',
@@ -263,6 +270,20 @@
       '.ob-grid1{display:grid;grid-template-columns:1fr;gap:16px;margin-bottom:22px;width:100%;box-sizing:border-box}',
       '.ob-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:22px;width:100%;box-sizing:border-box}',
       '.ob-panel{background:var(--bg2,#141b26);border:1px solid var(--border,#2a3446);border-radius:12px;padding:18px;box-sizing:border-box;width:100%}',
+      /* Grouped boxes in the Documents tab (the checklist + the upload panel).
+         The WHOLE box lights up on hover, not just the row under the cursor. */
+      '.ob-box,.ob-sec{background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:12px;',
+      'transition:border-color .18s ease,box-shadow .18s ease}',
+      /* Every block OUTLINES itself on hover and never tints its fill. Two
+         reasons: text keeps its original background so nothing reads as
+         washed out, and a row or control tinting inside stays the only
+         blue in the box instead of stacking into one solid slab. */
+      '.ob-box:hover,.ob-sec:hover{border-color:color-mix(in srgb, var(--accent,#4f8ef7) 55%, var(--border,#2a3446));',
+      'box-shadow:0 0 0 3px color-mix(in srgb, var(--accent,#4f8ef7) 12%, transparent)}',
+      /* The section body must share the summary's surface, or the rows inside
+         (SSN, Driver License, Visa, Work Authorization, I-94, Passport) sit on
+         the drawer's darker page colour and read as an ashy strip. */
+      '.ob-sec > summary{background:transparent}',
       '.ob-panel h3{margin:0 0 14px;font-size:14px;font-weight:700;color:var(--text,#e6edf7)}',
       '.ob-legend{display:flex;flex-direction:column;gap:6px;font-size:12px}',
       '.ob-legend div{display:flex;align-items:center;gap:7px}',
@@ -275,8 +296,9 @@
       '.ob-table th{text-align:left;padding:11px 14px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;',
       'color:var(--muted,#8a9bb8);border-bottom:1px solid var(--border,#2a3446);white-space:nowrap;cursor:pointer;user-select:none}',
       '.ob-table td{padding:11px 14px;border-bottom:1px solid var(--border2,#1d2634);white-space:nowrap;text-align:left}',
-      '.ob-table tbody tr{cursor:pointer}',
-      '.ob-table tbody tr:hover{background:var(--bg3,#1c2433)}',
+      '.ob-table tbody tr{cursor:pointer;transition:background .16s ease}',
+      '.ob-table tbody tr:hover{background:color-mix(in srgb, var(--accent,#4f8ef7) 7%, transparent)}',
+      '.ob-table tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--accent,#4f8ef7)}',
       '.ob-table tbody tr:last-child td{border-bottom:none}',
       '.ob-empty{padding:44px;text-align:center;color:var(--muted,#8a9bb8)}',
       '.ob-empty .big{font-size:32px;margin-bottom:10px;opacity:.5}',
@@ -292,6 +314,10 @@
       '.ob-badge.err{background:rgba(239,68,68,.15);color:#ef4444}',
       '.ob-badge.neutral{background:var(--bg3,#1c2433);color:var(--muted,#8a9bb8)}',
       '.ob-work-auth-wrap .ob-wa-badge-cell{text-align:center!important;vertical-align:middle}',
+      /* centred data columns: heading and values share one centre line */
+      '.ob-table th.ob-c,.ob-table td.ob-c{text-align:center!important;vertical-align:middle}',
+      '.ob-table td.ob-c .ob-empty-val{margin:0 auto}',
+      '.ob-table td.ob-c .ob-prog{justify-content:center}',
       '.ob-work-auth-wrap .ob-badge{display:inline-flex;align-items:center;justify-content:center;width:132px;height:24px;padding:0 6px;box-sizing:border-box;line-height:1}',
       /* pagination */
       '.ob-pg{display:flex;align-items:center;gap:10px;padding:12px 2px;font-size:12px;color:var(--muted,#8a9bb8)}',
@@ -311,12 +337,25 @@
       /* forms */
       '.ob-f{display:grid;grid-template-columns:1fr 1fr;gap:14px}',
       '.ob-f .full{grid-column:1/-1}',
+      /* Hover belongs to the CONTROL, never to its caption: hovering
+         "Work Authorization Type", "Status", "Expiry Date", "Asset Source"
+         or "Asset Tag(s)" must do nothing — only the select / input / date
+         box under it reacts (see the .ob-in/.ob-sel/.ob-ta rules above).
+         A checkbox is the exception: its label IS the click target. */
+      '.ob-chk{transition:color .16s ease}',
+      '.ob-chk:hover{color:var(--accent,#4f8ef7)}',
       '.ob-lb{display:block;font-size:12px;color:var(--muted,#8a9bb8);margin-bottom:5px;font-weight:600}',
       '.ob-lb .req{color:#ef4444}',
-      '.ob-row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border2,#1d2634);gap:12px}',
+      '.ob-row{display:flex;justify-content:space-between;align-items:center;gap:18px;',
+      'padding:12px 12px;margin:0 -12px;border-bottom:1px solid var(--border2,#1d2634);border-radius:8px;',
+      'transition:background .16s ease,box-shadow .16s ease}',
+      '.ob-row:hover{background:color-mix(in srgb, var(--accent,#4f8ef7) 7%, transparent);',
+      'box-shadow:inset 3px 0 0 var(--accent,#4f8ef7)}',
       '.ob-row:last-child{border-bottom:none}',
-      '.ob-row .k{color:var(--muted,#8a9bb8);font-size:12px}',
-      '.ob-row .v{font-weight:600;text-align:right;word-break:break-word}',
+      '.ob-row .k{color:var(--muted,#8a9bb8);font-size:12px;flex:0 0 auto;min-width:160px}',
+      '.ob-row:hover .k{color:var(--text,#e6edf7)}',
+      '.ob-row .v{font-weight:600;text-align:right;word-break:break-word;flex:1 1 auto;min-width:0}',
+      '@media (max-width:640px){.ob-row .k{min-width:110px}}',
       '.ob-act{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}',
       '.ob-chk{display:flex;align-items:center;gap:9px;padding:9px 0;font-size:13px;cursor:pointer}',
       '.ob-chk input{width:16px;height:16px;accent-color:var(--accent,#4f8ef7);cursor:pointer}',
@@ -1012,6 +1051,9 @@
     ['progress', 'Progress'],
   ];
   var ALL_COLS = DEFAULT_COLS.concat(OPTIONAL_COLS);
+  // Identity / free-text columns stay left-aligned; every other column is
+  // centred under its heading (see .ob-c).
+  var GRID_LEFT = { candidateCode: 1, name: 1, email: 1, address: 1 };
   var COLS = DEFAULT_COLS;                        // legacy alias (kept inert)
   var LS_COLS = 'hrms_ob_candidate_columns_v1';   // {key,on}[] in display order
 
@@ -1142,7 +1184,7 @@
     } else {
       body = pageRows.map(function (r) {
         return '<tr data-id="' + r.id + '">' + cols.map(function (c) {
-          return '<td>' + cell(r, c.key) + '</td>';
+          return '<td' + (GRID_LEFT[c.key] ? '' : ' class="ob-c"') + '>' + cell(r, c.key) + '</td>';
         }).join('') +
         '<td class="ob-actions">' + rowActions(r) + '</td></tr>';
       }).join('');
@@ -1150,7 +1192,7 @@
 
     var head = cols.map(function (c) {
       var arrow = state.sortKey === c.key ? (state.sortDir === 1 ? ' ▲' : ' ▼') : '';
-      return '<th data-sort="' + c.key + '">' + esc(colLabel(c.key)) + arrow + '</th>';
+      return '<th data-sort="' + c.key + '"' + (GRID_LEFT[c.key] ? '' : ' class="ob-c"') + '>' + esc(colLabel(c.key)) + arrow + '</th>';
     }).join('') + '<th>Actions</th>';
 
     return '<div class="ob-h">' +
@@ -1435,9 +1477,13 @@
              esc(state.stageErr) + '</div></div>';
     }
 
-    var head = spec.cols.map(function (c) {
+    /* Every column after the identity columns (Candidate, plus Email on Work
+       Authorization) is centred, heading and cells alike, so each value sits
+       exactly under the middle of its heading. */
+    var leftCols = state.page === '/work-auth' ? 2 : 1;
+    var head = spec.cols.map(function (c, i) {
       var arrow = state.sortKey === c[0] ? (state.sortDir === 1 ? ' ▲' : ' ▼') : '';
-      return '<th data-sort="' + c[0] + '">' + c[1] + arrow + '</th>';
+      return '<th data-sort="' + c[0] + '"' + (i >= leftCols ? ' class="ob-c"' : '') + '>' + c[1] + arrow + '</th>';
     }).join('');
 
     var body;
@@ -1451,12 +1497,12 @@
              '</div></td></tr>';
     } else {
       body = rows.map(function (r) {
-        return '<tr data-id="' + r.candidateId + '">' + spec.cols.map(function (c) {
+        return '<tr data-id="' + r.candidateId + '">' + spec.cols.map(function (c, i) {
           var val = c[2] ? c[2](r) : r[c[0]];
           if (val == null || val === '' || val === '—' || val === '-') val = '<span class="ob-empty-val">-</span>';
           else if (!c[2]) val = esc(val);
-          var badgeCell = state.page === '/work-auth' && c[2] ? ' class="ob-wa-badge-cell"' : '';
-          return '<td' + badgeCell + '>' + val + '</td>';
+          var cls = (i >= leftCols ? 'ob-c' : '') + (state.page === '/work-auth' && c[2] ? ' ob-wa-badge-cell' : '');
+          return '<td' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + '>' + val + '</td>';
         }).join('') + '</tr>';
       }).join('');
     }
@@ -2193,7 +2239,7 @@
       }).join('');
 
       var checklistTable = [
-        '<div style="margin-bottom:20px;padding:16px;background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:12px">',
+        '<div class="ob-box" style="margin-bottom:20px;padding:16px">',
         '  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">',
         '    <h4 style="margin:0;font-size:15px">Onboarding Checklist &amp; Candidate Portal Uploads</h4>',
         (ro ? '' : '    <button class="ob-btn primary" id="btn-add-doc-name" style="padding:4px 12px">+ Add Document Name</button>'),
@@ -2220,7 +2266,7 @@
       el.innerHTML =
         checklistTable +
         (ro ? '' :
-          '<div style="background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:12px;padding:16px;margin-top:16px">' +
+          '<div class="ob-box" style="padding:16px;margin-top:16px">' +
             '<div style="margin-bottom:10px">' +
               '<label class="ob-lb" style="margin:0 0 6px;font-size:13px;font-weight:700;color:var(--text,#ffffff)">Select Document Type to Upload:</label>' +
               '<select class="ob-sel" id="ob-dtype" style="width:100%;margin:0;font-weight:600;background:var(--bg2,#141b26);border-color:var(--accent,#4f8ef7)">' +
@@ -2937,9 +2983,9 @@
       function section(title, pill, body, opts) {
         opts = opts || {};
         return '<details class="ob-sec"' + (opts.closed ? '' : ' open') +
-          ' style="margin-bottom:14px;border:1px solid var(--border,#2a3446);border-radius:12px;overflow:hidden">' +
+          ' style="margin-bottom:14px;overflow:hidden">' +
           '<summary style="cursor:pointer;padding:12px 16px;display:flex;align-items:center;gap:10px;' +
-            'font-weight:600;background:var(--bg3,#1c2433)">' +
+            'font-weight:600">' +
             '<span style="flex:1">' + esc(title) + '</span>' + (pill || '') +
           '</summary>' +
           '<div style="padding:8px 16px 14px">' + body + '</div>' +
@@ -2948,8 +2994,7 @@
 
       el.innerHTML =
         // ── Header: portal link fused with live progress ──
-        '<div style="margin-bottom:16px;padding:16px 18px;background:var(--bg3,#1c2433);' +
-          'border:1px solid var(--border,#2a3446);border-radius:14px">' +
+        '<div class="ob-box" style="margin-bottom:16px;padding:16px 18px;border-radius:14px">' +
           '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
             '<h4 style="margin:0;flex:1">Onboarding Portal</h4>' +
             (portalLink ? badge('Link active', 'ok') : badge('Not sent yet', 'neutral')) +

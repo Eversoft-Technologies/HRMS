@@ -22,14 +22,16 @@ FIELDS = (
     'grace_checkin_minutes', 'grace_early_out_minutes', 'late_half_day_after_minutes',
     'free_lates_per_month', 'count_early_outs', 'penalty_action', 'penalty_leave_types',
     'short_leaves_per_month', 'short_leave_max_minutes', 'regularize_within_days',
-    'overtime_after_minutes', 'overtime_daily_cap_minutes', 'overtime_weekly_cap_minutes',
-    'overtime_requires_approval', 'comp_off_enabled', 'comp_off_half_day_minutes',
+    'overtime_basis', 'overtime_after_minutes', 'overtime_grace_minutes',
+    'overtime_daily_cap_minutes', 'overtime_weekly_cap_minutes',
+    'overtime_requires_approval', 'overtime_manual_submit', 'comp_off_enabled', 'comp_off_half_day_minutes',
     'comp_off_full_day_minutes', 'comp_off_leave_type', 'comp_off_expiry_days',
 )
 # Built-in defaults = the model field defaults (one source of truth).
 BUILTIN = {f: AttendancePolicyProfile._meta.get_field(f).get_default() for f in FIELDS}
 BUILTIN['penalty_leave_types'] = ['Casual Leave']
 PENALTY_ACTIONS = ('half_day_leave', 'lop_half_day', 'warning')
+OVERTIME_BASES = ('auto', 'after_shift', 'worked_hours', 'both')
 
 
 class Policy:
@@ -60,6 +62,8 @@ def _values(profile):
         v['penalty_leave_types'] = list(BUILTIN['penalty_leave_types'])
     if v['penalty_action'] not in PENALTY_ACTIONS:
         v['penalty_action'] = BUILTIN['penalty_action']
+    if v['overtime_basis'] not in OVERTIME_BASES:
+        v['overtime_basis'] = BUILTIN['overtime_basis']
     return v
 
 
