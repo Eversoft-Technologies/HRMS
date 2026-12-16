@@ -3172,7 +3172,6 @@ html[data-theme="light"] div[style*="position: fixed"]:has(span:is([style*="Pipe
 :where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) .btn-sm:hover {
   transform: translateY(-1px);
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  color: var(--accent);
 }
 :where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) .btn-sm:active { transform: translateY(0) scale(.96); }
 :where(body:not(:has(.sidebar a.nav-item.active[href="/employees/checkin"]))) :is(.content, .main > :not(.topbar):not(.content)) .btn-sm:focus-visible,
