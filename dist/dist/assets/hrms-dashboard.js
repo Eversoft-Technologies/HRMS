@@ -254,7 +254,9 @@
       '.hrms-pro-card-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text); letter-spacing: 0.5px; text-transform: uppercase; }',
       '.hrms-pro-card-accent-bar { width: 3.5px; height: 14px; background: #3b82f6; border-radius: 2px; flex-shrink: 0; }',
       '.hrms-pro-pill-btn { display: inline-flex; align-items: center; justify-content: center; padding: 3px 12px; font-size: 11px; font-weight: 600; color: var(--text2); background: var(--bg3); border: 1px solid var(--border2); border-radius: 6px; text-decoration: none; cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }',
+      '.hrms-chart-controls .hrms-pro-pill-btn { min-height: 26px; box-sizing: border-box; }',
       '.hrms-pro-pill-btn:hover { background: var(--surface); border-color: var(--accent); color: var(--text); transform: translateY(-1px); }',
+      '.hrms-chart-controls .hrms-pro-pill-btn:hover { background: var(--bg3); border-color: #4f8ef7; color: var(--text2); transform: none; }',
       '.hrms-dash-opts-btn { width: 24px; height: 24px; display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text3,#94a3b8); font-size: 15px; line-height: 1; cursor: pointer; padding: 0; }',
       '.hrms-dash-opts-btn:hover, .hrms-dash-opts-btn[aria-expanded="true"] { background: var(--bg3); border-color: var(--border2,#d1d5db); color: var(--text); }',
       '#hrms-dash-opts-menu { position: fixed; z-index: 9000; min-width: 190px; padding: 5px; border-radius: 10px; background: var(--surface,#fff); border: 1px solid var(--border2,#d1d5db); box-shadow: 0 16px 40px rgba(15,23,42,.22); }',
@@ -820,11 +822,9 @@
               '<div id="dash-dept-subtitle" style="font-size:11.5px;color:var(--text2);margin-top:3px;margin-left:11.5px;">' + departments.length + ' Departments • ' + totalDeptEmployees + ' Total Staff</div>' +
             '</div>' +
             '<div class="hrms-chart-controls" style="display:flex;align-items:center;gap:6px;">' +
-              '<button type="button" class="hrms-pro-pill-btn' + (state.deptChartType === 'doughnut' ? ' active' : '') + '" data-chart-type="doughnut" style="' + (state.deptChartType === 'doughnut' ? 'background:#f5f3ff;border-color:#8b5cf6;color:#6d28d9;font-weight:600;' : '') + '">' +
-                '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#8b5cf6;margin-right:5px;"></span>Doughnut' +
-              '</button>' +
-              '<button type="button" class="hrms-pro-pill-btn' + (state.deptChartType === 'pie' ? ' active' : '') + '" data-chart-type="pie">Pie</button>' +
-              '<button type="button" class="hrms-pro-pill-btn' + (state.deptChartType === 'bar' ? ' active' : '') + '" data-chart-type="bar">Bar</button>' +
+              '<button type="button" class="hrms-pro-pill-btn" data-chart-type="doughnut">Doughnut</button>' +
+              '<button type="button" class="hrms-pro-pill-btn" data-chart-type="pie">Pie</button>' +
+              '<button type="button" class="hrms-pro-pill-btn" data-chart-type="bar">Bar</button>' +
             '</div>' +
           '</div>' +
           '<div class="hrms-dept-body" style="display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:20px;min-height:200px;">' +
@@ -1199,14 +1199,6 @@
         var cType = el.getAttribute('data-chart-type');
         if (cType && state.deptChartType !== cType) {
           state.deptChartType = cType;
-          document.querySelectorAll('[data-chart-type]').forEach(function (btn) {
-            btn.classList.toggle('active', btn.getAttribute('data-chart-type') === cType);
-            if (btn.getAttribute('data-chart-type') === cType && cType === 'doughnut') {
-              btn.style.cssText = 'background:#f5f3ff;border-color:#8b5cf6;color:#6d28d9;font-weight:600;';
-            } else {
-              btn.style.cssText = '';
-            }
-          });
           initDeptChart(state.data);
         }
       });

@@ -260,6 +260,8 @@
       '.hrms-iv-toolbar input,.hrms-iv-toolbar select{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:7px 10px;color:var(--text);font-size:12px;outline:none;}',
       '.hrms-iv-toolbar input{flex:1 1 140px;min-width:0;}',
       '.hrms-iv-toolbar input:focus,.hrms-iv-toolbar select:focus{border-color:var(--accent);}',
+      '.hrms-iv-toolbar .hrms-iv-sel:hover{border-color: color-mix(in srgb, var(--accent) 55%, var(--border2, #c1c3c5)) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}',
+      '.content .card:has(> .card-title + .hr-toolbar) .table-wrap th:nth-child(4),.content .card:has(> .card-title + .hr-toolbar) .table-wrap td:nth-child(4){text-align:left!important;}',
       /* Six rows fit without a scrollbar; when one appears it sits in the card's
          padding, so the toolbar selects and the rows keep the same right edge. */
       '.hrms-iv-scroll{max-height:324px;overflow-y:auto;scrollbar-gutter:stable;margin-right:-12px;padding-right:12px;}',
@@ -278,7 +280,8 @@
       '@media(min-width:761px){.hrms-iv-fu-row{padding-left:14px!important;}}',
       '.hrms-iv-fu-row>.hrms-iv-fu-score{width:110px!important;min-width:110px!important;justify-content:center!important;}',
       '.hrms-iv-fu-row>.hrms-iv-fu-outcomes{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px!important;width:225px;min-width:225px;}',
-      '.hrms-iv-fu-row>.hrms-iv-fu-outcomes button{display:inline-flex;align-items:center;justify-content:center;width:100%!important;max-width:100%;min-width:0!important;box-sizing:border-box!important;padding:4px 1px!important;font-size:10px!important;line-height:1.2;white-space:nowrap;overflow:hidden;}',
+      '.hrms-iv-fu-row>.hrms-iv-fu-outcomes button{display:inline-flex;align-items:center;justify-content:center;width:100%!important;max-width:100%;min-width:0!important;box-sizing:border-box!important;padding:4px 1px!important;font-size:10px!important;line-height:1.2;white-space:nowrap;overflow:hidden;transition:border-color .15s ease;}',
+      '@media(hover:hover){.hrms-iv-fu-row>.hrms-iv-fu-outcomes button:hover{border-color:#4f8ef7!important;}}',
       '.hrms-iv-fu-row>.hrms-iv-fu-actions{display:grid!important;grid-template-columns:repeat(2,60px);align-items:center;justify-content:end;gap:7px!important;width:127px;min-width:127px;}',
       '.hrms-iv-fu-row>.hrms-iv-fu-actions>*{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:60px;min-width:60px;white-space:nowrap;}',
       '.hrms-iv-fu-row>.hrms-iv-fu-actions>.hrms-iv-fu-sent{grid-column:2;}',
@@ -290,6 +293,8 @@
       '#hrms-iv-screen-pager{margin-top:12px;}',
       '@media (max-width:600px){#hrms-iv-screen-pager button{min-height:34px;padding:4px 14px;}}',
       '.hrms-iv-screen-candidate-card .badge{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:100px;height:28px;padding:4px 8px;white-space:nowrap;flex-shrink:0;}',
+      '.hrms-iv-screen-row{border-left:3px solid transparent;padding-left:5px!important;box-sizing:border-box;transition:background-color .15s ease,border-left-color .15s ease;}',
+      '.hrms-iv-screen-row:hover{background:color-mix(in srgb,var(--accent) 8%,transparent);border-left-color:var(--accent);box-shadow:none!important;}',
       'html[data-theme="dark"] [style*="236, 245, 255"]{background:var(--bg2,#151b2e)!important;border-color:var(--border2,#334155)!important;}',
       'html[data-theme="dark"] [style*="236, 245, 255"]>div:first-child{color:var(--text,#e6edf7)!important;}',
       'html[data-theme="dark"] [style*="236, 245, 255"]>div:last-child{color:var(--text2,#c7d2e4)!important;}',
@@ -428,7 +433,10 @@
       var el = card.children[i];
       if (el.tagName !== 'DIV' || el.id === SCREEN_PAGER_ID) continue;
       var btn = el.querySelector('button');
-      if (btn && /Begin AI Screening/.test(btn.textContent || '')) rows.push(el);
+      if (btn && /Begin AI Screening/.test(btn.textContent || '')) {
+        el.classList.add('hrms-iv-screen-row');
+        rows.push(el);
+      }
     }
     var total = rows.length;
     var sig = total + '|' + (total ? (rows[0].textContent || '').slice(0, 50) : '') +

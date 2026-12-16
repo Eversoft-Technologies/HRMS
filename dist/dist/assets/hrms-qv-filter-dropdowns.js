@@ -28,7 +28,19 @@
     var footers = document.querySelectorAll('[' + FOOTER_ID + ']');
     for (var i = 0; i < footers.length; i++) footers[i].remove();
   }
-
+  function ensureHoverStyles() {
+    if (document.getElementById('hrms-qv-hover-styles')) return;
+    var style = document.createElement('style');
+    style.id = 'hrms-qv-hover-styles';
+    style.textContent =
+      'select[data-hrms-qv-filter],[' + FOOTER_ID + '] button{' +
+        'transition:border-color .15s ease,box-shadow .15s ease}' +
+      '@media(hover:hover){' +
+        'select[data-hrms-qv-filter]:hover:not(:disabled),[' + FOOTER_ID + '] button:hover:not(:disabled){' +
+          'border-color:var(--accent,#4f8ef7)!important;' +
+          'box-shadow:0 0 0 3px rgba(79,142,247,.16)}}';
+    document.head.appendChild(style);
+  }
   function routeSupported() {
     return ROUTES.indexOf(location.pathname.replace(/\/+$/, '') || '/') !== -1;
   }
@@ -256,6 +268,7 @@
 
   function ensureFooter(drawer) {
     if (!drawer || !filterGroups(drawer).length) return;
+    ensureHoverStyles();
     removeClearButton(drawer);
     if (drawer.querySelector('[' + FOOTER_ID + ']')) return;
 
