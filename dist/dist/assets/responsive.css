@@ -1467,6 +1467,15 @@ body:not(:has(#hrms-chat-page)) .content { padding-bottom: 96px; }
      reduced motion. */
 /* the selected regime keeps its blue box: it goes with the side-by-side calculation below it */
 #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-reg.on:hover { border-color: var(--accent); }
+#root .hrms-sc-root[data-sc="/payroll/compliance"] [data-wsave],
+#root .hrms-sc-root[data-sc="/payroll/compliance"] [data-gen="tan"],
+#root .hrms-sc-root[data-sc="/payroll/compliance"] [data-pv="go"],
+#root .hrms-sc-root[data-sc="/payroll/compliance"] [data-gen="ip"],
+#root .hrms-sc-root[data-sc="/payroll/compliance"] [data-gen="parta"] {
+  min-height: 36.4px !important;
+  box-sizing: border-box;
+}
+#root .hrms-sc-root[data-sc="/payroll/compliance"] input[type="file"][data-s="fileA"] {min-height: 36.4px;padding: 4px 8px;box-sizing: border-box;}
 #root .hrms-sc-root[data-sc="/my-pay/tax"] .card, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-reg, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-sec, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-info, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-banner, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-proof,
 #root .hrms-sc-root[data-sc="/my-pay/tax"] .input-field, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-check, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-item, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-chip, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-tab,
 #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-sm, #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-primary, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-link, #root .hrms-sc-root[data-sc="/my-pay/tax"] summary {
@@ -1781,4 +1790,11 @@ body:has(.sidebar a.nav-item.active[href^="/onboarding"]) .ob-wrap { overflow-y:
     white-space: normal !important; word-break: normal; overflow-wrap: normal; hyphens: none;
   }
   .as-stats .stat-card .stat-value { font-size: clamp(15px, 4.6vw, 18px) !important; line-height: 1.15; white-space: nowrap; }
+}
+@media (hover: hover) {
+  #root .content .card:has(input[placeholder="Type skill and press Enter..."]) input:hover {border-color: color-mix(in srgb, var(--accent) 55%, var(--border2, #c1c3c5)) !important;box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}
+  #root .content .hr-toolbar select:hover {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border2, #c1c3c5)) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+  }
 }

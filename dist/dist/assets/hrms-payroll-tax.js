@@ -142,6 +142,7 @@
       '.ptax-table tr.click:hover td{background:var(--bg3)}',
       '.ptax-table tr.tot td{font-weight:700;border-top:1px solid var(--border2)}',
       '.ptax-badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;border:1px solid transparent}',
+      '.ptax-table tr[data-open] .ptax-badge:hover{border-color:#4f8ef7}',
       '.ptax-c-accent{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}',
       '.ptax-c-success{color:var(--success);background:color-mix(in srgb,var(--success) 13%,transparent)}',
       '.ptax-c-warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 15%,transparent)}',
