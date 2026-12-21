@@ -205,6 +205,27 @@ class WorkSubmissions(RegionBase):
         self.assertEqual(BenchSubmission.objects.get(pk=s_in).name, 'Cand IN')
         self.assertEqual(BenchSubmission.objects.count(), 3)
 
+    def test_same_region_recruiters_only_see_their_own_submissions(self):
+        other_email = 'anotherusrecruiter@test.local'
+        AppUser.objects.create(
+            full_name='Another US Recruiter', email=other_email, initials='AU',
+            password='x', status='active', role='recruiter',
+            role_ref=Role.objects.get(name='Recruiter (USA)'),
+        )
+        other_us = as_user(other_email)
+        mine = self.sub(self.us, 'My candidate')
+        theirs = self.sub(other_us, 'Another candidate')
+        base = '/api/recruit/bench-submissions'
+
+        self.assertEqual(self.ids(self.us, base), {mine})
+        self.assertEqual(self.ids(other_us, base), {theirs})
+        self.assertEqual(self.us.get(f'{base}/{theirs}').status_code, 404)
+        self.assertEqual(self.us.put(
+            f'{base}/{theirs}', {'name': 'Changed'}, format='json',
+        ).status_code, 404)
+        self.assertEqual(self.ids(self.hr, base), {mine, theirs})
+        self.assertEqual(self.ids(self.admin, base), {mine, theirs})
+
     def test_search_cannot_leak_and_own_edit_works(self):
         s_us, s_in = self.sub(self.us, 'Alex Shared', clientName='Acme'), self.sub(self.ind, 'Alex Shared', clientName='Acme')
         base = '/api/recruit/bench-submissions'
@@ -224,7 +245,8 @@ class WorkSubmissions(RegionBase):
         r2 = self.us.get(f'/api/recruit/bench-submissions/{s2}').json()
         self.assertEqual(r2['recruiterName'], 'Custom Name')                 # editable
         self.assertEqual(BenchSubmission.objects.get(pk=s2).region, 'usa')   # region cannot be spoofed
-        self.us.put(f'/api/recruit/bench-submissions/{s2}', {'recruiterName': 'Renamed'}, format='json')
+        self.us.put(f'/api/recruit/bench-submissions/{s2}',
+                    {'recruiterName': 'Renamed', 'createdBy': IN}, format='json')
         self.assertEqual(self.us.get(f'/api/recruit/bench-submissions/{s2}').json()['recruiterName'], 'Renamed')
         self.assertEqual(BenchSubmission.objects.get(pk=s2).created_by, US)  # ownership untouched
 
