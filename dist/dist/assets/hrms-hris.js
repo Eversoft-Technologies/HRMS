@@ -290,6 +290,9 @@
       '.hp-field input, .hp-field select, .hp-field textarea { background: var(--bg3, #f8fafc); border: 1px solid var(--border2, #e5e7eb); color: var(--text, #0f172a); padding: 8px 11px; border-radius: 8px; font: inherit; font-size: 13px; outline: none; }',
       '.hp-field input:focus, .hp-field select:focus, .hp-field textarea:focus { border-color: var(--accent, #4f8ef7); }',
       '.hp-field input:disabled, .hp-field select:disabled, .hp-field textarea:disabled { opacity: .55; cursor: not-allowed; }',
+      '#' + ID.modal + ' [data-hp="skills-picker"] .hlp-box, #' + ID.modal + ' [data-hp="skills-picker"] .hlp-box.open { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }',
+      '#' + ID.modal + ' [data-hp="skills-picker"] .hlp-search { transition: border-color .16s ease, box-shadow .16s ease; }',
+      '#' + ID.modal + ' [data-hp="skills-picker"] .hlp-search:hover:not(:disabled):not(:focus) { border-color: color-mix(in srgb, var(--accent, #4f8ef7) 55%, var(--border2, #c1c3c5)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4f8ef7) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent, #4f8ef7) 28%, transparent); }',
       '.hp-mf { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--border2, #e5e7eb); }',
       /* toast */
       '#' + ID.toast + ' { position: fixed; bottom: 24px; right: 24px; background: #065f46; color: #fff; padding: 12px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.3); z-index: 100001; }',
@@ -470,12 +473,12 @@
       R + ' .hp-tab .hp-ic{color:var(--text3,#64748b);}',
       R + ' .hp-tab.on .hp-ic{color:var(--accent,#4f8ef7);}',
       /* overview cards */
-      R + ' .hp-ov{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:18px;}',
+      R + ' .hp-ov{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-bottom:18px;}',
       R + ' .hp-ov .hp-card{padding:0;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.06);}',
       R + ' .hp-ov .hp-ch{margin:0;padding:15px 18px;border-bottom:1px solid var(--border2,#e5e7eb);background:var(--bg3,#f8fafc);font-size:15px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--text,#0f172a);}',
-      R + ' .hp-ch-t{display:inline-flex;align-items:center;gap:10px;}',
+      R + ' .hp-ch-t{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;}',
       R + ' .hp-ch-t .hp-ic{color:var(--accent,#4f8ef7);}',
-      R + ' .hp-ch .hp-chlink{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--accent,#4f8ef7);cursor:pointer;text-decoration:none;}',
+      R + ' .hp-ch .hp-chlink{display:inline-flex;align-items:center;gap:5px;margin-left:8px;flex-shrink:0;font-size:13px;font-weight:600;color:var(--accent,#4f8ef7);cursor:pointer;text-decoration:none;}',
       R + ' .hp-cb{padding:8px 18px 14px;}',
       R + ' .hp-ov .hp-card{transition:border-color .25s ease,box-shadow .25s ease;}',
       R + ' .hp-ov .hp-card:hover{border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.12),0 6px 16px rgba(59,130,246,.14);}',
@@ -665,6 +668,8 @@
       row('Email', '<a class="hp-link" href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>') +
       row('Phone', dash(p.phone)) + row('Alternate email', dash(p.altEmail)) +
       row('Blood group', dash(p.bloodGroup)) + row('Address', dash(p.address)) + '</div></div>';
+    html += '<div class="hp-card">' + cardHead('user', 'Education Details', sec.canEditPersonal ? editLink() : '') + '<div class="hp-cb">' +
+      row('Technical skills', dash(p.technicalSkills)) + row('Degree', dash(p.educationDegree)) + '</div></div>';
     html += '<div class="hp-card">' + cardHead('brief', 'Employment', sec.canEditEmployment ? editLink() : '') + '<div class="hp-cb">' +
       row('Employee ID', dash(p.employeeId)) + row('Department', dash(em.department)) + row('Designation', dash(em.designation)) +
       row('Level', dash(em.level)) + row('Type', dash(em.employmentType)) + row('Location', dash(em.location)) +
@@ -1067,6 +1072,7 @@
 
   /* ── Edit modal ─────────────────────────────────────────────────────────── */
   var LEVELS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8'];
+  var DEGREE_OPTIONS = ['Diploma', 'B.Tech', 'B.E.', 'B.Arch', 'B.Sc.', 'BCA', 'B.Com', 'BA', 'BBA', 'B.Pharm', 'MBBS', 'LLB', 'M.Tech', 'M.E.', 'M.Sc.', 'MCA', 'M.Com', 'MA', 'MBA', 'M.Pharm', 'MD/MS', 'PhD', 'Other'];
   var EMP_TYPES = ['Full-time', 'Part-time', 'Contract', 'Intern', 'Consultant'];
 
   function closeModal() { var m = document.getElementById(ID.modal); if (m) m.remove(); state.saving = false; state.editPic = undefined; }
@@ -1106,7 +1112,9 @@
       } else if (opts.options) {
         var list = opts.options.slice();
         if (value && list.indexOf(value) === -1) list.unshift(value);
-        inner = '<select name="' + name + '"' + dis + '>' + list.map(function (o) { return '<option value="' + esc(o) + '"' + (o === value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+        inner = '<select name="' + name + '"' + dis + '>' +
+          (opts.placeholder ? '<option value=""' + (!value ? ' selected' : '') + '>' + esc(opts.placeholder) + '</option>' : '') +
+          list.map(function (o) { return '<option value="' + esc(o) + '"' + (o === value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
       } else {
         inner = '<input type="' + (opts.type || 'text') + '" name="' + name + '" value="' + esc(value) + '"' + dis + (opts.step ? ' step="' + opts.step + '"' : '') + '>';
       }
@@ -1128,6 +1136,10 @@
           field('phone', 'Phone', p.phone || '', { disabled: !canP }) +
           field('altEmail', 'Alternate email', p.altEmail || '', { type: 'email', disabled: !canP }) +
           field('bloodGroup', 'Blood group', p.bloodGroup || '', { disabled: !canP }) +
+          field('educationDegree', 'Degree', p.educationDegree || '', { options: DEGREE_OPTIONS, placeholder: 'Select degree', disabled: !canP }) +
+          '<div class="hp-field wide"><label>Technical skills</label>' +
+            '<input type="hidden" name="technicalSkills" data-hp="skills-value" value="' + esc(p.technicalSkills || '') + '">' +
+            '<div data-hp="skills-picker"></div></div>' +
           field('address', 'Address', p.address || '', { type: 'textarea', wide: true, disabled: !canP }) +
         '</div></div>' +
         (d.isSelf ? '<div class="hp-ws-s" style="padding:10px 12px;border:1px dashed var(--border2,#e5e7eb);border-radius:8px;color:var(--text2,#475569);font-size:12.5px">' +
@@ -1151,6 +1163,26 @@
     '</div></div>';
     document.body.insertAdjacentHTML('beforeend', html);
     var modal = document.getElementById(ID.modal);
+    var skillsValue = modal.querySelector('[data-hp="skills-value"]');
+    var skillsPicker = modal.querySelector('[data-hp="skills-picker"]');
+    if (skillsValue && skillsPicker) {
+      if (!canP) {
+        skillsPicker.textContent = skillsValue.value || 'No skills selected';
+        skillsValue.disabled = true;
+      } else if (window.HRMSLocations && window.HRMSTechnologies) {
+        window.HRMSLocations.mount(skillsPicker, {
+          options: window.HRMSTechnologies.options(),
+          values: skillsValue.value,
+          input: skillsValue,
+          placeholder: 'Search and select technical skills…',
+          allowCustom: true,
+          noun: 'skill'
+        });
+      } else {
+        skillsPicker.textContent = 'The skills selector is unavailable. Reload the page to edit technical skills.';
+        skillsValue.disabled = true;
+      }
+    }
     var picInput = modal.querySelector('[data-m="pic-file"]');
     if (picInput) picInput.addEventListener('change', function () {
       readPhoto(picInput.files && picInput.files[0], function (url) {
@@ -1220,7 +1252,8 @@
     var d = state.data, p = d.person || {}, em = d.employment || {};
     var orig = Object.assign({}, em, {
       firstName: p.firstName, lastName: p.lastName, phone: p.phone, altEmail: p.altEmail,
-      bloodGroup: p.bloodGroup, address: p.address, employeeId: p.employeeId
+      bloodGroup: p.bloodGroup, technicalSkills: p.technicalSkills, educationDegree: p.educationDegree,
+      address: p.address, employeeId: p.employeeId
     });
     var body = {};
     modal.querySelectorAll('[name]').forEach(function (inp) {

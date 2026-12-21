@@ -105,6 +105,40 @@
   function candidateCard() { return cardByTitle('Schedule Interview & Generate Link'); }
   function shareCard() { return cardByTitle('Share Interview Link'); }
   function linksCard() { return cardByTitle('All Interview Links'); }
+  function directCardChild(node, card) {
+    while (node && node.parentElement !== card) node = node.parentElement;
+    return node && node.parentElement === card ? node : null;
+  }
+  function scheduleControls(card) {
+    if (!card) return [];
+    var targets = [];
+    function add(node) {
+      var child = node && directCardChild(node, card);
+      if (child && targets.indexOf(child) === -1) targets.push(child);
+    }
+
+    add(card.querySelector('input[type="date"]'));
+    var platformLabels = card.querySelectorAll('div');
+    for (var i = 0; i < platformLabels.length; i++) {
+      if ((platformLabels[i].textContent || '').trim() === 'Platform') {
+        add(platformLabels[i].parentElement);
+        break;
+      }
+    }
+    var buttons = card.querySelectorAll('button');
+    for (var j = 0; j < buttons.length; j++) {
+      if ((buttons[j].textContent || '').indexOf('Generate Meeting Link') !== -1) {
+        add(buttons[j]);
+        break;
+      }
+    }
+
+    var ordered = [];
+    for (var k = 0; k < card.children.length; k++) {
+      if (targets.indexOf(card.children[k]) !== -1) ordered.push(card.children[k]);
+    }
+    return ordered;
+  }
   function tagScheduleControls() {
     var card = candidateCard();
     if (!card) return;
@@ -158,6 +192,7 @@
       '.f2fcd-more:hover{background:rgba(79,142,247,.1);}',
       '.f2fcd-empty{font-size:11.5px;color:var(--text3,#64748b);font-style:italic;}',
       '.f2fcd-qlist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;}',
+
       '.f2fcd-qlist li{font-size:11.5px;line-height:1.5;color:var(--text2,var(--text));}',
       '.f2fcd-resched{flex:0 0 auto;width:30px;height:30px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;color:var(--accent,#4f8ef7);cursor:pointer;display:flex;align-items:center;justify-content:center;}',
       '.f2fcd-resched:hover{border-color:var(--accent,#4f8ef7);background:rgba(79,142,247,.1);}',
@@ -389,6 +424,40 @@
   // takes it out of normal flow, ".grid-2" no longer reserves room for it,
   // so we pad the host by exactly how far it reaches past the row, which
   // pushes "All Interview Links" below it down instead of being overlapped.
+  function positionScheduleControlsInShareCard(share, host) {
+    var controls = scheduleControls(candidateCard());
+    var title = share.querySelector('.card-title');
+    if (!controls.length || !title) {
+      if (title) title.style.marginBottom = '';
+      return;
+    }
+
+    var hostTop = host.getBoundingClientRect().top;
+    var titleBottom = title.getBoundingClientRect().bottom - hostTop + host.scrollTop;
+    var left = share.offsetLeft;
+    var width = share.offsetWidth;
+    var padLeft = parseFloat(getComputedStyle(share).paddingLeft) || 0;
+    var padRight = parseFloat(getComputedStyle(share).paddingRight) || 0;
+    var cursor = titleBottom + 10;
+    for (var i = 0; i < controls.length; i++) {
+      var control = controls[i];
+      control.style.position = 'absolute';
+      control.style.zIndex = '1';
+      control.style.left = (left + padLeft) + 'px';
+      control.style.top = cursor + 'px';
+      control.style.width = Math.max(0, width - padLeft - padRight) + 'px';
+      control.style.boxSizing = 'border-box';
+      var marginBottom = parseFloat(getComputedStyle(control).marginBottom) || 0;
+      cursor += control.offsetHeight + marginBottom + 8;
+    }
+
+    var controlsBottom = cursor - 8;
+    title.style.marginBottom = Math.max(
+      parseFloat(getComputedStyle(title).marginBottom) || 0,
+      controlsBottom - titleBottom + 12
+    ) + 'px';
+  }
+
   function positionShareCardBelowPanel(share, panel, host) {
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     if (share.style.position !== 'absolute') { share.style.position = 'absolute'; share.style.zIndex = '0'; }
@@ -401,6 +470,7 @@
     if (Math.abs((parseFloat(share.style.width) || 0) - width) > 0.5) share.style.width = width + 'px';
     if (Math.abs((parseFloat(share.style.top) || 0) - top) > 0.5) share.style.top = top + 'px';
 
+    positionScheduleControlsInShareCard(share, host);
     var appliedPad = parseFloat(host.style.paddingBottom) || 0;
     var baseHeight = host.getBoundingClientRect().height - appliedPad; // host's height without our own reservation
     var needed = Math.max(0, (top + share.offsetHeight) - baseHeight);
@@ -414,6 +484,8 @@
       share.style.position = ''; share.style.left = ''; share.style.top = '';
       share.style.width = ''; share.style.zIndex = ''; share.style.height = '';
     }
+    var title = share && share.querySelector('.card-title');
+    if (title) title.style.marginBottom = '';
     if (host && host.style.paddingBottom) host.style.paddingBottom = '';
   }
   var relayoutQueued = false;
