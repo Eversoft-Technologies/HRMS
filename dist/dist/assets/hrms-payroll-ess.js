@@ -106,7 +106,7 @@
       '.pess-tab.on{color:var(--accent);border-bottom-color:var(--accent)}',
       '.pess-tab.on:hover{color:var(--accent)}',
       '.pess-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:16px 18px;margin-bottom:14px;min-width:0;box-shadow:0 2px 8px rgba(0,0,0,.15);transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease}',
-      '.pess-card:hover{transform:none;box-shadow:0 10px 26px rgba(0,0,0,.28);border-color:var(--accent,#4f8ef7)}',
+      '.pess-card:hover{transform:none;box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;border-color:var(--accent,#4f8ef7)}',
       '.pess-card h3{margin:0 0 12px;font-size:15px;font-weight:700}',
       '.pess-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}',
       '.pess-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}',

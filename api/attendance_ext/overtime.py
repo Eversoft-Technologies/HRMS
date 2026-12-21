@@ -91,7 +91,7 @@ from . import policy as policy_mod
 
 logger = logging.getLogger(__name__)
 
-STATUSES = ('Pending', 'Approved', 'Rejected', 'Auto')
+STATUSES = ('Draft', 'Pending', 'Approved', 'Rejected', 'Auto')
 GRANTED = ('Approved', 'Auto')
 LOCKED = ('Approved', 'Rejected')
 OFF_DAY_TYPES = ('weekend', 'holiday')
@@ -155,6 +155,40 @@ def day_type(email, day, resolver=None, work_days=None):
         from api.team_hub import work_days as wd
         work_days = wd()
     return 'working' if day.weekday() in work_days else 'weekend'
+
+
+def effective_basis(pol, threshold_src='shift'):
+    """Resolve the active overtime mode: 'after_shift' | 'worked_hours' | 'both'."""
+    mode = (getattr(pol, 'overtime_basis', None) or 'auto').strip()
+    if mode == 'auto':
+        return 'worked_hours' if threshold_src == 'policy' else 'after_shift'
+    return mode if mode in ('after_shift', 'worked_hours', 'both') else 'after_shift'
+
+
+def compute_working_ot(att, worked, pol, shift=None, until=None, threshold=None, threshold_src=None):
+    """Raw overtime minutes on a working day under `pol`'s `overtime_basis`."""
+    worked = max(int(worked or 0), 0)
+    grace = max(int(getattr(pol, 'overtime_grace_minutes', 0) or 0), 0)
+    if threshold is None or threshold_src is None:
+        threshold, threshold_src = threshold_for(att, pol, shift=shift)
+    mode = effective_basis(pol, threshold_src)
+    threshold_raw = max(worked - (int(threshold or 0) + grace), 0)
+    if mode == 'worked_hours':
+        return threshold_raw
+    if att is None:
+        return threshold_raw
+    check_until = until or att.check_out
+    if check_until is None:
+        return threshold_raw
+    from api import views as v
+    resolved_shift = shift if shift is not None else shift_of(att)
+    after_end = v._shift_end_overtime(att, resolved_shift, check_until)
+    if after_end is None:
+        return threshold_raw
+    after_end_adj = max(after_end - grace, 0)
+    if mode == 'both':
+        return min(after_end_adj, threshold_raw)
+    return min(after_end_adj, worked)
 
 
 def raw_overtime(worked, dtype, threshold):
@@ -385,7 +419,8 @@ def _notify_pending(rec, reopened=False):
     what = (f'{who} worked {hm(rec.worked_minutes)} on {rec.date.isoformat()}'
             + (f' ({rec.day_type})' if rec.day_type != 'working' else '')
             + f': {hm(rec.overtime_minutes)} overtime to approve.'
-            + (' The worked time changed after an earlier decision.' if reopened else ''))
+            + (' The worked time changed after an earlier decision.' if reopened else '')
+            + (f' Note: {rec.note}' if rec.note and REOPEN_MARK not in rec.note else ''))
     title = 'Overtime to re-approve' if reopened else 'Overtime to approve'
     try:
         if rec.approver_email:
@@ -406,17 +441,17 @@ def evaluate_day(att, pol=None, resolver=None, work_days=None, notify=True, acto
     threshold, _src = threshold_for(att, pol)
     dtype = day_type(email, att.date, resolver, work_days)
     worked = max(int(att.worked_minutes or 0), 0)
-    raw = raw_overtime(worked, dtype, threshold)
-    # On a working day with no explicit policy threshold, overtime is the time
-    # worked after the shift's end (a policy that sets "overtime after N hours
-    # of work" keeps that rule). Falls back to the threshold when the day's
-    # check-in / check-out trail cannot say (flexible shift, unpaired events).
-    if dtype not in OFF_DAY_TYPES and _src == 'shift':
-        from api import views as v
-        after_end = v._shift_end_overtime(att, shift_of(att), att.check_out)
-        if after_end is not None:
-            raw = min(after_end, worked)
-    fresh_status = 'Pending' if pol.overtime_requires_approval else 'Auto'
+    if dtype in OFF_DAY_TYPES:
+        raw = worked
+    else:
+        raw = compute_working_ot(att, worked, pol, threshold=threshold, threshold_src=_src)
+    manual_submit = bool(getattr(pol, 'overtime_manual_submit', False))
+    if manual_submit:
+        fresh_status = 'Draft'
+    elif pol.overtime_requires_approval:
+        fresh_status = 'Pending'
+    else:
+        fresh_status = 'Auto'
     tell, reopened = False, False
     with transaction.atomic():
         rec = OvertimeRecord.objects.select_for_update().filter(email=email, date=att.date).first()
@@ -489,12 +524,13 @@ def evaluate_range(start, end, email=None, actor='system'):
                                            check_out__isnull=False)
     if email:
         qs = qs.filter(email__iexact=_norm(email))
-    out = {'days': 0, 'records': 0, 'pending': 0, 'auto': 0, 'compOffDays': 0.0}
+    out = {'days': 0, 'records': 0, 'draft': 0, 'pending': 0, 'auto': 0, 'compOffDays': 0.0}
     for att in qs.order_by('email', 'date'):
         rec = evaluate_day(att, res.resolve(_norm(att.email)), hol, wd, notify=False, actor=actor)
         out['days'] += 1
         if rec is not None:
             out['records'] += 1
+            out['draft'] += rec.status == 'Draft'
             out['pending'] += rec.status == 'Pending'
             out['auto'] += rec.status == 'Auto'
             out['compOffDays'] += float(rec.comp_off_days or 0)
@@ -510,6 +546,33 @@ def evaluate_range(start, end, email=None, actor='system'):
 # ═════════════════════════════════════════════════════════════════════════
 # Decisions
 # ═════════════════════════════════════════════════════════════════════════
+def submit(rec_id, actor, note=''):
+    """Employee manually submits a Draft overtime record for manager approval."""
+    from api import org_views
+    actor_norm = _norm(actor)
+    note = str(note or '').strip()[:1000]
+    with transaction.atomic():
+        rec = OvertimeRecord.objects.select_for_update().filter(pk=rec_id).first()
+        if rec is None:
+            raise Invalid('Overtime record not found.', 404)
+        if _norm(rec.email) != actor_norm:
+            raise Invalid('You can only submit your own overtime.', 403)
+        if rec.status != 'Draft':
+            raise Invalid(f'This overtime is already {rec.status.lower()}.', 409)
+        pol = policy_mod.resolve(rec.email)
+        reopened = REOPEN_MARK in (rec.note or '')
+        rec.status = 'Pending'
+        rec.approver_email = org_views.approver_for(rec.email) or ''
+        if note:
+            rec.note = (f'{rec.note} — {note}' if reopened else note)[:1000]
+        rec.save(update_fields=['status', 'approver_email', 'note', 'updated_at'])
+        recs = _rebalance_week(rec.email, rec.date, pol)
+        _apply_effects(recs, pol, actor=actor_norm)
+        rec.refresh_from_db()
+    _notify_pending(rec, reopened=reopened)
+    return rec
+
+
 def can_decide(caller, user_has_edit, rec):
     from api import org_views
     caller = _norm(caller)
@@ -643,7 +706,8 @@ def to_dict(rec, caller='', has_edit=False):
         if rec.comp_off_expires else None,
         'approverEmail': rec.approver_email, 'decidedBy': rec.decided_by,
         'decidedAt': rec.decided_at.isoformat() if rec.decided_at else None, 'note': rec.note or '',
-        'reopened': rec.status in ('Pending', 'Auto') and REOPEN_MARK in (rec.note or ''),
+        'reopened': rec.status in ('Draft', 'Pending', 'Auto') and REOPEN_MARK in (rec.note or ''),
+        'canSubmit': rec.status == 'Draft' and _norm(caller) == _norm(rec.email),
         'canDecide': rec.status == 'Pending' and can_decide(caller, has_edit, rec),
     }
 
@@ -667,6 +731,8 @@ def summary(email, year, month, today=None):
         'payableHours': round(sum(payable_minutes(r) for r in recs) / 60.0, 2),
         'pendingMinutes': sum(r.overtime_minutes for r in recs if r.status == 'Pending'),
         'pendingCount': sum(1 for r in recs if r.status == 'Pending'),
+        'draftMinutes': sum(r.overtime_minutes for r in recs if r.status == 'Draft'),
+        'draftCount': sum(1 for r in recs if r.status == 'Draft'),
         'rejectedCount': sum(1 for r in recs if r.status == 'Rejected'),
         'cappedMinutes': sum(r.capped_minutes for r in recs),
         'compOff': {
@@ -681,10 +747,16 @@ def summary(email, year, month, today=None):
 
 
 def policy_json(pol):
+    threshold_src = 'policy' if pol.overtime_after_minutes is not None else 'shift'
     return {'profileName': pol.name, 'source': pol.source,
+            'overtimeBasis': getattr(pol, 'overtime_basis', 'auto'),
+            'effectiveBasis': effective_basis(pol, threshold_src),
             'overtimeAfterMinutes': pol.overtime_after_minutes,
+            'overtimeGraceMinutes': max(int(getattr(pol, 'overtime_grace_minutes', 0) or 0), 0),
             'dailyCapMinutes': pol.overtime_daily_cap_minutes, 'weeklyCapMinutes': pol.overtime_weekly_cap_minutes,
-            'requiresApproval': bool(pol.overtime_requires_approval), 'compOffEnabled': bool(pol.comp_off_enabled),
+            'requiresApproval': bool(pol.overtime_requires_approval),
+            'overtimeManualSubmit': bool(getattr(pol, 'overtime_manual_submit', False)),
+            'compOffEnabled': bool(pol.comp_off_enabled),
             'compOffHalfDayMinutes': pol.comp_off_half_day_minutes,
             'compOffFullDayMinutes': pol.comp_off_full_day_minutes,
             'compOffLeaveType': pol.comp_off_leave_type, 'compOffExpiryDays': pol.comp_off_expiry_days}

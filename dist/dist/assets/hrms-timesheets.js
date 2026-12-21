@@ -93,7 +93,9 @@
       '.ts-nav{display:inline-flex;align-items:center;gap:6px}',
       '.ts-range{font-weight:600;font-size:15px;min-width:170px;text-align:center}',
       '.ts-badge{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:3px 9px;border-radius:6px;white-space:nowrap;border:1px solid transparent}',
-      '.ts-b-draft{color:var(--text2);background:var(--bg3);border-color:var(--border2)}',
+     /*add hover effect for '.ts-b-draft'*/
+     '.ts-b-draft:hover{opacity:.85;border-color: color-mix(in srgb, var(--accent) 55%, var(--border2));}',
+      '.ts-b-draft{color:var(--text2);background:var(--bg3);}',
       '.ts-b-submitted{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}',
       '.ts-b-approved{color:var(--success);background:color-mix(in srgb,var(--success) 14%,transparent)}',
       '.ts-b-rejected{color:var(--danger);background:color-mix(in srgb,var(--danger) 14%,transparent)}',

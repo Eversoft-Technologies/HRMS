@@ -169,7 +169,7 @@
       <li class="job card">
         <div class="mono" aria-hidden="true">{{ j.department|default:j.title|slice:":2"|upper }}</div>
         <div>
-          <h3><a href="{{ j.url }}{{ embed_q }}">{{ j.title }}</a>{% if j.isNew %}<span class="badge-new">New</span>{% endif %}</h3>
+          <h3><a href="{{ j.url }}{{ job_qs }}">{{ j.title }}</a>{% if j.isNew %}<span class="badge-new">New</span>{% endif %}</h3>
           <div class="meta">
             {% if j.department %}<span><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="4.5" width="12" height="9" rx="1.5"/><path d="M5.5 4.5V3a1 1 0 011-1h3a1 1 0 011 1v1.5"/></svg>{{ j.department }}</span>{% endif %}
             {% if j.location %}<span><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 14s5-4.2 5-8A5 5 0 003 6c0 3.8 5 8 5 8z"/><circle cx="8" cy="6" r="1.8"/></svg>{{ j.location }}</span>{% endif %}

@@ -1,0 +1,24 @@
+{% extends "careers/base.html" %}
+{% block title %}Application status – {{ company.name }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">{% endblock %}
+{% block style %}
+.st{max-width:560px;margin:72px auto;padding:40px 32px;text-align:center}
+.st .ref{font-size:13px;letter-spacing:.04em;color:var(--muted);margin:0 0 6px}
+.st h1{font-size:24px;margin:0 0 6px}
+.st .job{color:var(--text);font-weight:600;margin:0 0 22px}
+.st .stage{display:inline-block;padding:8px 16px;border-radius:999px;background:var(--brand-soft);color:var(--brand-strong);font-weight:600}
+.st .upd{color:var(--muted);font-size:14px;margin:18px 0 0}
+.st .note{color:var(--muted);font-size:13px;margin:22px 0 0}
+{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="card st">
+    <p class="ref">{{ reference }} &middot; applied {{ applied|date:"j M Y" }}</p>
+    <h1>Your application</h1>
+    <p class="job">{{ job_title }}</p>
+    <span class="stage">{{ stage }}</span>
+    <p class="upd">Last updated {{ updated|date:"j M Y" }}</p>
+    <p class="note">This page shows only the current stage. Recruiters will contact you directly by email for next steps.</p>
+  </div>
+</div>
+{% endblock %}

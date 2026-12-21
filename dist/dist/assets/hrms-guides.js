@@ -293,7 +293,7 @@
       '.gd-hero,.gd-sec,.gd-nav a{transition:box-shadow .2s ease,border-color .2s ease;}',
       '.gd-hero:hover,.gd-sec:hover,.gd-nav a:hover{transform:none;box-shadow:0 10px 26px rgba(12,20,40,.10);}',
       '.gd-hero:hover,.gd-sec:hover{border-color:#899FCC!important;}',
-      '.gd-hero:hover,.gd-sec:hover{box-shadow:none!important;}',
+      '.gd-hero:hover,.gd-sec:hover{box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}',
       '.gd-nav a:hover{border-color:color-mix(in srgb,var(--accent) 20%,var(--border2));}',
       ':root[data-theme="dark"] .gd-hero:hover,:root[data-theme="dark"] .gd-sec:hover,:root[data-theme="dark"] .gd-nav a:hover{border-color:color-mix(in srgb,var(--accent) 62%,var(--border2))!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 34%,transparent),0 10px 30px color-mix(in srgb,var(--accent) 20%,transparent)!important;}',
       ':root[data-theme="dark"] .gd-hero:hover,:root[data-theme="dark"] .gd-sec:hover{box-shadow:none!important;}',

@@ -44,6 +44,7 @@ class Command(BaseCommand):
                 {'name': 'Workspace Group', 'module': 'Workspace', 'desc': 'Service desk tickets, timesheets and attendance history'},
                 {'name': 'Attendance Policy Group', 'module': 'Attendance', 'desc': 'Attendance policies, penalties, overtime, holidays, office networks and regularization'},
                 {'name': 'Project Group', 'module': 'Employees', 'desc': 'Task Tracker projects'},
+                {'name': 'Offers Group', 'module': 'Recruitment', 'desc': 'Job offers and their approval'},
             ]
             groups = {}
             for g_info in groups_data:
@@ -150,6 +151,8 @@ class Command(BaseCommand):
                 {'name': 'Edit Projects', 'code': 'project.edit', 'group': 'Project Group'},
                 {'name': 'Delete Projects', 'code': 'project.delete', 'group': 'Project Group'},
                 {'name': 'Manage Projects', 'code': 'project.manage', 'group': 'Project Group'},
+                {'name': 'Manage Offers', 'code': 'offer.manage', 'group': 'Offers Group'},
+                {'name': 'Approve Offers', 'code': 'offer.approve', 'group': 'Offers Group'},
             ]
             permissions = {}
             for p_info in perms_data:
@@ -213,7 +216,7 @@ class Command(BaseCommand):
                     # HR Executive is the recruiter today: creates and edits the
                     # candidate, but cannot verify, approve, or touch payroll.
                     'onboarding.view', 'onboarding.create', 'onboarding.edit',
-                    'ticket.manage', 'attendance.audit', 'task.create', 'project.view',
+                    'ticket.manage', 'attendance.audit', 'task.create', 'project.view', 'offer.manage',
                 ],
                 'Employee': [
                     # task.edit (not task.delete) lets an employee accept/reject
@@ -237,7 +240,7 @@ class Command(BaseCommand):
                     'settings.view',
                     'onboarding.view', 'onboarding.approve',
                     'timesheet.approve', 'task.create', 'attendance.policy.view',
-                    'project.view', 'project.create', 'project.edit',
+                    'project.view', 'project.create', 'project.edit', 'offer.approve',
                 ],
                 # A lead reviews their team's work. Deliberately without
                 # submission.action / leave.action / onboarding.* — grant those

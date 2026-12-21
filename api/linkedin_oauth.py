@@ -373,14 +373,15 @@ def linkedin_preview(request):
     from .views import poster_contact
 
     body = request.data or {}
-    job = body.get('job') if isinstance(body.get('job'), dict) else body
+    job = (body.get('job') if isinstance(body.get('job'), dict) else body) or {}
     email = norm_email(body.get('userEmail') or '')
     try:
-        text = social_poster.build_message(job or {}, poster_contact(email))
+        apply_url = social_poster.job_apply_url(job, request=request)
+        text = social_poster.build_message(job, poster_contact(email), apply_url=apply_url)
     except Exception as e:  # noqa: BLE001 - a bad draft must not block posting
         logger.warning('LinkedIn preview build failed for %s: %s', email, e)
         return err('Could not build the preview.', 500)
-    return Response({'text': text})
+    return Response({'text': text, 'applyUrl': apply_url})
 
 
 @api_view(['POST'])

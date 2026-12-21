@@ -142,6 +142,8 @@
       P + ' .hrz-row.approved{border-left-color:var(--success);}',
       P + ' .hrz-row.rejected{border-left-color:var(--danger);}',
       P + ' .hrz-row.queue{border-left-color:var(--accent);}',
+      '#hrms-att-regz.hrz-review-highlight,' + P + '.hrz-review-highlight{animation:hrz-review-highlight 2.5s ease-out;scroll-margin-top:16px;}',
+      '@keyframes hrz-review-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}',
       P + ' .hrz-main{flex:1 1 240px;min-width:0;}',
       P + ' .hrz-what{font-size:13px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px;flex-wrap:wrap;}',
       P + ' .hrz-msg2{font-size:12px;color:var(--text2);margin-top:2px;word-break:break-word;}',
@@ -420,6 +422,8 @@
           '<div class="hrz-f"><label for="hrz-in">Check-in <span class="hrz-cur" id="hrz-cin"></span></label><input type="time" id="hrz-in" class="hrz-in"></div>' +
           '<div class="hrz-f"><label for="hrz-out">Check-out <span class="hrz-cur" id="hrz-cout"></span></label><input type="time" id="hrz-out" class="hrz-in"></div>' +
         '</div>' +
+        '<div class="hrz-info" id="hrz-worked"></div>' +
+        '<div id="hrz-det"></div>' +
         '<div class="hrz-f"><label for="hrz-code">Reason <span class="hrz-req">*</span></label><select id="hrz-code" class="hrz-in">' +
           '<option value="">Choose a reason…</option>' + REASONS.map(function (r) { return '<option value="' + r[0] + '">' + esc(r[1]) + '</option>'; }).join('') +
         '</select></div>' +
@@ -433,6 +437,13 @@
         '<div class="hrz-mf"><button type="button" class="hrz-btn alt" data-x="1">Cancel</button>' +
           '<button type="button" class="hrz-btn" id="hrz-send">Send for approval</button></div>' +
       '</div>';
+    var worked = function () {
+      var w = back.querySelector('#hrz-worked');
+      if (w) w.textContent = hoursText(back.querySelector('#hrz-in').value, back.querySelector('#hrz-out').value);
+    };
+    back.__worked = worked;
+    back.querySelector('#hrz-in').addEventListener('input', worked);
+    back.querySelector('#hrz-out').addEventListener('input', worked);
     back.addEventListener('click', function (e) {
       if (e.target === back || (e.target.closest && e.target.closest('[data-x]'))) { close(); return; }
       var d = e.target.closest && e.target.closest('[data-day]');
@@ -458,6 +469,7 @@
     send.disabled = false;
     if (!date) { info.className = 'hrz-info'; info.textContent = 'Pick the day to correct.'; return; }
     if (date > todayIso()) { info.className = 'hrz-info bad'; info.textContent = 'That date is in the future.'; send.disabled = true; return; }
+    loadDetails(back, date);
     var pend = null;
     requests().forEach(function (r) { if (r.date === date && String(r.status || 'Pending') === 'Pending') pend = r; });
     if (pend) {
@@ -474,6 +486,7 @@
       back.querySelector('#hrz-cin').textContent = cin ? '(recorded ' + t12(cin) + ')' : (issue && issue.issue === 'missing_checkin' ? '— required' : '');
       back.querySelector('#hrz-cout').textContent = cout && !open ? '(recorded ' + t12(cout) + ')' : (open ? '— required' : '');
       if (!pend) { info.className = 'hrz-info ' + (cls || ''); info.textContent = text; }
+      if (back.__worked) back.__worked();
     };
     if (issue) {
       var left = secsLeft(issue);
@@ -494,6 +507,95 @@
         apply(cin, cout, open, txt, '');
       })
       .catch(function () { apply('', '', false, 'Could not look the day up — enter the times you worked.', ''); });
+  }
+
+  /* Details of the chosen day: shift, check-in/out, worked, breaks, location, punches. */
+  function mmText(mins) {
+    if (mins == null || isNaN(mins)) return '\u2014';
+    mins = Math.round(mins);
+    return Math.floor(mins / 60) + 'h ' + (mins % 60 < 10 ? '0' : '') + (mins % 60) + 'm';
+  }
+  function breakInfo(events) {
+    var total = 0, count = 0, start = null;
+    events.forEach(function (e) {
+      var t = e.at ? new Date(String(e.at).replace(' ', 'T')).getTime() : NaN;
+      if (isNaN(t)) return;
+      var k = String(e.event || '');
+      if (k.indexOf('break-start') >= 0) { start = t; }
+      else if (k.indexOf('break-end') >= 0 && start != null) { total += (t - start) / 60000; count++; start = null; }
+    });
+    if (!count && start == null) return 'No breaks';
+    var txt = count ? mmText(total) + ' in ' + count + ' break' + (count === 1 ? '' : 's') : '';
+    if (start != null) txt = (txt ? txt + ' \u00b7 ' : '') + 'on a break now';
+    return txt;
+  }
+  function locText(d) {
+    var seen = [];
+    (d.events || []).forEach(function (e) {
+      var l = String(e.location || '').trim();
+      if (l && seen.indexOf(l) < 0) seen.push(l);
+    });
+    return seen.length ? seen.join(' \u2192 ') : '\u2014';
+  }
+  function detailsHtml(d) {
+    var sh = d.shift || {};
+    var shiftTxt = (sh.name || 'General Shift') + (sh.start && sh.end ? ' \u00b7 ' + sh.start + ' \u2013 ' + sh.end : '');
+    var rows = [
+      ['Shift', shiftTxt],
+      ['Allowed times', sh.startHm && !sh.flexible ? (sh.start + ' \u2013 ' + sh.end) : 'Any time that day'],
+      ['Check-in', d.checkIn || '\u2014'],
+      ['Check-out', d.checkOut || (d.checkIn ? 'Not checked out' : '\u2014')],
+      ['Worked', d.checkOut ? mmText(d.effectiveMinutes) : (d.checkIn ? 'Still checked in' : '\u2014')],
+      ['Break', breakInfo(d.events || [])],
+      ['Location', locText(d)],
+      ['Status', d.checkIn ? (d.onTime ? 'On time' : 'Late') : 'No check-in']
+    ];
+    var html = rows.map(function (r) {
+      return '<div style="display:flex;justify-content:space-between;gap:12px;padding:2px 0">' +
+        '<span style="color:var(--text2)">' + esc(r[0]) + '</span><span style="text-align:right">' + esc(r[1]) + '</span></div>';
+    }).join('');
+    var ev = (d.events || []).map(function (e) {
+      return '<div style="color:var(--text2);padding:1px 0">' + esc(e.time || '') + ' \u00b7 ' + esc(e.label || e.event || '') +
+        (e.location ? ' \u00b7 ' + esc(e.location) : '') + '</div>';
+    }).join('');
+    return '<div style="font-size:12.5px;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin:6px 0">' + html +
+      (ev ? '<div style="margin-top:6px;border-top:1px solid #e5e7eb;padding-top:6px;font-size:12px">' +
+        '<div style="font-weight:600;margin-bottom:2px">Punches</div>' + ev + '</div>' : '') + '</div>';
+  }
+  /* Check-in / check-out may only be picked inside the assigned shift (day shifts;
+     a night shift runs past midnight, so the picker is left open there). */
+  function applyWindow(back, d) {
+    var sh = d.shift || {}, els = [back.querySelector('#hrz-in'), back.querySelector('#hrz-out')];
+    els.forEach(function (e) {
+      if (!e) return;
+      e.removeAttribute('min'); e.removeAttribute('max');
+      if (sh.startHm && !sh.flexible && !sh.crossesMidnight) { e.min = sh.startHm; e.max = sh.endHm; }
+    });
+  }
+  function loadDetails(back, date) {
+    var det = back.querySelector('#hrz-det');
+    if (!det) return;
+    det.innerHTML = '';
+    if (!date || date > todayIso() || !me()) return;
+    api('/api/attendance/day-detail?email=' + encodeURIComponent(me()) + '&date=' + encodeURIComponent(date))
+      .then(function (d) {
+        var cur = back.querySelector('#hrz-det');
+        if (!cur || back.querySelector('#hrz-date').value !== date) return;
+        cur.innerHTML = detailsHtml(d || {});
+        applyWindow(back, d || {});
+      })
+      .catch(function () {});
+  }
+
+  /* Total hours between the two times. A check-out at or before the check-in is the next morning. */
+  function hoursText(inV, outV) {
+    if (!inV || !outV) return '';
+    var a = inV.split(':'), b = outV.split(':');
+    var mins = (+b[0] * 60 + +b[1]) - (+a[0] * 60 + +a[1]);
+    var nextMorning = mins <= 0;
+    if (nextMorning) mins += 1440;
+    return 'Total worked: ' + Math.floor(mins / 60) + 'h ' + (mins % 60 < 10 ? '0' : '') + (mins % 60) + 'm' +
+      (nextMorning ? ' (check-out is the next morning)' : '') + ', before break deduction.';
   }
 
   function onFile(e) {
@@ -553,15 +655,18 @@
   }
 
   /* Notification links: ?regularize=YYYY-MM-DD opens that day's form once;
-     ?regularizations=1 / ?regularize-overdue= scroll the panel into view. */
+     ?regularizations=1 / ?regularize-overdue= highlights the panel. */
   function autoOpen() {
     if (S.autoDone || !S.mounts.length) return;
     var m = /[?&]regularize=(\d{4}-\d{2}-\d{2})/.exec(location.search);
     if (m) { S.autoDone = true; open({ date: m[1] }); return; }
     if (/[?&](regularizations?|regularize-overdue)=/.test(location.search)) {
       S.autoDone = true;
-      var q = S.mounts[0].querySelector('[data-hrz-queue]') || S.mounts[0];
+      var q = document.getElementById('hrms-att-regz') || S.mounts[0];
       if (q.scrollIntoView) q.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      q.classList.remove('hrz-review-highlight');
+      void q.offsetWidth;
+      q.classList.add('hrz-review-highlight');
     }
   }
 

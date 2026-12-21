@@ -79,7 +79,7 @@ class RecordingVideoRangeTests(TestCase):
             reset_queries()
             self.client.get(self.url, HTTP_RANGE='bytes=0-1023')
             sql = ' '.join(q['sql'] for q in connection.queries)
-        self.assertTrue('SUBSTRING' in sql or 'SUBSTR' in sql)
+        self.assertIn('SUBSTR' if connection.vendor == 'sqlite' else 'SUBSTRING', sql)
         self.assertNotIn('SELECT "interview_recordings"."video_buffer"', sql)
 
     def test_uploaded_file_video_streams_and_supports_range_requests(self):
