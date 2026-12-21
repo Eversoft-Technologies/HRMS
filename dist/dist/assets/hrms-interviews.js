@@ -763,10 +763,8 @@
           var who = iv ? creatorOf(iv) : '';
           var label = who || (loaded ? '—' : null);
           if (label != null && rSpan.textContent !== label) rSpan.textContent = label;
-          if (who) {
-            rSpan.className = 'hrms-iv-recruiter-nm';
-            rSpan.style.cssText = 'font-weight:600;color:var(--text, #1e293b);background:transparent;border:none;padding:0;';
-          }
+          rSpan.className = 'hrms-iv-recruiter-nm';
+          rSpan.style.cssText = 'font-weight:600;color:var(--text, #1e293b);background:transparent;border:none;padding:0;';
         }
       }
     });
