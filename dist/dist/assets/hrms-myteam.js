@@ -58,7 +58,7 @@
     return {
       root: null, token: 0, tab: lsGet(LS_TAB) || 'approvals', scope: readScope(),
       members: null, inbox: null, presence: null, workload: null, calendar: null,
-      filter: 'all', selected: {}, busy: false, result: null,
+      pg: { ap: 0, td: 0, wl: 0, gl: 0 }, filter: 'all', selected: {}, busy: false, result: null,
       bucket: '', month: '', week: '', day: '', birthdays: false,
       kinds: { leave: true, wfh: true, holiday: true, deadline: true, anniversary: true, birthday: true },
       timer: null, showTh: false, errors: {}
@@ -183,6 +183,9 @@
       '.mt-bar:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--border2));box-shadow:0 7px 18px color-mix(in srgb,var(--accent) 10%,transparent)}',
       '.mt-bar .mt-btns{display:flex;gap:8px;flex-wrap:wrap}',
       '.mt-list{display:flex;flex-direction:column;gap:8px}',
+      '.mt-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:12px;color:var(--text2)}',
+      '.mt-pager .mt-pgb{display:inline-flex;align-items:center;gap:8px}',
+      '.mt-pager button[disabled]{opacity:.45;cursor:default}',
       '.mt-row{display:grid;grid-template-columns:22px 34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border:1px solid var(--border2);border-radius:10px;background:var(--bg2);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}',
       '.mt-row:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--border2));transform:translateY(-1px);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 24%,transparent),0 8px 22px color-mix(in srgb,var(--accent) 16%,transparent)}',
       '.mt-row.sel:hover{border-color:color-mix(in srgb,var(--accent) 70%,var(--border2));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 32%,transparent),0 8px 22px color-mix(in srgb,var(--accent) 18%,transparent)}',
@@ -255,6 +258,22 @@
       '.mt-table th{text-align:left;font-size:10.5px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.7px;padding:9px 10px;border-bottom:1px solid var(--border2);white-space:nowrap}',
       '.mt-table td{padding:10px;border-bottom:1px solid var(--border);vertical-align:top}',
       '.mt-table tr:last-child td{border-bottom:none}',
+      '@media (max-width:768px){',
+      '.mt-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}',
+      '.mt-table{width:max-content;min-width:100%;font-size:12px}',
+      '.mt-table th{padding:8px 8px;font-size:10px}',
+      '.mt-table td{padding:8px}',
+      '.mt-table th:first-child,.mt-table td:first-child{position:sticky;left:0;z-index:1;background:var(--bg2);min-width:138px;box-shadow:1px 0 0 var(--border2)}',
+      '.mt-table .mt-pname{font-size:12.5px;white-space:nowrap}',
+      '.mt-table td[colspan]{min-width:0}',
+      '.mt-table td:first-child .mt-pmeta{max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.mt-heat{width:90px}',
+      '.mt-list,.mt-people{display:flex;flex-direction:column;gap:0;border:1px solid var(--border2);border-radius:10px;background:var(--bg2);overflow:hidden}',
+      '.mt-row,.mt-person{border:none!important;border-radius:0!important;border-bottom:1px solid var(--border2)!important;box-shadow:none!important;transform:none!important;background:transparent}',
+      '.mt-row:last-child,.mt-person:last-child{border-bottom:none!important}',
+      '.mt-row.sel{background:color-mix(in srgb,var(--accent) 7%,transparent)}',
+      '.mt-person:before{display:none}',
+      '}',
       '.mt-heat{width:150px;height:10px;border-radius:5px;background:var(--bg3);overflow:hidden;border:1px solid var(--border2)}',
       '.mt-heat i{display:block;height:100%;border-radius:5px}',
       '.mt-heat-l{font-size:11.5px;color:var(--text3);margin-top:4px}',
@@ -374,6 +393,19 @@
   function stopTimer() { if (state && state.timer) { clearInterval(state.timer); state.timer = null; } }
 
   /* ── page ──────────────────────────────────────────────────────────────── */
+  /* Phones: tables turn into stacked rows, so each cell needs its column name. */
+  function labelCells() {
+    qa('.mt-table').forEach(function (t) {
+      var heads = [].map.call(t.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+      [].forEach.call(t.querySelectorAll('tbody tr'), function (tr) {
+        var i = 0;
+        [].forEach.call(tr.children, function (td) {
+          if (i > 0) td.setAttribute('data-l', heads[i] || '');
+          i += td.colSpan || 1;
+        });
+      });
+    });
+  }
   function render() {
     if (!state.root) return;
     var m = state.members || {};
@@ -405,6 +437,7 @@
     html += '</div>';
     state.root.innerHTML = html;
     state.root.scrollTop = scrollTop;
+    labelCells();
     bind();
   }
 
@@ -484,6 +517,17 @@
     var items = (state.inbox && state.inbox.items) || [];
     return state.filter === 'all' ? items : items.filter(function (i) { return i.type === state.filter; });
   }
+  /* Phones: long lists are paged (5 per page, Prev / Next); desktop shows everything. */
+  var MPG = 5;
+  function isMobile() { return !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches); }
+  function paged(list, k) {
+    if (!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches) || list.length <= MPG) return { rows: list, pager: '' };
+    var pages = Math.ceil(list.length / MPG), cur = Math.max(0, Math.min(state.pg[k] || 0, pages - 1)), off = cur * MPG;
+    state.pg[k] = cur;
+    return { rows: list.slice(off, off + MPG), pager: '<div class="mt-pager"><span>' + (off + 1) + '\u2013' + Math.min(off + MPG, list.length) + ' of ' + list.length + '</span>' +
+      '<span class="mt-pgb"><button type="button" class="btn-sm" data-mt-pg="' + k + '" data-d="-1"' + (cur === 0 ? ' disabled' : '') + '>Prev</button><b>' + (cur + 1) + ' / ' + pages + '</b>' +
+      '<button type="button" class="btn-sm" data-mt-pg="' + k + '" data-d="1"' + (cur >= pages - 1 ? ' disabled' : '') + '>Next</button></span></div>' };
+  }
   function approvalsHtml(noTeam) {
     if (state.errors.inbox) return '<div class="mt-err">' + esc(state.errors.inbox) + '</div>';
     var d = state.inbox || { items: [], byType: {}, types: [] };
@@ -507,8 +551,27 @@
       ' aria-label="Select all"> Select all ' + (state.filter === 'all' ? '' : esc(((d.types || []).filter(function (t) { return t.value === state.filter; })[0] || {}).label || '')) + ' (' + vis.length + ')</label>' +
       '<div class="mt-btns"><button type="button" class="btn-primary btn-sm" data-mt="bapprove"' + (nSel ? '' : ' disabled') + '>Approve ' + (nSel ? (nSel === vis.length && nSel > 1 ? 'all ' : '') + nSel + ' selected' : 'selected') + '</button>' +
       '<button type="button" class="btn-sm" data-mt="breject"' + (nSel ? '' : ' disabled') + '>Reject ' + (nSel ? nSel + ' selected' : 'selected') + '</button></div></div>';
-    h += '<div class="mt-list">' + vis.map(rowHtml).join('') + '</div>';
+    var pa = paged(vis, 'ap');
+    h += isMobile()
+      ? '<div class="mt-table-wrap"><table class="mt-table"><thead><tr><th>Employee</th><th>Type</th><th>Request</th><th>Submitted</th><th>Action</th></tr></thead><tbody>' + pa.rows.map(approvalRowTr).join('') + '</tbody></table></div>' + pa.pager
+      : '<div class="mt-list">' + pa.rows.map(rowHtml).join('') + '</div>' + pa.pager;
     return h;
+  }
+  function approvalRowTr(i) {
+    var sel = !!state.selected[i.key], bits = [];
+    if (i.fromDate) bits.push(esc(range(i.fromDate, i.toDate)));
+    if (i.detail) bits.push(esc(i.detail));
+    if (i.amount != null) bits.push('<b>' + esc(money(i.amount, i.currency)) + '</b>');
+    var st = i._msg ? '<div class="mt-msg ' + (i._ok ? 'ok' : 'bad') + '">' + esc(i._msg) + '</div>' : '';
+    return '<tr class="mt-trow' + (sel ? ' sel' : '') + '" data-key="' + esc(i.key) + '"><td><div style="display:flex;gap:8px;align-items:center">' +
+      '<input type="checkbox" data-mt-sel="' + esc(i.key) + '"' + (sel ? ' checked' : '') + ' aria-label="Select ' + esc(i.typeLabel + ' from ' + i.name) + '">' +
+      avatar(i) + '<div><div class="mt-pname">' + esc(i.name) + '</div></div></div></td>' +
+      '<td style="white-space:nowrap"><span class="mt-badge ' + (TYPE_CLS[i.type] || 'mt-c-muted') + '">' + esc(i.typeLabel) + '</span>' + (i.title ? '<div class="mt-pmeta">' + esc(i.title) + '</div>' : '') + (i.late ? badge('Filed late', 'warn') : '') + '</td>' +
+      '<td style="min-width:150px">' + bits.join('<br>') + (i.reason ? '<div class="mt-pmeta" title="' + esc(i.reason) + '">' + esc(i.reason) + '</div>' : '') + st + '</td>' +
+      '<td style="white-space:nowrap">' + (i.submittedAt ? esc(ago(i.submittedAt)) : '') + '</td>' +
+      '<td style="white-space:nowrap"><div class="mt-acts" style="justify-content:flex-start;flex-wrap:nowrap"><button type="button" class="btn-primary btn-sm" data-mt-one="approve" data-key="' + esc(i.key) + '">Approve</button>' +
+      '<button type="button" class="btn-sm" data-mt-one="reject" data-key="' + esc(i.key) + '">Reject</button>' +
+      '<a class="mt-link" href="' + esc(i.link) + '" data-mt-open="' + esc(i.link) + '">Details &#8599;</a></div></td></tr>';
   }
   function rowHtml(i) {
     var sel = !!state.selected[i.key];
@@ -631,12 +694,19 @@
     var list = d.members.filter(function (p) { return !state.bucket || p.bucket === state.bucket; });
     h += '<div class="mt-updated" style="margin-bottom:8px">' + esc(fmtDate(d.date)) + ' · updated ' + (state.presenceAt ? esc(clock(('0' + state.presenceAt.getHours()).slice(-2) + ':' + ('0' + state.presenceAt.getMinutes()).slice(-2))) : '') + ' · refreshes every minute</div>';
     if (!list.length) return h + '<div class="card mt-empty">Nobody in this group right now.</div>';
-    h += '<div class="mt-people">' + list.map(function (p) {
+    var pt = paged(list, 'td');
+    if (isMobile()) {
+      return h + '<div class="mt-table-wrap"><table class="mt-table"><thead><tr><th>Member</th><th>Status today</th></tr></thead><tbody>' + pt.rows.map(function (p) {
+        return '<tr><td><div style="display:flex;gap:8px;align-items:center">' + avatar(p) + '<div><div class="mt-pname">' + esc(p.name) + '</div><div class="mt-pmeta">' + esc(p.designation || p.department || p.email) + '</div></div></div></td>' +
+          '<td style="min-width:120px;max-width:165px;white-space:normal"><span class="mt-dot mt-bg-' + BUCKET_CLS[p.bucket] + '" style="margin-right:6px"></span>' + esc(statusLine(p)) + (p.late ? ' ' + badge('Late', 'danger') : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' + pt.pager;
+    }
+    h += '<div class="mt-people">' + pt.rows.map(function (p) {
       var late = p.late ? ' ' + badge('Late', 'danger') : '';
       return '<div class="mt-person mt-a-' + (BUCKET_CLS[p.bucket] || 'muted') + '">' + avatar(p) + '<div class="mt-main"><div class="mt-pname">' + esc(p.name) + '</div>' +
         '<div class="mt-pmeta">' + esc(p.designation || p.department || p.email) + '</div>' +
         '<div class="mt-pstat"><span><span class="mt-dot mt-bg-' + BUCKET_CLS[p.bucket] + '" style="margin-right:6px"></span>' + esc(statusLine(p)) + '</span>' + late + '</div></div></div>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' + pt.pager;
     return h;
   }
 
@@ -742,7 +812,8 @@
     if (g.none) return h + '<div class="card mt-empty">Goals are not available for this team right now.</div>';
     if (!list.length) return h + '<div class="card mt-empty">No team members.</div>';
     h += '<div class="mt-table-wrap"><table class="mt-table"><thead><tr><th>Member</th><th>Progress</th><th>Status</th><th>Last check-in</th><th>Objectives</th></tr></thead><tbody>';
-    list.forEach(function (m) {
+    var pgl = paged(list, 'gl');
+    pgl.rows.forEach(function (m) {
       var r = g.by[m.email];
       h += '<tr><td><div style="display:flex;gap:8px;align-items:center">' + avatar(m) + '<div><div class="mt-pname">' + esc(m.name) + '</div><div class="mt-pmeta">' + esc(m.designation || '') + '</div></div></div></td>';
       if (!r) { h += '<td colspan="4"><span class="mt-pmeta">Not visible to you</span></td></tr>'; return; }
@@ -758,7 +829,7 @@
         return '<li><a class="mt-link" href="/hr/perform/o/' + encodeURIComponent(o.id) + '" data-mt-goal>' + esc(o.title) + '</a> <span class="mt-pmeta">' + esc(o.level || '') + ' · ' + Math.round(o.progress || 0) + '%</span></li>';
       }).join('') + (r.objectives.length > 4 ? '<li class="u">+' + (r.objectives.length - 4) + ' more</li>' : '') + '</ul>' : '<span class="mt-pmeta">—</span>') + '</td></tr>';
     });
-    return h + '</tbody></table></div>';
+    return h + '</tbody></table></div>' + pgl.pager;
   }
 
   /* ── workload ──────────────────────────────────────────────────────────── */
@@ -781,7 +852,8 @@
       '<b>' + (c.overloaded || 0) + '</b> overloaded · <b>' + (c.underutilized || 0) + '</b> under-utilized.</div>';
     if (!w.members.length) return h + '<div class="card mt-empty">No team members.</div>';
     h += '<div class="mt-table-wrap"><table class="mt-table"><thead><tr><th>Member</th><th>Load</th><th>Hours</th><th>Open tasks</th><th>Overtime</th><th>Timesheet</th>' + (w.showAllocation ? '<th>Time split</th>' : '') + '<th>Why flagged</th></tr></thead><tbody>';
-    w.members.forEach(function (m) {
+    var pwl = paged(w.members, 'wl');
+    pwl.rows.forEach(function (m) {
       var pct = Math.min(m.load, 150) / 150 * 100;
       var col = m.state === 'overloaded' ? 'danger' : m.state === 'underutilized' ? 'muted' : (m.load >= 90 ? 'warn' : 'success');
       var t = m.tasks || {};
@@ -795,7 +867,7 @@
         (w.showAllocation ? '<td style="min-width:170px">' + allocHtml(m.allocation) + '</td>' : '') +
         '<td>' + (m.flags.length ? '<ul class="mt-flags">' + m.flags.map(function (f) { return '<li class="' + (f.kind === 'overloaded' ? 'o' : 'u') + '">' + esc(f.reason) + '</li>'; }).join('') + '</ul>' : '<span class="mt-pmeta">—</span>') + '</td></tr>';
     });
-    return h + '</tbody></table></div>';
+    return h + '</tbody></table></div>' + pwl.pager;
   }
 
   /* ── events ────────────────────────────────────────────────────────────── */
@@ -842,7 +914,8 @@
     if (rf) rf.addEventListener('click', function () { state.result = null; state.goals = null; loadAll().then(function () { if (state.tab === 'calendar') loadCalendar(); else if (state.tab === 'goals') loadGoals(); }); });
     qa('[data-mt-goal]').forEach(function (a) { a.addEventListener('click', function (e) { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); navTo(a.getAttribute('href')); }); });
     // approvals
-    qa('[data-mt-filter]').forEach(function (b) { b.addEventListener('click', function () { state.filter = b.getAttribute('data-mt-filter'); render(); }); });
+    qa('[data-mt-filter]').forEach(function (b) { b.addEventListener('click', function () { state.filter = b.getAttribute('data-mt-filter'); state.pg.ap = 0; render(); }); });
+    qa('[data-mt-pg]').forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-mt-pg'); state.pg[k] = Math.max(0, (state.pg[k] || 0) + (+b.getAttribute('data-d'))); render(); }); });
     var all = q('[data-mt="all"]');
     if (all) all.addEventListener('change', function () { visibleItems().forEach(function (i) { if (all.checked) state.selected[i.key] = true; else delete state.selected[i.key]; }); render(); });
     qa('[data-mt-sel]').forEach(function (cb) { cb.addEventListener('change', function () { var k = cb.getAttribute('data-mt-sel'); if (cb.checked) state.selected[k] = true; else delete state.selected[k]; render(); }); });
@@ -852,7 +925,7 @@
     var dm = q('[data-mt="dismiss"]'); if (dm) dm.addEventListener('click', function () { state.result = null; render(); });
     qa('[data-mt-open]').forEach(function (a) { a.addEventListener('click', function (e) { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); e.stopPropagation(); navTo(a.getAttribute('data-mt-open')); }); });
     // today
-    qa('[data-mt-bucket-f]').forEach(function (b) { b.addEventListener('click', function () { state.bucket = b.getAttribute('data-mt-bucket-f'); render(); }); });
+    qa('[data-mt-bucket-f]').forEach(function (b) { b.addEventListener('click', function () { state.bucket = b.getAttribute('data-mt-bucket-f'); state.pg.td = 0; render(); }); });
     // calendar
     function shiftMonth(n) { var y = +state.month.slice(0, 4), m = +state.month.slice(5, 7) - 1 + n; var d = new Date(y, m, 1); state.month = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); loadCalendar(); }
     var mp = q('[data-mt="mprev"]'); if (mp) mp.addEventListener('click', function () { shiftMonth(-1); });

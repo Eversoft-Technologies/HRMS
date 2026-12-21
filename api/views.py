@@ -8293,11 +8293,31 @@ def submission_detail(request, pk):
 
 
 # --- Bench Submissions (Recruit > Bench Sales > Bench Submissions) ---------
+def _bench_submission_scope(request, queryset):
+    """Keep recruiter submissions private to their creator; HR and admins see all."""
+    from .permissions import _is_super_admin
+
+    _, caller_email, user = check_perm(request, 'recruitment.view')
+    role = getattr(user, 'role_ref', None)
+    role_name = (getattr(role, 'name', '') or '').strip().lower()
+    legacy_role = (getattr(user, 'role', '') or '').strip().lower()
+    can_view_all = (
+        _is_super_admin(user)
+        or role_name in {'hr', 'hr manager'}
+        or (not getattr(user, 'role_ref_id', None) and legacy_role == 'hr')
+    )
+    if not can_view_all:
+        if not caller_email:
+            return queryset.none()
+        queryset = queryset.filter(created_by__iexact=caller_email)
+    return regions.scope(queryset, request)
+
+
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
 def bench_submissions(request):
     if request.method == 'GET':
-        qs = regions.scope(BenchSubmission.objects.all(), request)
+        qs = _bench_submission_scope(request, BenchSubmission.objects.all())
         status_filter = request.query_params.get('status')
         search = request.query_params.get('search')
         if status_filter:
@@ -8331,7 +8351,7 @@ def bench_submissions(request):
 @require_perm({'GET': 'recruitment.view', 'PATCH': 'recruitment.edit',
                'PUT': 'recruitment.edit', 'DELETE': 'recruitment.delete'})
 def bench_submission_detail(request, pk):
-    obj = regions.scope(BenchSubmission.objects.filter(pk=pk), request).first()
+    obj = _bench_submission_scope(request, BenchSubmission.objects.filter(pk=pk)).first()
     if not obj:
         return err('Submission not found', 404)
     if request.method == 'GET':
@@ -8339,7 +8359,10 @@ def bench_submission_detail(request, pk):
     if request.method == 'DELETE':
         obj.delete()
         return Response({'ok': True})
-    serializer = BenchSubmissionSerializer(obj, data=request.data, partial=True)
+    body = dict(request.data or {})
+    body.pop('createdBy', None)
+    body.pop('created_by', None)
+    serializer = BenchSubmissionSerializer(obj, data=body, partial=True)
     if not serializer.is_valid():
         return serializer_err(serializer)
     inst = serializer.save()
