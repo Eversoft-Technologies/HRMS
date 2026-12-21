@@ -1470,7 +1470,15 @@
 
   function viewStage() {
     var spec = STAGE_PAGES[state.page];
-    var rows = stageRows(spec);
+    var allRows = stageRows(spec);
+    // Paginate (same pager as the Candidates grid / Dashboard directory).
+    var total = allRows.length;
+    var pages = Math.max(1, Math.ceil(total / state.pageSize));
+    if (state.pg > pages) state.pg = pages;
+    var start = (state.pg - 1) * state.pageSize;
+    var rows = allRows.slice(start, start + state.pageSize);
+    var from = total ? start + 1 : 0;
+    var to = Math.min(start + state.pageSize, total);
 
     if (state.stageErr) {
       return '<div class="ob-wrap"><div class="ob-empty"><div class="big">🔒</div>' +
@@ -1513,7 +1521,18 @@
       '</div>' +
       '<div class="ob-wrap' + (state.page === '/work-auth' ? ' ob-work-auth-wrap' : '') + '"><table class="ob-table"><thead><tr>' + head + '</tr></thead><tbody>' +
       body + '</tbody></table></div>' +
-      '<div class="ob-pg"><span>' + rows.length + ' row(s)</span></div>';
+      '<div class="hrms-dir-pagination hrms-pg-split">' +
+        '<div class="hrms-pg-count">Showing ' + from + '\u2013' + to + ' of ' + total + ' records</div>' +
+        '<div class="hrms-dir-pagination-controls">' +
+          '<label class="hrms-dir-page-size"><select id="ob-psize" aria-label="Rows per page">' +
+            PAGE_SIZES.map(function (n) {
+              return '<option value="' + n + '"' + (state.pageSize === n ? ' selected' : '') + '>' + n + ' / page</option>';
+            }).join('') + '</select></label>' +
+          '<button type="button" class="hrms-dir-page-btn" id="ob-prev" aria-label="Previous page"' + (state.pg <= 1 ? ' disabled' : '') + '>Prev</button>' +
+          '<span class="hrms-dir-page-current" aria-current="page">' + state.pg + '</span>' +
+          '<button type="button" class="hrms-dir-page-btn" id="ob-next" aria-label="Next page"' + (state.pg >= pages ? ' disabled' : '') + '>Next</button>' +
+        '</div>' +
+      '</div>';
   }
 
   /* ── page: settings ───────────────────────────────────────────────────── */

@@ -392,6 +392,10 @@
   function positionShareCardBelowPanel(share, panel, host) {
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     if (share.style.position !== 'absolute') { share.style.position = 'absolute'; share.style.zIndex = '0'; }
+    // ".grid-2 .card" is height:100%. On an absolutely positioned card that is 100% of the host
+    // INCLUDING the padding reserved for this very card below, so every pass made it taller
+    // and it grew forever over the box underneath. Size it to its own content instead.
+    if (share.style.height !== 'auto') share.style.height = 'auto';
     var left = panel.offsetLeft, width = panel.offsetWidth, top = panel.offsetTop + panel.offsetHeight - 13;
     if (Math.abs((parseFloat(share.style.left) || 0) - left) > 0.5) share.style.left = left + 'px';
     if (Math.abs((parseFloat(share.style.width) || 0) - width) > 0.5) share.style.width = width + 'px';
@@ -408,7 +412,7 @@
   function resetShareCardPosition(share, host) {
     if (share && share.style.position) {
       share.style.position = ''; share.style.left = ''; share.style.top = '';
-      share.style.width = ''; share.style.zIndex = '';
+      share.style.width = ''; share.style.zIndex = ''; share.style.height = '';
     }
     if (host && host.style.paddingBottom) host.style.paddingBottom = '';
   }

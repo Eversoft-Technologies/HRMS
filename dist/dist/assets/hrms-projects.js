@@ -67,6 +67,8 @@
   var STYLE_ID = 'hrms-projects-style';
   var LS_PREFIX = 'hrms-tasks-view:';
   var PAGE = 100;
+  var MPAGE = 10; // table rows per page on phones
+  var MCOL = 5;   // board cards per column on phones (then "Show 5 more")
   var SC = null;
 
   var STATUSES = [
@@ -223,7 +225,7 @@
   function fresh() {
     return {
       root: null, refs: {}, tasks: [], extra: {}, projects: [], teams: [], loaded: false, loading: false,
-      error: '', seq: 0, ctrl: null, f: copy(DEFAULTS), collapsed: {}, selected: {}, limit: PAGE,
+      error: '', seq: 0, ctrl: null, f: copy(DEFAULTS), collapsed: {}, selected: {}, limit: PAGE, tpage: 0,
       quickAdd: null, pane: null, modals: [], insight: !!insPrefs().open, insRange: insPrefs().range || 30, burndown: null, qTimer: null, insTimer: null,
       ins: { q: '', stage: '', member: '', priority: '', due: '' },
       cleanup: [], focusTitle: '', dragId: null,
@@ -734,7 +736,7 @@
     if (patch.project != null && String(patch.project) !== before) { stashDraft(); patch.pv = ''; }
     for (var k in patch) if (Object.prototype.hasOwnProperty.call(patch, k)) S.f[k] = patch[k];
     S.f = sanitize(S.f);
-    S.limit = PAGE;
+    S.limit = PAGE; S.tpage = 0; S.colLimit = {};
     if (S.f.project !== before) {
       S.burndown = null;
       if (!S.f.project) { var pr = loadPrefs(); S.vc = cleanVc(pr && pr.vc); }
@@ -931,7 +933,7 @@
       S.f = sanitize(S.f);
       if (S.refs.q) S.refs.q.value = S.f.q;
     }
-    S.limit = PAGE;
+    S.limit = PAGE; S.tpage = 0; S.colLimit = {};
     rememberView(S.f.project, v.id);
     savePrefs();
     writeUrl(!!opts.push);
@@ -2401,15 +2403,27 @@
 
   function boardHtml(list) {
     var editable = canEdit();
-    return '<div class="gh-board" role="list" aria-label="Board">' + columns(list).map(function (c) {
-      var collapsed = !!S.collapsed[c.key];
+    var MOBB = !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
+    var allCols = columns(list), tabsHtml = '';
+    if (MOBB && allCols.length) {
+      // Phones: status tabs, one column at a time, full width (no sideways swiping).
+      var act = allCols.some(function (c) { return c.key === S.btab; }) ? S.btab : allCols[0].key;
+      tabsHtml = '<div class="gh-btabs" role="tablist" aria-label="Board columns">' + allCols.map(function (c) {
+        return '<button type="button" role="tab" class="gh-btab' + (c.key === act ? ' is-on' : '') + '" data-act="btab" data-col="' + esc(c.key) + '" aria-selected="' + (c.key === act) + '"><span>' + esc(c.label) + '</span><span class="gh-btab-n">' + c.items.length + '</span></button>';
+      }).join('') + '</div>';
+      allCols = allCols.filter(function (c) { return c.key === act; });
+    }
+    return '<div class="gh-board' + (MOBB ? ' gh-board--tabs' : '') + '" role="list" aria-label="Board">' + tabsHtml + allCols.map(function (c) {
+      var collapsed = MOBB ? false : !!S.collapsed[c.key];
       var dot = colDot(c);
       if (collapsed) {
         return '<section class="gh-col gh-col--collapsed" role="listitem" data-col="' + esc(c.key) + '" data-act="expand" title="Expand ' + esc(c.label) + '" aria-label="' + esc(c.label) + ' (collapsed, ' + c.items.length + ' items)">' +
           '<button type="button" class="gh-iconbtn" data-act="expand" data-col="' + esc(c.key) + '" aria-label="Expand column ' + esc(c.label) + '">' + svg(P.chevRight, 14) + '</button>' +
           '<div class="gh-col-vert">' + dot + '<span>' + esc(c.label) + '</span><span class="gh-count">' + c.items.length + '</span></div></section>';
       }
-      var cards = c.items.length ? c.items.map(function (t) { return cardHtml(t, editable); }).join('')
+      // Phones: each column shows 10 cards, then a 'Show more' button (50 cards in one column made a very long scroll).
+      var cap = MOBB ? ((S.colLimit && S.colLimit[c.key]) || MCOL) : c.items.length;
+      var cards = c.items.length ? c.items.slice(0, cap).map(function (t) { return cardHtml(t, editable); }).join('') + (c.items.length > cap ? '<button type="button" class="gh-btn gh-btn-sm gh-colmore" data-act="colmore" data-col="' + esc(c.key) + '">Show ' + Math.min(MCOL, c.items.length - cap) + ' more (' + (c.items.length - cap) + ' left)</button>' : '')
         : '<div class="gh-col-empty">' + (c.field === 'stage' && c.value === 'done' && S.f.state === 'open'
           ? 'Closed items are hidden. <button type="button" data-state="all">Show all</button>'
           : (c.field === 'stage' && c.value !== 'done' && S.f.state === 'closed' ? 'Only closed items are shown.' : 'No items')) + '</div>';
@@ -2470,7 +2484,16 @@
      are edited in place; the last row adds an item (Ctrl+Space). */
   function tableHtml(list) {
     var editable = canEdit(), cols = visibleFields();
-    var shown = list.slice(0, S.limit);
+    // Phones: the table pages 10 issues at a time (Prev / Next) instead of loading 100 at once.
+    var MOB = !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches), off = 0, pages = 1;
+    var shown;
+    if (MOB) {
+      pages = Math.max(1, Math.ceil(list.length / MPAGE));
+      if (!(S.tpage >= 0)) S.tpage = 0; S.colLimit = {};
+      if (S.tpage > pages - 1) S.tpage = pages - 1;
+      off = S.tpage * MPAGE;
+      shown = list.slice(off, off + MPAGE);
+    } else shown = list.slice(0, S.limit);
     var nSel = 0;
     shown.forEach(function (t) { if (S.selected[t.id]) nSel++; });
     var numW = COL_W.num, titleW = colWidth('title'), total = numW + titleW + 44;
@@ -2496,7 +2519,7 @@
             : '<button type="button" class="gh-cell" data-cell="' + esc(id) + '" data-id="' + esc(t.id) + '" aria-label="' + esc(fdef(id).name + ' of ' + ref(t) + '. Edit') + '">' + inner + '</button>') + '</td>';
         }).join('') + '<td></td></tr>';
     }
-    var body = '', n = 0, span = cols.length + 3;
+    var body = '', n = off, span = cols.length + 3;
     if (!list.length) body = '<tr><td colspan="' + span + '" style="height:auto;padding:22px 12px;text-align:center" class="gh-muted">' + (S.tasks.length ? 'No items match the current filters.' : 'No issues yet.') + '</td></tr>';
     else if (S.f.tgroup) {
       groupsFor(shown, S.f.tgroup).forEach(function (g) {
@@ -2507,7 +2530,7 @@
     } else shown.forEach(function (t) { body += row(t, ++n); });
     if (canCreate()) {
       body += '<tr class="gh-addrow"><td class="gh-c-num"></td><td class="gh-c-title" colspan="' + (span - 1) + '"><label class="gh-addrow-in">' + svg(P.plus, 16) +
-        '<span class="gh-sr">Add an item</span><input data-ref="addrow" maxlength="255" autocomplete="off" placeholder="You can use Control + Space to add an item" aria-keyshortcuts="Control+Space"></label></td></tr>';
+        '<span class="gh-sr">Add an item</span><input data-ref="addrow" maxlength="255" autocomplete="off" placeholder="' + (MOB ? 'Add an item' : 'You can use Control + Space to add an item') + '" aria-keyshortcuts="Control+Space"></label></td></tr>';
     }
     var allSel = shown.length > 0 && nSel === shown.length;
     return '<div class="gh-tablewrap"><table class="gh-table gh-ftable' + (nSel ? ' has-sel' : '') + '" style="width:' + total + 'px;--numw:' + numW + 'px" aria-label="Issues table" aria-rowcount="' + list.length + '">' +
@@ -2516,8 +2539,12 @@
       th('title') + cols.map(th).join('') +
       '<th class="gh-c-plus" scope="col"><button type="button" class="gh-iconbtn" data-act="addfield" aria-haspopup="dialog" aria-label="Add field" title="Add field">' + svg(P.plus, 16) + '</button></th>' +
       '</tr></thead><tbody>' + body + '</tbody></table></div>' +
-      '<div class="gh-more"><span>Showing ' + shown.length + ' of ' + list.length + '</span>' +
-      (list.length > shown.length ? '<button type="button" class="gh-btn gh-btn-sm" data-act="more">Load ' + Math.min(PAGE, list.length - shown.length) + ' more</button>' : '') + '</div>';
+      (MOB ? '<div class="gh-more gh-mpager"><span>Showing ' + (list.length ? off + 1 : 0) + '–' + (off + shown.length) + ' of ' + list.length + '</span>' +
+        (pages > 1 ? '<span class="gh-mpager-btns"><button type="button" class="gh-btn gh-btn-sm" data-act="tprev"' + (S.tpage <= 0 ? ' disabled' : '') + '>Prev</button>' +
+          '<span class="gh-mpager-n">' + (S.tpage + 1) + ' / ' + pages + '</span>' +
+          '<button type="button" class="gh-btn gh-btn-sm" data-act="tnext"' + (S.tpage >= pages - 1 ? ' disabled' : '') + '>Next</button></span>' : '') + '</div>'
+      : '<div class="gh-more"><span>Showing ' + shown.length + ' of ' + list.length + '</span>' +
+      (list.length > shown.length ? '<button type="button" class="gh-btn gh-btn-sm" data-act="more">Load ' + Math.min(PAGE, list.length - shown.length) + ' more</button>' : '') + '</div>');
   }
   function priorityOptions(cur) {
     var opts = PRIORITIES.slice();
@@ -5732,6 +5759,10 @@
         case 'open': if (task) openIssue(task.id); return;
         case 'assign': if (task) openPicker(a, { teamId: task.teamId, projectId: task.projectId, current: task.assigneeEmail }, function (p) { updateTask(task, assignPatch(p)).then(null, function () {}); }); return;
         case 'more': S.limit += PAGE; renderBody(); return;
+        case 'btab': S.btab = a.getAttribute('data-col'); renderBody(); return;
+        case 'colmore': S.colLimit = S.colLimit || {}; S.colLimit[a.getAttribute('data-col')] = ((S.colLimit[a.getAttribute('data-col')]) || MCOL) + MCOL; renderBody(); return;
+        case 'tprev': S.tpage = Math.max(0, (S.tpage || 0) - 1); renderBody(); return;
+        case 'tnext': S.tpage = (S.tpage || 0) + 1; renderBody(); return;
         case 'bulkclear': S.selected = {}; renderBody(); return;
         case 'bulkclose': runBulk(currentSelection(), function (x) { return isClosed(x) ? null : { stage: 'done' }; }, 'Close'); return;
         case 'bulkdelete': deleteIssues(currentSelection()); return;
@@ -5961,7 +5992,7 @@
     var projChanged = next.project !== S.f.project, pvChanged = next.pv !== S.f.pv;
     if (!projChanged && pvChanged) stashDraft();
     S.f = next;
-    S.limit = PAGE;
+    S.limit = PAGE; S.tpage = 0; S.colLimit = {};
     if (!projChanged && pvChanged && viewById(S.f.pv)) { var vv = viewById(S.f.pv); var keepF = copy(S.f); applyCfg(S.vdraft[vv.id] || viewCfg(vv)); ['view', 'state', 'q', 'sort', 'dir', 'group', 'tgroup'].forEach(function (k) { S.f[k] = keepF[k]; }); }
     savePrefs();
     if (S.refs.q) S.refs.q.value = S.f.q;
