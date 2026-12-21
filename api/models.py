@@ -391,6 +391,8 @@ class UserProfile(models.Model):
     phone = models.CharField(max_length=40, default='', blank=True)
     alt_email = models.CharField(max_length=255, default='', blank=True)
     blood_group = models.CharField(max_length=10, default='', blank=True)
+    technical_skills = models.TextField(default='', blank=True)
+    education_degree = models.TextField(default='', blank=True)
     department = models.CharField(max_length=120, default='', blank=True)
     designation = models.CharField(max_length=120, default='', blank=True)
     manager = models.CharField(max_length=255, default='', blank=True)

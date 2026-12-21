@@ -195,7 +195,7 @@
      Submissions above, its own column catalog and localStorage key so the
      two never collide. */
   var DEFAULT_SALES_COLS = [
-    // No separate Priority column: the coloured tick beside the name shows it.
+    // No separate Priority column: the coloured dot before the name shows it.
     ['name', 'Name'], ['techStack', 'Tech Stack'], ['experience', 'Experience'],
     ['location', 'Location'], ['region', 'Region'], ['workAuthorization', 'Work Authorization'], ['resume', 'Resume'],
     ['email', 'Mail Id'], ['contactNo', 'Contact No'],
@@ -223,6 +223,11 @@
     ['Security, Network & Infrastructure', ['Cyber Security', 'Cloud Security', 'Network Engineer', 'Systems / Infrastructure Engineer', 'Mainframe']],
     ['Business & Management', ['Business Analyst', 'Project Manager', 'Scrum Master', 'Product Owner', 'Technical Writer']]
   ];
+  window.HRMSTechnologies = window.HRMSTechnologies || {};
+  window.HRMSTechnologies.options = function () {
+    return TECH_GROUPS.filter(function (group) { return group[0] !== 'Business & Management'; })
+      .reduce(function (all, group) { return all.concat(group[1]); }, []);
+  };
   var WORK_AUTH_TYPES = ['F1', 'H1B', 'GC', 'GC EAD', 'US Citizen', 'H4 EAD', 'Other'];
 
   var SALES_PREDEF = [
@@ -502,14 +507,14 @@
       '.bss-badge.pri-medium{background:rgba(234,179,8,.2);color:#eab308}',
       '.bss-badge.pri-low{background:rgba(148,163,184,.2);color:#94a3b8}',
       /* Priority dropdown: coloured dot per level (High red, Medium yellow, Low gray) */
-      /* Priority tick shown right after the candidate name in the Staffing table */
-      '.bss-tick{display:inline-flex;vertical-align:-2px;margin-left:7px;position:relative;cursor:default}',
+      /* Priority dot shown before the candidate name in the Staffing table */
+      '.bss-name-cell{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}',
+      '.bss-tick{display:inline-block;position:relative;cursor:default;flex:none}',
       /* instant hover label: "High priority" / "Medium priority" / "Low priority" */
       '.bss-tick::after{content:attr(data-tip);position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);z-index:60;',
       'padding:4px 9px;border-radius:7px;background:var(--bg2,#141b26);border:1px solid currentColor;box-shadow:0 6px 18px rgba(0,0,0,.4);',
       'font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden}',
       '.bss-tick:hover::after{opacity:1;visibility:visible}',
-      '.bss-tick svg{width:17px;height:17px;display:block}',
       '.bss-tick.high{color:#ef4444}.bss-tick.medium{color:#eab308}.bss-tick.low{color:#94a3b8}',
       '.bss-dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}',
       '.bss-dot.high{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.18)}',
@@ -757,15 +762,13 @@
         '" data-dlname="' + esc(c.fileName || '') + '" title="Download ' + esc(c.fileName || 'certificate') + '">⬇ ' + esc(c.fileName || 'certificate') + '</button>';
     }).join(' ');
   }
-  // Check mark coloured by priority: High red, Medium yellow, Low gray.
+  // Circle coloured by priority: High red, Medium yellow, Low gray.
   function priorityTick(p) {
     p = PRIORITIES.indexOf(p) >= 0 ? p : 'Medium';
-    return '<span class="bss-tick ' + p.toLowerCase() + '" data-tip="' + p + ' priority" aria-label="Priority: ' + p + '">' +
-      '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
-      '<path d="M3.5 10.5l4.2 4.2L16.5 5.5"/></svg></span>';
+    return '<span class="bss-dot bss-tick ' + p.toLowerCase() + '" data-tip="' + p + ' priority" aria-label="Priority: ' + p + '"></span>';
   }
   function salesCell(row, key) {
-    if (key === 'name') return esc(row.name || '—') + priorityTick(row.priority);
+    if (key === 'name') return '<span class="bss-name-cell">' + priorityTick(row.priority) + '<span>' + esc(row.name || '—') + '</span></span>';
     if (key === 'resume' || key === 'dlStateId' || key === 'i94') return fileCell(row, key);
     if (key === 'certificates') return certsCell(row);
     if (key === 'certifications') {
