@@ -809,6 +809,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
     lastName = serializers.CharField(source='last_name', required=False, allow_blank=True, default='')
     altEmail = serializers.CharField(source='alt_email', required=False, allow_blank=True, default='')
     bloodGroup = serializers.CharField(source='blood_group', required=False, allow_blank=True, default='')
+    technicalSkills = serializers.CharField(source='technical_skills', required=False, allow_blank=True, default='')
+    educationDegree = serializers.CharField(source='education_degree', required=False, allow_blank=True, default='')
     profilePic = serializers.CharField(source='profile_pic', required=False, allow_blank=True, allow_null=True, default='')
     employmentType = serializers.CharField(source='employment_type', required=False, allow_blank=True, default='Full-time')
     annualCtc = serializers.DecimalField(source='annual_ctc', max_digits=14, decimal_places=2, required=False, allow_null=True)
@@ -819,7 +821,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         model = UserProfile
         fields = [
             'email', 'employeeId', 'firstName', 'lastName', 'phone', 'altEmail',
-            'bloodGroup', 'department', 'designation', 'manager', 'level',
+            'bloodGroup', 'technicalSkills', 'educationDegree', 'department', 'designation', 'manager', 'level',
             'employmentType', 'location', 'annualCtc', 'startDate', 'address', 'profilePic',
             'managerEmail',
         ]
@@ -843,6 +845,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'phone': instance.phone or '',
             'altEmail': instance.alt_email or '',
             'bloodGroup': instance.blood_group or '',
+            'technicalSkills': instance.technical_skills or '',
+            'educationDegree': instance.education_degree or '',
             'department': instance.department or '',
             'designation': instance.designation or '',
             'address': instance.address or '',

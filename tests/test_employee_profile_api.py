@@ -55,6 +55,7 @@ class EmployeeProfileApiTests(TestCase):
             department='Engineering', designation='Software Engineer', manager='Ankit R',
             level='L4', location='Bengaluru', annual_ctc=Decimal('2800000'),
             start_date=date(2026, 1, 5), phone='+91 90000 00000',
+            technical_skills='Python, Django', education_degree='B.Tech',
         )
         self.ankit = AppUser.objects.create(
             email='ankit@company.com', full_name='Ankit R', password='x',
@@ -88,6 +89,9 @@ class EmployeeProfileApiTests(TestCase):
         self.assertEqual(a['person']['lastName'], 'Sharma')
         self.assertEqual(a['person']['employeeId'], 'EV-0007')
         self.assertEqual(a['person']['role'], 'Employee')
+        self.assertEqual(a['person']['technicalSkills'], 'Python, Django')
+        self.assertNotIn('educationBranch', a['person'])
+        self.assertEqual(a['person']['educationDegree'], 'B.Tech')
         self.assertEqual(a['person']['accountStatus'], 'active')
         self.assertEqual(a['employment']['department'], 'Engineering')
         self.assertEqual(a['employment']['startDate'], '2026-01-05')
@@ -228,6 +232,15 @@ class EmployeeProfileApiTests(TestCase):
                                                content_type='application/json')
         self.assertEqual(own_personal.status_code, 200)
         self.assertEqual(UserProfile.objects.get(email='priya@company.com').phone, '+91 1')
+
+        education = self.priya_client.patch(
+            f'/api/employees/{self.priya.id}',
+            data={'technicalSkills': 'Python, Django, PostgreSQL', 'educationDegree': 'M.Tech'},
+            content_type='application/json',
+        )
+        self.assertEqual(education.status_code, 200)
+        self.assertEqual(education.json()['technicalSkills'], 'Python, Django, PostgreSQL')
+        self.assertEqual(education.json()['educationDegree'], 'M.Tech')
 
         stranger = self.other.patch(f'/api/employees/{self.priya.id}', data={'phone': '+91 2'},
                                     content_type='application/json')

@@ -3718,12 +3718,13 @@ html body #hrms-live-dashboard-wrap .stat-card:focus-visible {
 /* --- Global search-bar hover --------------------------------------------
    Applies to native search inputs and text inputs named with a Search/Find
    placeholder. Covers search bars across modules while leaving non-search
-   form fields unchanged. */
+   form fields unchanged. Picker search inputs are excluded because they sit
+   inside their own bordered control. */
 :is(input[type="search"], input[placeholder*="Search" i], input[placeholder*="Find " i]) {
   transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
 }
 
-:is(input[type="search"], input[placeholder*="Search" i], input[placeholder*="Find " i]):hover:not(:disabled):not(:focus) {
+:is(input[type="search"], input[placeholder*="Search" i], input[placeholder*="Find " i]):not(.hlp-search):hover:not(:disabled):not(:focus) {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border2, #c1c3c5)) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent),
               0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
