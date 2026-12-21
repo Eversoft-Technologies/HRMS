@@ -354,16 +354,24 @@
   }
 
   function openEntry(entry, dayIso) {
-    var d = S.data || { projects: [], tasks: [] };
+    var d = S.data || { availableProjects: [], tasks: [] };
     var e = entry || { date: dayIso, project: '', taskId: null, hours: '', billable: true, description: '' };
-    var taskOpts = '<option value="">— No task —</option>';
+    var taskOpts = '<option value="" disabled' + (!e.taskId ? ' selected' : '') + '>Select a task</option>';
     var haveTask = false;
     (d.tasks || []).forEach(function (t) {
       if (t.id === e.taskId) haveTask = true;
       taskOpts += '<option value="' + t.id + '"' + (t.id === e.taskId ? ' selected' : '') + '>' + esc(t.title) + '</option>';
     });
     if (e.taskId && !haveTask) taskOpts += '<option value="' + e.taskId + '" selected>' + esc(e.taskTitle || ('Task #' + e.taskId)) + '</option>';
-    var dl = (d.projects || []).map(function (p) { return '<option value="' + esc(p) + '"></option>'; }).join('');
+    var projectOpts = '<option value="" disabled' + (!e.project ? ' selected' : '') + '>Select a project</option>';
+    var haveProject = false;
+    (d.availableProjects || []).forEach(function (p) {
+      if (p === e.project) haveProject = true;
+      projectOpts += '<option value="' + esc(p) + '"' + (p === e.project ? ' selected' : '') + '>' + esc(p) + '</option>';
+    });
+    if (e.project && !haveProject) {
+      projectOpts += '<option value="' + esc(e.project) + '" selected>' + esc(e.project) + '</option>';
+    }
 
     var bg = document.createElement('div');
     bg.className = 'ts-modal-bg';
@@ -374,8 +382,8 @@
           '<div class="ts-f"><label>Date</label><input class="input-field" type="date" name="date" required value="' + esc(e.date) + '"></div>' +
           '<div class="ts-f"><label>Hours</label><input class="input-field" type="number" name="hours" required min="0.25" max="24" step="0.25" placeholder="e.g. 2.5" value="' + esc(e.hours) + '"></div>' +
         '</div>' +
-        '<div class="ts-f"><label>Project</label><input class="input-field" name="project" required maxlength="255" list="ts-projects" placeholder="Project or client" value="' + esc(e.project) + '"><datalist id="ts-projects">' + dl + '</datalist></div>' +
-        '<div class="ts-f"><label>Task (optional)</label><select class="input-field" name="taskId">' + taskOpts + '</select></div>' +
+        '<div class="ts-f"><label>Project</label><select class="input-field" name="project" required>' + projectOpts + '</select></div>' +
+        '<div class="ts-f"><label>Task</label><select class="input-field" name="taskId" required>' + taskOpts + '</select></div>' +
         '<div class="ts-f"><label>Description</label><textarea class="input-field" name="description" rows="3" placeholder="What did you work on?">' + esc(e.description) + '</textarea></div>' +
         '<label class="ts-check"><input type="checkbox" name="billable"' + (e.billable ? ' checked' : '') + '> Billable</label>' +
         '<div class="ts-err" data-err></div>' +
@@ -396,6 +404,7 @@
       if (!(h > 0 && h <= 24)) { err.textContent = 'Hours must be more than 0 and at most 24.'; return; }
       if (Math.round(h * 4) !== h * 4) { err.textContent = 'Use quarter-hour steps (0.25, 0.5, 0.75…).'; return; }
       if (!form.project.value.trim()) { err.textContent = 'Enter a project.'; return; }
+      if (!form.taskId.value) { err.textContent = 'Select a task.'; return; }
       var payload = {
         date: form.date.value, hours: h, project: form.project.value.trim(),
         taskId: form.taskId.value ? +form.taskId.value : null,
