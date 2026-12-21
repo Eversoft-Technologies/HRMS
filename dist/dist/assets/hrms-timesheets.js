@@ -37,8 +37,28 @@
     root: null, sub: '', week: null, data: null, me: null,
     approverTab: null,                  // null = unknown, true / false
     apprFilter: 'Submitted', apprOpen: {}, apprData: null,
-    hist: null, seq: 0
+    hist: null, seq: 0,
+    pg: { e: 0, a: 0, c: 0, d: 0 }
   };
+  /* Phones: long lists are paged (5 per page, Prev / Next); desktop shows everything. */
+  var MPG = 5;
+  function paged(list, k) {
+    if (!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches) || list.length <= MPG) return { rows: list, pager: '' };
+    var pages = Math.ceil(list.length / MPG), cur = Math.max(0, Math.min(S.pg[k] || 0, pages - 1)), off = cur * MPG;
+    S.pg[k] = cur;
+    return { rows: list.slice(off, off + MPG), pager: '<div class="ts-pager"><span>' + (off + 1) + '\u2013' + Math.min(off + MPG, list.length) + ' of ' + list.length + '</span>' +
+      '<span class="ts-pgb"><button type="button" class="btn-sm" data-ts-pg="' + k + '" data-d="-1"' + (cur === 0 ? ' disabled' : '') + '>Prev</button><b>' + (cur + 1) + ' / ' + pages + '</b>' +
+      '<button type="button" class="btn-sm" data-ts-pg="' + k + '" data-d="1"' + (cur >= pages - 1 ? ' disabled' : '') + '>Next</button></span></div>' };
+  }
+  function isMob() { return !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches); }
+  function pgClick(ev, redraw) {
+    var b = ev.target.closest ? ev.target.closest('[data-ts-pg]') : null;
+    if (!b || b.disabled) return false;
+    var k = b.getAttribute('data-ts-pg');
+    S.pg[k] = Math.max(0, (S.pg[k] || 0) + (+b.getAttribute('data-d')));
+    redraw();
+    return true;
+  }
 
   /* ── dates ─────────────────────────────────────────────────────────────── */
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -125,6 +145,16 @@
       '.ts-day .ts-dh{font-family:var(--font-d);font-size:28px;font-weight:800;line-height:1;color:var(--text);margin-top:8px}',
       '.ts-day .ts-dw{font-size:11px;color:var(--text3);margin-top:6px}',
       '.ts-day .ts-dw.over{color:var(--warn)}',
+      '@media (max-width:768px){',
+      '.ts-grid{grid-template-columns:repeat(7,84px);gap:8px;min-width:0;width:max-content}',
+      '.ts-day{padding:9px 8px;border-radius:8px}',
+      '.ts-day:hover{transform:none;box-shadow:none}',
+      '.ts-day .ts-dn{font-size:9.5px;margin-bottom:3px}',
+      '.ts-day .ts-dd{font-size:10.5px;margin-top:0}',
+      '.ts-day .ts-dh{font-size:18px;margin-top:5px}',
+      '.ts-day .ts-dw{font-size:9.5px;margin-top:3px;line-height:1.25}',
+      '.ts-bar2{height:3px;margin-top:5px}',
+      '}',
       '.ts-bar2{height:4px;border-radius:3px;background:var(--bg3);margin-top:8px;overflow:hidden}',
       '.ts-bar2 i{display:block;height:100%;background:var(--accent);border-radius:3px}',
       '.ts-group{margin-bottom:14px}',
@@ -164,6 +194,10 @@
       '.ts-table td{padding:9px 10px;border-bottom:1px solid var(--border2);vertical-align:top;color:var(--text)}',
       '.ts-table tr:last-child td{border-bottom:none}',
       '.ts-tablewrap{overflow-x:auto}',
+      '@media (max-width:768px){.ts-hm{display:none}.ts-days{min-width:0!important;font-size:11.5px}.ts-days th{padding:8px 4px;font-size:9px;letter-spacing:.4px}.ts-days td{padding:8px 4px}}',
+      '.ts-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 4px 2px;font-size:12px;color:var(--text2)}',
+      '.ts-pager .ts-pgb{display:inline-flex;align-items:center;gap:8px}',
+      '.ts-pager button[disabled]{opacity:.45;cursor:default}',
       '.ts-old{color:var(--text3);text-decoration:line-through;word-break:break-word}',
       '.ts-new{color:var(--text);font-weight:500;word-break:break-word}',
       '.ts-arrow{color:var(--text3);margin:0 6px}',
@@ -303,8 +337,23 @@
     if (!d.entries.length) {
       html += '<div class="ts-empty">No hours logged this week.' + (locked ? '' : ' Click a day or “Add entry” to start.') + '</div>';
     } else {
+      var pe = paged(d.entries, 'e'), shownIds = {};
+      pe.rows.forEach(function (e) { shownIds[e.id] = true; });
+      if (isMob()) {
+        html += '<div class="ts-tablewrap"><table class="ts-table"><thead><tr><th>Day</th><th>Project</th><th>Task</th><th>Type</th><th style="text-align:right">Hours</th>' + (locked ? '' : '<th>Action</th>') + '</tr></thead><tbody>';
+        pe.rows.forEach(function (e) {
+          var dd = parseIso(e.date);
+          html += '<tr><td style="white-space:nowrap">' + (dd ? DAYS[(dd.getDay() + 6) % 7] + ' ' : '') + esc(fmtDate(e.date)) + '</td>' +
+            '<td style="min-width:110px">' + esc(e.project) + '</td><td style="min-width:110px">' + esc(e.taskTitle || '—') + (e.description ? '<div class="ts-desc">' + esc(e.description) + '</div>' : '') + '</td>' +
+            '<td style="white-space:nowrap">' + (e.billable ? 'Billable' : 'Non-billable') + '</td>' +
+            '<td style="text-align:right;font-weight:600;white-space:nowrap">' + esc(hrs(e.hours)) + '</td>' +
+            (locked ? '' : '<td style="white-space:nowrap"><button class="ts-link" data-edit="' + e.id + '">Edit</button> <button class="ts-link danger" data-del="' + e.id + '">Delete</button></td>') + '</tr>';
+        });
+        html += '</tbody></table></div>';
+        shownIds = {};
+      }
       d.days.forEach(function (day, i) {
-        var list = d.entries.filter(function (e) { return e.date === day.date; });
+        var list = d.entries.filter(function (e) { return e.date === day.date && shownIds[e.id]; });
         if (!list.length) return;
         html += '<div class="ts-group"><div class="ts-ghead"><span>' + DAYS[i] + ' · ' + esc(fmtDate(day.date)) +
           '</span><span>' + esc(hrs(day.hours)) + '</span></div>';
@@ -321,16 +370,18 @@
         });
         html += '</div>';
       });
+      html += pe.pager;
     }
     html += '</div><div class="ts-err" data-ts-msg></div>';
     body.innerHTML = html;
 
     body.onclick = function (ev) {
+      if (pgClick(ev, function () { drawMine(body, d); })) return;
       var t = ev.target.closest ? ev.target.closest('[data-act],[data-day],[data-edit],[data-del]') : null;
       if (!t || t.disabled) return;
       var act = t.getAttribute('data-act');
-      if (act === 'prev' || act === 'next') { S.week = iso(addDays(parseIso(S.week), act === 'prev' ? -7 : 7)); render(); return; }
-      if (act === 'this') { S.week = iso(monday(new Date())); render(); return; }
+      if (act === 'prev' || act === 'next') { S.pg.e = 0; S.week = iso(addDays(parseIso(S.week), act === 'prev' ? -7 : 7)); render(); return; }
+      if (act === 'this') { S.pg.e = 0; S.week = iso(monday(new Date())); render(); return; }
       if (act === 'add') { openEntry(null, d.weekStart); return; }
       if (act === 'submit') { submitWeek(body, d); return; }
       if (t.hasAttribute('data-day')) { if (!locked) openEntry(null, t.getAttribute('data-day')); return; }
@@ -442,6 +493,32 @@
     });
   }
 
+  function approvalBody(w) {
+    var html = '';
+        if (w.entries && w.entries.length) {
+      html += '<div class="ts-tablewrap"><table class="ts-table"><thead><tr><th>Day</th><th>Project</th><th>Task</th><th>Description</th><th>Billable</th><th style="text-align:right">Hours</th></tr></thead><tbody>';
+      w.entries.forEach(function (e) {
+    var dd = parseIso(e.date);
+    html += '<tr><td style="white-space:nowrap">' + (dd ? DAYS[(dd.getDay() + 6) % 7] + ' ' : '') + esc(fmtDate(e.date)) + '</td>' +
+      '<td>' + esc(e.project) + '</td><td>' + esc(e.taskTitle || '—') + '</td>' +
+      '<td style="color:var(--text2)">' + esc(e.description || '') + '</td>' +
+      '<td>' + (e.billable ? 'Yes' : 'No') + '</td><td style="text-align:right;font-weight:600">' + esc(hrs(e.hours)) + '</td></tr>';
+      });
+      html += '</tbody></table></div>';
+    } else html += '<div class="ts-empty">No entries.</div>';
+    if (w.status === 'Submitted') {
+      html += '<div class="ts-f" style="margin-top:12px"><label>Note (required to reject)</label>' +
+    '<textarea class="input-field" rows="2" data-note="' + w.id + '" placeholder="Feedback for ' + esc(w.employeeName || w.email) + '"></textarea></div>' +
+    '<div class="ts-err" data-werr="' + w.id + '"></div>' +
+    '<div class="ts-mfoot" style="margin-top:6px"><button class="ts-btn-danger" data-decide="reject" data-id="' + w.id + '">Reject</button>' +
+    '<button class="ts-btn-ok" data-decide="approve" data-id="' + w.id + '">Approve</button></div>';
+    } else if (w.decidedBy) {
+      html += '<div class="ts-meta" style="margin-top:10px">' + esc(w.status) + ' by ' + esc(w.decidedBy) +
+    (w.decidedAt ? ' on ' + esc(fmtDT(w.decidedAt)) : '') + (w.decisionNote ? ' — ' + esc(w.decisionNote) : '') + '</div>';
+    }
+    return html;
+  }
+
   function drawApprovals(body, d) {
     var opts = ['Submitted', 'Approved', 'Rejected', 'all'].map(function (s) {
       return '<option value="' + s + '"' + (S.apprFilter === s ? ' selected' : '') + '>' + (s === 'all' ? 'All decided & pending' : s) + '</option>';
@@ -452,8 +529,18 @@
     if (!d.weeks.length) {
       html += '<div class="card"><div class="ts-empty">' + (S.apprFilter === 'Submitted' ? 'Nothing waiting for approval.' : 'No timesheets.') + '</div></div>';
     }
-    d.weeks.forEach(function (w) {
+    var pw = paged(d.weeks, 'a');
+    var mob = isMob();
+    if (mob && pw.rows.length) html += '<div class="ts-tablewrap"><table class="ts-table"><thead><tr><th>Employee</th><th>Week</th><th>Hours</th><th>Submitted</th><th>Status</th></tr></thead><tbody>';
+    pw.rows.forEach(function (w) {
       var open = !!S.apprOpen[w.id];
+      if (mob) {
+        html += '<tr data-toggle="' + w.id + '" style="cursor:pointer"><td style="min-width:130px"><b>' + esc(w.employeeName || w.email) + '</b><div class="ts-meta">' + esc(w.email) + '</div></td>' +
+          '<td style="white-space:nowrap">' + esc(rangeLabel(w.weekStart, w.weekEnd)) + '</td><td style="white-space:nowrap;font-weight:600">' + esc(hrs(w.totalHours)) + '</td>' +
+          '<td style="white-space:nowrap">' + (w.submittedAt ? esc(fmtDT(w.submittedAt)) : '') + '</td><td style="white-space:nowrap">' + badge(w.status) + ' ' + (open ? '▾' : '▸') + '</td></tr>';
+        if (open) html += '<tr><td colspan="5" style="white-space:normal;background:var(--bg3)"><div style="position:sticky;left:0;width:min(100%,290px);box-sizing:border-box">' + approvalBody(w) + '</div></td></tr>';
+        return;
+      }
       html += '<div class="ts-card"><div class="ts-chead" data-toggle="' + w.id + '">' +
         '<div class="ts-who" style="flex:1;min-width:160px">' + esc(w.employeeName || w.email) + '<small>' + esc(w.email) + '</small></div>' +
         '<div class="ts-meta">Week of <b style="color:var(--text)">' + esc(rangeLabel(w.weekStart, w.weekEnd)) + '</b></div>' +
@@ -461,35 +548,16 @@
         '<div class="ts-meta">' + (w.submittedAt ? 'Submitted ' + esc(fmtDT(w.submittedAt)) : '') + '</div>' +
         badge(w.status) + '<span class="ts-meta">' + (open ? '▾' : '▸') + '</span></div>';
       if (open) {
-        html += '<div class="ts-cbody">';
-        if (w.entries && w.entries.length) {
-          html += '<div class="ts-tablewrap"><table class="ts-table"><thead><tr><th>Day</th><th>Project</th><th>Task</th><th>Description</th><th>Billable</th><th style="text-align:right">Hours</th></tr></thead><tbody>';
-          w.entries.forEach(function (e) {
-            var dd = parseIso(e.date);
-            html += '<tr><td style="white-space:nowrap">' + (dd ? DAYS[(dd.getDay() + 6) % 7] + ' ' : '') + esc(fmtDate(e.date)) + '</td>' +
-              '<td>' + esc(e.project) + '</td><td>' + esc(e.taskTitle || '—') + '</td>' +
-              '<td style="color:var(--text2)">' + esc(e.description || '') + '</td>' +
-              '<td>' + (e.billable ? 'Yes' : 'No') + '</td><td style="text-align:right;font-weight:600">' + esc(hrs(e.hours)) + '</td></tr>';
-          });
-          html += '</tbody></table></div>';
-        } else html += '<div class="ts-empty">No entries.</div>';
-        if (w.status === 'Submitted') {
-          html += '<div class="ts-f" style="margin-top:12px"><label>Note (required to reject)</label>' +
-            '<textarea class="input-field" rows="2" data-note="' + w.id + '" placeholder="Feedback for ' + esc(w.employeeName || w.email) + '"></textarea></div>' +
-            '<div class="ts-err" data-werr="' + w.id + '"></div>' +
-            '<div class="ts-mfoot" style="margin-top:6px"><button class="ts-btn-danger" data-decide="reject" data-id="' + w.id + '">Reject</button>' +
-            '<button class="ts-btn-ok" data-decide="approve" data-id="' + w.id + '">Approve</button></div>';
-        } else if (w.decidedBy) {
-          html += '<div class="ts-meta" style="margin-top:10px">' + esc(w.status) + ' by ' + esc(w.decidedBy) +
-            (w.decidedAt ? ' on ' + esc(fmtDT(w.decidedAt)) : '') + (w.decisionNote ? ' — ' + esc(w.decisionNote) : '') + '</div>';
-        }
-        html += '</div>';
+        html += '<div class="ts-cbody">' + approvalBody(w) + '</div>';
       }
       html += '</div>';
     });
+    if (mob && pw.rows.length) html += '</tbody></table></div>';
+    html += pw.pager;
     body.innerHTML = html;
-    body.querySelector('[data-filter]').onchange = function () { S.apprFilter = this.value; render(); };
+    body.querySelector('[data-filter]').onchange = function () { S.apprFilter = this.value; S.pg.a = 0; render(); };
     body.onclick = function (ev) {
+      if (pgClick(ev, function () { drawApprovals(body, d); })) return;
       var t = ev.target.closest ? ev.target.closest('[data-toggle],[data-decide]') : null;
       if (!t || t.disabled) return;
       if (t.hasAttribute('data-toggle')) {
@@ -569,29 +637,36 @@
                             '&to=' + encodeURIComponent(S.hist.to))).then(function (r) { return Array.isArray(r) ? r : []; });
       // … and the field-by-field change log (recorded from this release on).
       var auditP = timed(api('/api/attendance/audit' + q));
-      Promise.all([daysP, auditP]).then(function (res) {
+      var lastRes = null;
+      var onRes = function (res) {
         if (my !== S.seq) return;
         var days = res[0], rows = res[1] || [];
         var changes = {};
         rows.forEach(function (r) { changes[r.date] = (changes[r.date] || 0) + 1; });
         var mins = function (m) { m = Number(m) || 0; return Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; };
-        var tm = function (v) { return v ? esc(fmtDT(v)) : '—'; };
+        var tm = function (v) {
+          if (!v) return '—';
+          if (isMob()) { var mt = /\d{1,2}:\d{2}(:\d{2})?(\s?[AP]M)?\s*$/i.exec(fmtDT(v)); if (mt) return esc(mt[0].trim()); }
+          return esc(fmtDT(v));
+        };
         var dh = '<div class="ts-tablewrap"><div class="ts-sub" style="padding:12px 14px 4px;font-weight:700">Attendance days</div>' +
-          '<table class="ts-table"><thead><tr><th>Date</th><th>Check-in</th><th>Check-out</th><th>Worked</th><th>Break</th><th>Status</th><th>Changes</th></tr></thead><tbody>';
-        days.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).forEach(function (d) {
-          dh += '<tr><td style="white-space:nowrap">' + esc(fmtDate(d.date)) + '</td><td>' + tm(d.checkIn || d.check_in) + '</td><td>' + tm(d.checkOut || d.check_out) +
-            '</td><td>' + mins(d.workedMinutes != null ? d.workedMinutes : d.worked_minutes) + '</td><td>' + mins(d.breakMinutes != null ? d.breakMinutes : d.break_minutes) +
+          '<table class="ts-table ts-days"><thead><tr><th>Date</th><th>' + (isMob() ? 'In' : 'Check-in') + '</th><th>' + (isMob() ? 'Out' : 'Check-out') + '</th><th>Worked</th><th class="ts-hm">Break</th><th>Status</th><th>' + (isMob() ? 'Edits' : 'Changes') + '</th></tr></thead><tbody>';
+        var pd = paged(days.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }), 'd');
+        pd.rows.forEach(function (d) {
+          dh += '<tr><td style="white-space:nowrap">' + esc(isMob() ? String(fmtDate(d.date)).replace(/[\/\-.]\d{4}$|^\d{4}[\/\-.]/, '') : fmtDate(d.date)) + '</td><td>' + tm(d.checkIn || d.check_in) + '</td><td>' + tm(d.checkOut || d.check_out) +
+            '</td><td>' + mins(d.workedMinutes != null ? d.workedMinutes : d.worked_minutes) + '</td><td class="ts-hm">' + mins(d.breakMinutes != null ? d.breakMinutes : d.break_minutes) +
             '</td><td>' + esc(d.status || '') + (d.autoCheckedOut ? ' <span class="ts-badge ts-src-auto_checkout">auto</span>' : '') +
-            '</td><td>' + (changes[d.date] ? changes[d.date] + ' change' + (changes[d.date] > 1 ? 's' : '') : '—') + '</td></tr>';
+            '</td><td>' + (changes[d.date] ? changes[d.date] + (isMob() ? '' : ' change' + (changes[d.date] > 1 ? 's' : '')) : '—') + '</td></tr>';
         });
-        dh += '</tbody></table></div>';
+        dh += '</tbody></table></div>' + pd.pager;
         if (!days.length) dh = '<div class="ts-empty">No attendance days in this period.</div>';
         if (!rows.length) {
           out.innerHTML = dh + '<div class="ts-empty" style="border-top:1px solid var(--border2)">No changes recorded in this period. Edits, approved corrections, punch tickets, automatic check-outs and recalculations are recorded from now on.</div>';
           return;
         }
+        var pc = paged(rows, 'c');
         var h = dh + '<div class="ts-tablewrap" style="border-top:1px solid var(--border2)"><div class="ts-sub" style="padding:12px 14px 4px;font-weight:700">Changes</div><table class="ts-table"><thead><tr><th>When</th><th>Day</th><th>Source</th><th>Field</th><th>Change</th><th>By</th><th>Reason</th></tr></thead><tbody>';
-        rows.forEach(function (r) {
+        pc.rows.forEach(function (r) {
           h += '<tr><td style="white-space:nowrap">' + esc(fmtDT(r.at)) + '</td>' +
             '<td style="white-space:nowrap">' + esc(fmtDate(r.date)) + '</td>' +
             '<td><span class="ts-badge ts-src-' + esc(r.source) + '">' + esc(SOURCE_LABELS[r.source] || r.source) + '</span></td>' +
@@ -601,8 +676,10 @@
             '<td>' + esc(r.actor || '—') + '</td>' +
             '<td style="color:var(--text2);max-width:280px">' + esc(r.reason || '') + '</td></tr>';
         });
-        out.innerHTML = h + '</tbody></table></div>';
-      }).catch(function (e) {
+        out.innerHTML = h + '</tbody></table></div>' + pc.pager;
+      };
+      out.onclick = function (ev) { if (lastRes) pgClick(ev, function () { onRes(lastRes); }); };
+      Promise.all([daysP, auditP]).then(function (res) { lastRes = res; onRes(res); }).catch(function (e) {
         if (my !== S.seq) return;
         out.innerHTML = '<div class="ts-note danger" style="margin:14px">' + esc(e.status === 403 ? 'You can only see your own attendance history or your team\'s.' : (e.message || 'Could not load.')) +
           ' <button class="btn-sm" data-h-retry style="margin-left:8px">Retry</button></div>';
