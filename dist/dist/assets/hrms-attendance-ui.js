@@ -1067,7 +1067,7 @@
       '#hram-today-attn{flex:1 1 auto;display:flex;flex-direction:column}' +
       '.hram-ta-body{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}' +
       '.hram-ta-pager-slot{min-height:44px}' +
-      '.hram-ta-list{height:325px;flex:0 0 auto;overflow-y:auto;overscroll-behavior:auto;padding-right:16px}' +
+      '.hram-ta-list{height:auto;min-height:150px;max-height:325px;flex:0 0 auto;overflow-y:auto;overscroll-behavior:auto;padding-right:16px}' +
       '.hram-ta-list .hram-empty{padding:24px 0}' +
       /* Chrome/Edge/Safari ignore ::-webkit-scrollbar once scrollbar-width is set, so the
          standard properties are only given to browsers without the pseudo-elements. */
@@ -1098,6 +1098,7 @@
       '.hram-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}' +
       '.hram-modal-title{font-size:15px;font-weight:700;color:var(--text,#111827)}' +
       '.hram-modal-sub{font-size:12px;color:var(--text3,#6b7280);margin-top:2px}' +
+      '@media (min-width:901px){.grid-2:has(>.hrms-pc-card){grid-template-columns:1fr 1.15fr!important;align-items:stretch}}' +
       '@media (max-width:900px){.hram-grid{grid-template-columns:1fr}.hram-ta-meta{display:none}}';
     document.head.appendChild(style);
   }
@@ -1425,8 +1426,11 @@
      are guaranteed to line up under each other — no coordinate math, no
      separate label row to keep in sync with separately-positioned bars. */
   function buildChart(rows) {
-    var max = Math.max.apply(null, rows.map(function (r) { return r.count; }).concat([1]));
     var TRACK_H = 140; // px — fixed track height every bar grows within
+    // Fixed scale steps (100, 250, 500 ...) so a bar reflects the real number: 8 stays short, and the scale only grows once a count outgrows it.
+    var peak = Math.max.apply(null, rows.map(function (r) { return r.count; }).concat([1]));
+    var steps = [100, 250, 500, 1000, 2500, 5000, 10000], total = steps[steps.length - 1];
+    for (var si = 0; si < steps.length; si++) { if (peak <= steps[si]) { total = steps[si]; break; } }
 
     // Final position is baked directly into the initial markup — no
     // animate-in step. A deferred "start at 0, grow after insertion" pass was
@@ -1436,12 +1440,12 @@
     // Correct-and-static beats an animation that silently fails.
     var cols = rows.map(function (r) {
       var color = COLORS[r.label] || 'var(--accent,#2563eb)';
-      var barPct = Math.round((r.count / max) * 1000) / 10;
+      var barPct = Math.round((r.count / total) * 1000) / 10; // share of the whole team — same rule on phone and desktop
       return (
-        '<div class="hrms-pc-col">' +
+        '<div class="hrms-pc-col" style="--n:' + barPct + '">' +
           '<div class="hrms-pc-val">' + r.count + '</div>' +
           '<div class="hrms-pc-track">' +
-            '<div class="hrms-pc-fill" style="background:' + color + ';bottom:0;height:' + barPct + '%;min-height:6px" title="' + r.label + ': ' + r.count + '"></div>' +
+            '<div class="hrms-pc-fill" style="background:' + color + ';bottom:0;height:' + barPct + '%;min-height:6px;--pct:' + barPct + '%;--share:' + (Math.round((r.count / total) * 1000) / 10) + '%" title="' + r.label + ': ' + r.count + '"></div>' +
           '</div>' +
           '<span class="hrms-pc-chip"><i class="hrms-pc-chip-dot" style="background:' + color + '"></i>' + r.label + '</span>' +
         '</div>'
@@ -1463,6 +1467,12 @@
         '#' + CHART_ID + ' .hrms-pc-fill:hover{filter:brightness(1.08);}' +
         '#' + CHART_ID + ' .hrms-pc-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border-radius:999px;background:var(--bg3,rgba(0,0,0,.04));border:1px solid var(--border2,rgba(0,0,0,.08));font-size:11px;font-weight:600;color:var(--text2,#374151);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
         '#' + CHART_ID + ' .hrms-pc-chip-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0;}' +
+        '@media(min-width:641px){' +
+          '#' + CHART_ID + ' .hrms-pc-bars{align-items:stretch;gap:22px;padding:0 6px;}' +
+          '#' + CHART_ID + ' .hrms-pc-col{position:relative;justify-content:flex-end;gap:10px;}' +
+          '#' + CHART_ID + ' .hrms-pc-track{flex:1 1 auto;min-height:190px;max-width:64px;}' +
+          '#' + CHART_ID + ' .hrms-pc-val{position:absolute;left:0;right:0;text-align:center;bottom:calc(36px + max(6px, (100% - 36px) * var(--n) / 100) + 8px);}' +
+        '}' +
       '</style>' +
       '<div class="hrms-pc-bars">' + cols + '</div>';
     return host;
