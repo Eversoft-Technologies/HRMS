@@ -898,13 +898,14 @@
   body #hrms-hris-root .hp-row,
   body #hrms-hris-root .hp-ov .hp-row {
     display: grid !important;
-    grid-template-columns: minmax(0, 40%) minmax(0, 1fr) !important;
-    column-gap: 12px !important; align-items: baseline;
+    grid-template-columns: minmax(0, 1fr) !important;
+    row-gap: 2px !important; align-items: start;
     padding: 8px 0 !important; font-size: 13px !important;
   }
   body #hrms-hris-root .hp-row > :first-child { font-size: 12px !important; }
   body #hrms-hris-root .hp-row > :last-child {
-    text-align: right !important; overflow-wrap: anywhere; word-break: normal !important; min-width: 0;
+    text-align: left !important; white-space: normal !important;
+    overflow-wrap: anywhere; word-break: normal !important; min-width: 0;
   }
   body #hrms-hris-root .hp-today-empty { padding: 14px 8px !important; gap: 8px !important; font-size: 13px !important; }
   body #hrms-hris-root .hp-today-art { width: 84px !important; height: 70px !important; }
