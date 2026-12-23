@@ -2866,8 +2866,8 @@ PROFILE_STATS_DAYS = 30
 # Body keys the profile editor may send, split by who may change them. Personal
 # details are self-service (or employee.edit); employment details are HR-only.
 PROFILE_PERSONAL_FIELDS = (
-    'firstName', 'lastName', 'phone', 'altEmail', 'bloodGroup',
-    'technicalSkills', 'educationDegree', 'address', 'profilePic',
+    'firstName', 'lastName', 'phone', 'altPhone', 'altEmail', 'bloodGroup',
+    'technicalSkills', 'educationDegree', 'experience', 'address', 'profilePic',
 )
 PROFILE_EMPLOYMENT_FIELDS = (
     'employeeId', 'department', 'designation', 'manager', 'managerEmail', 'level',
@@ -3210,10 +3210,12 @@ def employee_profile(request, key):
         'email': email,
         'employeeId': employee_id,
         'phone': profile.phone if profile else '',
+        'altPhone': profile.alt_phone if profile else '',
         'altEmail': profile.alt_email if profile else '',
         'bloodGroup': profile.blood_group if profile else '',
         'technicalSkills': profile.technical_skills if profile else '',
         'educationDegree': profile.education_degree if profile else '',
+        'experience': profile.experience if profile else '',
         'address': (profile.address if profile else '') or '',
         'profilePic': (profile.profile_pic if profile else '') or (user.profile_pic if user else '') or '',
         'accountStatus': (user.status or 'active') if user else 'none',

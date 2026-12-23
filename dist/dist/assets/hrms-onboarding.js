@@ -1542,6 +1542,11 @@
         return '<div class="ob-row"><span class="k">' + r[0] + '</span><span class="v">' + r[1] + '</span></div>';
       }).join('');
     }
+    function statusRows(list) {
+      return list.map(function (r) {
+        return '<div class="ob-row status-left"><span class="v">' + r[1] + '</span><span class="k">' + r[0] + '</span></div>';
+      }).join('');
+    }
 
     // Candidate-form panel — its own async load, rendered into a placeholder.
     // Candidate-form panel — its own async load, rendered into a placeholder.
@@ -1623,7 +1628,7 @@
             ? '<button class="ob-btn primary" id="ob-wat-edit" style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;font-size:12px;font-weight:700">✏️ Edit Types</button>'
             : '') +
         '</div>' +
-        rows(sections.map(function (s) {
+        statusRows(sections.map(function (s) {
           var n = (s.fields || []).length;
           return [esc(s.id), n ? n + ' field(s)' : 'no extra fields'];
         }));
@@ -1638,10 +1643,10 @@
 
     return '<div class="ob-grid2 ob-settings-grid">' + cfPanel + '</div>' +
       '<div class="ob-grid2 ob-settings-grid">' +
-      '<div class="ob-panel"><h3>Workflow Stages</h3>' + rows(STAGES.map(function (s, i) {
+      '<div class="ob-panel"><h3>Workflow Stages</h3>' + statusRows(STAGES.map(function (s, i) {
         return [(i + 1) + '. ' + s[1], badge(s[0], 'neutral')];
       })) + '</div>' +
-      '<div class="ob-panel"><h3>Document Rules</h3>' + rows([
+      '<div class="ob-panel"><h3>Document Rules</h3>' + statusRows([
         ['Mandatory', badge('SSN', 'err') + ' ' + badge('Driver License OR State ID', 'err')],
         ['Optional', badge('Visa', 'neutral') + ' ' + badge('I-94', 'neutral')],
         ['Allowed types', 'PDF, Word (DOC/DOCX), PNG, JPG'],
@@ -1650,7 +1655,7 @@
       ]) + '</div>' +
       '<div class="ob-panel" id="ob-wat-panel"><h3>Work Authorization Types</h3>' +
         '<div class="ob-skel" style="height:40px"></div></div>' +
-      '<div class="ob-panel"><h3>Your Permissions</h3>' + rows([
+      '<div class="ob-panel"><h3>Your Permissions</h3>' + statusRows([
         ['View', can('onboarding.view') ? badge('Yes', 'ok') : badge('No', 'err')],
         ['Create / Edit', can('onboarding.create') ? badge('Yes', 'ok') : badge('No', 'err')],
         ['Verify documents', can('onboarding.verify') ? badge('Yes', 'ok') : badge('No', 'err')],

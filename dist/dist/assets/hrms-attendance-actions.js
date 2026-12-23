@@ -412,7 +412,7 @@
     var card = document.createElement('div');
     card.id = ID.team; card.className = 'card haa-scope';
     card.innerHTML =
-      '<div class="haa-title">Team Status Now' +
+      '<div class="haa-title">Employee Status Now' +
         '<span class="haa-title-ctrls">' +
         '<input type="text" class="haa-search" id="haa-team-search" placeholder="Search name…" autocomplete="off">' +
         '<select class="haa-flt" id="haa-team-flt">' +
