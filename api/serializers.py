@@ -807,10 +807,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
     employeeId = serializers.CharField(source='employee_id', required=False, allow_blank=True, default='')
     firstName = serializers.CharField(source='first_name', required=False, allow_blank=True, default='')
     lastName = serializers.CharField(source='last_name', required=False, allow_blank=True, default='')
+    altPhone = serializers.CharField(source='alt_phone', required=False, allow_blank=True, default='')
     altEmail = serializers.CharField(source='alt_email', required=False, allow_blank=True, default='')
     bloodGroup = serializers.CharField(source='blood_group', required=False, allow_blank=True, default='')
     technicalSkills = serializers.CharField(source='technical_skills', required=False, allow_blank=True, default='')
     educationDegree = serializers.CharField(source='education_degree', required=False, allow_blank=True, default='')
+    experience = serializers.CharField(required=False, allow_blank=True, default='')
     profilePic = serializers.CharField(source='profile_pic', required=False, allow_blank=True, allow_null=True, default='')
     employmentType = serializers.CharField(source='employment_type', required=False, allow_blank=True, default='Full-time')
     annualCtc = serializers.DecimalField(source='annual_ctc', max_digits=14, decimal_places=2, required=False, allow_null=True)
@@ -820,14 +822,15 @@ class UserProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = UserProfile
         fields = [
-            'email', 'employeeId', 'firstName', 'lastName', 'phone', 'altEmail',
-            'bloodGroup', 'technicalSkills', 'educationDegree', 'department', 'designation', 'manager', 'level',
+            'email', 'employeeId', 'firstName', 'lastName', 'phone', 'altPhone', 'altEmail',
+            'bloodGroup', 'technicalSkills', 'educationDegree', 'experience', 'department', 'designation', 'manager', 'level',
             'employmentType', 'location', 'annualCtc', 'startDate', 'address', 'profilePic',
             'managerEmail',
         ]
         extra_kwargs = {
             'employeeId': {'required': False, 'allow_blank': True, 'default': ''},
             'phone': {'required': False, 'allow_blank': True, 'default': ''},
+            'altPhone': {'required': False, 'allow_blank': True, 'default': ''},
             'department': {'required': False, 'allow_blank': True, 'default': ''},
             'designation': {'required': False, 'allow_blank': True, 'default': ''},
             'manager': {'required': False, 'allow_blank': True, 'default': ''},
@@ -843,10 +846,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'firstName': instance.first_name or '',
             'lastName': instance.last_name or '',
             'phone': instance.phone or '',
+            'altPhone': instance.alt_phone or '',
             'altEmail': instance.alt_email or '',
             'bloodGroup': instance.blood_group or '',
             'technicalSkills': instance.technical_skills or '',
             'educationDegree': instance.education_degree or '',
+            'experience': instance.experience or '',
             'department': instance.department or '',
             'designation': instance.designation or '',
             'address': instance.address or '',
