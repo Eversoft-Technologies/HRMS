@@ -159,13 +159,45 @@
     }
   }
 
+  /* Departments shown on the dashboard: the same ten as Employee Records. A department that
+     shares a word with one of them is counted under it (Sales -> Bench Sales, HR -> HR
+     Department, Operations -> Operations Head), in the chart, the list, the pills and the
+     directory filter. A department that matches none keeps its own entry. */
+  var DEPT_GROUPS = ['Bench Sales', 'Data', 'Design', 'Engineering', 'Finance', 'HR Department', 'IT',
+                     'Operations Head', 'Product', 'Recruitment'];
+  function deptWords(x) { return String(x || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }
+  function deptGroup(name) {
+    var n = String(name || '').trim(), lc = n.toLowerCase(), i, w;
+    if (!n) return n;
+    for (i = 0; i < DEPT_GROUPS.length; i++) if (DEPT_GROUPS[i].toLowerCase() === lc) return DEPT_GROUPS[i];
+    w = deptWords(n);
+    for (i = 0; i < DEPT_GROUPS.length; i++) {
+      if (deptWords(DEPT_GROUPS[i]).some(function (x) { return w.indexOf(x) !== -1; })) return DEPT_GROUPS[i];
+    }
+    return n;
+  }
+  function groupDepartments(d) {
+    if (!d || !Array.isArray(d.departments)) return d;
+    var by = {}, order = [];
+    d.departments.forEach(function (x) {
+      var g = deptGroup(x && x.department);
+      if (!g) return;
+      if (!by[g]) { by[g] = Object.assign({}, x, { department: g, count: 0 }); order.push(g); }
+      by[g].count += Number(x.count) || 0;
+    });
+    d.departments = order.map(function (g) { return by[g]; }).sort(function (a, b) {
+      return (b.count - a.count) || a.department.localeCompare(b.department);
+    });
+    return d;
+  }
+
   function getCachedStats() {
     try {
       var raw = localStorage.getItem(CACHE_KEY);
       if (!raw) return null;
       var parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && (parsed.totalEmployees !== undefined || parsed.attendance)) {
-        return parsed;
+        return groupDepartments(parsed);
       }
     } catch (_) {}
     return null;
@@ -199,6 +231,12 @@
          a phone screen; min-width:0 lets Chart.js resize to the card instead. */
       '.hrms-dash-charts > .card, .hrms-dash-charts > .hrms-dash-pro-card { min-width: 0; overflow: hidden; }',
       '.hrms-dash-charts canvas { max-width: 100% !important; }',
+      /* Side by side: the headcount chart fills its card, so it is as tall as the
+         department card next to it instead of stopping at a fixed 250px. */
+      '@media (min-width: 769px) {' +
+        '.hrms-dash-charts > .card { display: flex; flex-direction: column; }' +
+        '.hrms-dash-charts > .card > .hrms-dash-chart-box { flex: 1 1 0; height: auto !important; min-height: 250px; }' +
+      '}',
       '.hrms-dept-body { min-width: 0; }',
       '.hrms-dept-body > div { min-width: 0; }',
       '@media (max-width: 768px) {' +
@@ -216,7 +254,9 @@
       '.hrms-pro-card-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text); letter-spacing: 0.5px; text-transform: uppercase; }',
       '.hrms-pro-card-accent-bar { width: 3.5px; height: 14px; background: #3b82f6; border-radius: 2px; flex-shrink: 0; }',
       '.hrms-pro-pill-btn { display: inline-flex; align-items: center; justify-content: center; padding: 3px 12px; font-size: 11px; font-weight: 600; color: var(--text2); background: var(--bg3); border: 1px solid var(--border2); border-radius: 6px; text-decoration: none; cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }',
+      '.hrms-chart-controls .hrms-pro-pill-btn { min-height: 26px; box-sizing: border-box; }',
       '.hrms-pro-pill-btn:hover { background: var(--surface); border-color: var(--accent); color: var(--text); transform: translateY(-1px); }',
+      '.hrms-chart-controls .hrms-pro-pill-btn:hover { background: var(--bg3); border-color: #4f8ef7; color: var(--text2); transform: none; }',
       '.hrms-dash-opts-btn { width: 24px; height: 24px; display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text3,#94a3b8); font-size: 15px; line-height: 1; cursor: pointer; padding: 0; }',
       '.hrms-dash-opts-btn:hover, .hrms-dash-opts-btn[aria-expanded="true"] { background: var(--bg3); border-color: var(--border2,#d1d5db); color: var(--text); }',
       '#hrms-dash-opts-menu { position: fixed; z-index: 9000; min-width: 190px; padding: 5px; border-radius: 10px; background: var(--surface,#fff); border: 1px solid var(--border2,#d1d5db); box-shadow: 0 16px 40px rgba(15,23,42,.22); }',
@@ -252,6 +292,8 @@
       '.hrms-filter-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }',
       '.hrms-search-box { position: relative; display: inline-flex; align-items: center; min-width: 260px; max-width: 380px; flex: 1; }',
       '.hrms-search-box input { width: 100%; padding: 8px 36px 8px 34px; font-size: 13px; border: 1px solid var(--border2); border-radius: 10px; background: var(--bg3); color: var(--text); outline: none; transition: all 0.2s ease; }',
+      /* hover state for the hrms-search-box */
+      '.hrms-search-box:hover input { border-color: #6366f1; background: var(--bg2); }',
       '.hrms-search-box input:focus { border-color: #6366f1; background: var(--bg2); box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15); }',
       '.hrms-search-icon { position: absolute; left: 11px; font-size: 13px; color: var(--text3); pointer-events: none; }',
       '.hrms-clear-search { position: absolute; right: 10px; cursor: pointer; color: var(--text3); font-size: 13px; border: none; background: transparent; padding: 2px 4px; border-radius: 4px; }',
@@ -384,6 +426,7 @@
       })
       .then(function (data) {
         state.retryAfter = 0;
+        groupDepartments(data);
         state.data = data;
         setCachedStats(data);
         state.lastUpdated = new Date();
@@ -444,7 +487,7 @@
     var empDept = typeof emp.department === 'object' && emp.department !== null
         ? (emp.department.name || emp.department.title || '')
         : (emp.department || '');
-    if (deptFlt && deptFlt !== 'all' && empDept.toLowerCase() !== deptFlt.toLowerCase()) {
+    if (deptFlt && deptFlt !== 'all' && deptGroup(empDept).toLowerCase() !== deptFlt.toLowerCase()) {
         return false;
     }
       if (statusFlt !== 'all' && (emp.status || '').toLowerCase() !== statusFlt.toLowerCase()) {
@@ -657,7 +700,7 @@
     var list = actions || [
       { label: '4 leave requests', type: 'leave', color: 'blue', path: '/employees/leave#leave-requests' },
       { label: '4 WFH requests', type: 'wfh', color: 'purple', path: '/employees/checkin#hrms-att-wfh' },
-      { label: '0 attendance corrections', type: 'correction', color: 'orange', path: '/employees/attendance' },
+      { label: '0 attendance corrections', type: 'correction', color: 'orange', path: '/employees/checkin?regularizations=1#hrms-att-regz' },
       { label: '3 work deliverables', type: 'submission', color: 'green', path: '/employees/submissions#submission-queue' },
       { label: '14 active job posts', type: 'job', color: 'cyan', path: '/recruit/job-board#active-jobs' }
     ];
@@ -779,11 +822,9 @@
               '<div id="dash-dept-subtitle" style="font-size:11.5px;color:var(--text2);margin-top:3px;margin-left:11.5px;">' + departments.length + ' Departments • ' + totalDeptEmployees + ' Total Staff</div>' +
             '</div>' +
             '<div class="hrms-chart-controls" style="display:flex;align-items:center;gap:6px;">' +
-              '<button type="button" class="hrms-pro-pill-btn' + (state.deptChartType === 'doughnut' ? ' active' : '') + '" data-chart-type="doughnut" style="' + (state.deptChartType === 'doughnut' ? 'background:#f5f3ff;border-color:#8b5cf6;color:#6d28d9;font-weight:600;' : '') + '">' +
-                '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#8b5cf6;margin-right:5px;"></span>Doughnut' +
-              '</button>' +
-              '<button type="button" class="hrms-pro-pill-btn' + (state.deptChartType === 'pie' ? ' active' : '') + '" data-chart-type="pie">Pie</button>' +
-              '<button type="button" class="hrms-pro-pill-btn' + (state.deptChartType === 'bar' ? ' active' : '') + '" data-chart-type="bar">Bar</button>' +
+              '<button type="button" class="hrms-pro-pill-btn" data-chart-type="doughnut">Doughnut</button>' +
+              '<button type="button" class="hrms-pro-pill-btn" data-chart-type="pie">Pie</button>' +
+              '<button type="button" class="hrms-pro-pill-btn" data-chart-type="bar">Bar</button>' +
             '</div>' +
           '</div>' +
           '<div class="hrms-dept-body" style="display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:20px;min-height:200px;">' +
@@ -902,15 +943,8 @@
           '</div>' +
 
           // Department Quick Filter Pills
-          '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px dashed var(--border,#e2e8f0);">' +
-            '<span style="font-size:12px;font-weight:600;color:var(--text2,#64748b);margin-right:4px;">Department:</span>' +
-            '<button type="button" class="hrms-filter-pill' + (state.deptFilter === 'all' ? ' active' : '') + '" data-dept-filter="all">All Departments <span class="hrms-pill-count">' + (d.employees || []).length + '</span></button>' +
-            departments.map(function (dp) {
-              var isAct = state.deptFilter.toLowerCase() === dp.department.toLowerCase();
-              return '<button type="button" class="hrms-filter-pill' + (isAct ? ' active' : '') + '" data-dept-filter="' + esc(dp.department) + '">' +
-                esc(dp.department) + ' <span class="hrms-pill-count">' + dp.count + '</span>' +
-              '</button>';
-            }).join('') +
+          '<div id="hrms-dept-pills" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px dashed var(--border,#e2e8f0);">' +
+            deptPillsInner(d, departments) +
           '</div>' +
         '</div>' +
 
@@ -991,6 +1025,11 @@
       deptListEl.innerHTML = renderDeptListHtml(departments, totalDeptEmployees);
       wireDeptListEvents();
     }
+    var deptPillsEl = document.getElementById('hrms-dept-pills');
+    if (deptPillsEl) {
+      deptPillsEl.innerHTML = deptPillsInner(d, departments);
+      wirePillClicks(deptPillsEl);
+    }
 
     // 3. Pending Actions & Highlights
     var pendingEl = document.getElementById('dash-pending-actions-list');
@@ -1048,6 +1087,30 @@
     } else if (document.getElementById('dash-chart-attendance')) {
       initAttendanceChart(d);
     }
+  }
+
+  function deptPillsInner(d, departments) {
+    return '<span style="font-size:12px;font-weight:600;color:var(--text2,#64748b);margin-right:4px;">Department:</span>' +
+      '<button type="button" class="hrms-filter-pill' + (state.deptFilter === 'all' ? ' active' : '') + '" data-dept-filter="all">All Departments <span class="hrms-pill-count">' + (d.employees || []).length + '</span></button>' +
+      departments.map(function (dp) {
+        var isAct = state.deptFilter.toLowerCase() === dp.department.toLowerCase();
+        return '<button type="button" class="hrms-filter-pill' + (isAct ? ' active' : '') + '" data-dept-filter="' + esc(dp.department) + '">' +
+          esc(dp.department) + ' <span class="hrms-pill-count">' + dp.count + '</span>' +
+        '</button>';
+      }).join('');
+  }
+  function wirePillClicks(root) {
+    root.querySelectorAll('[data-dept-filter]').forEach(function (el) {
+      el.addEventListener('click', function (e) {
+        e.preventDefault();
+        var targetDept = el.getAttribute('data-dept-filter');
+        if (targetDept) {
+          state.deptFilter = (state.deptFilter.toLowerCase() === targetDept.toLowerCase()) ? 'all' : targetDept;
+          state.page = 1;
+          updateEmployeeTable();
+        }
+      });
+    });
   }
 
   function wireDeptListEvents() {
@@ -1136,14 +1199,6 @@
         var cType = el.getAttribute('data-chart-type');
         if (cType && state.deptChartType !== cType) {
           state.deptChartType = cType;
-          document.querySelectorAll('[data-chart-type]').forEach(function (btn) {
-            btn.classList.toggle('active', btn.getAttribute('data-chart-type') === cType);
-            if (btn.getAttribute('data-chart-type') === cType && cType === 'doughnut') {
-              btn.style.cssText = 'background:#f5f3ff;border-color:#8b5cf6;color:#6d28d9;font-weight:600;';
-            } else {
-              btn.style.cssText = '';
-            }
-          });
           initDeptChart(state.data);
         }
       });

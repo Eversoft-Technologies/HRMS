@@ -17,7 +17,7 @@
   var PATH = '/recruit/resume-pool';
   var OLD_PATH = '/recruit/resume-bank';   // the first name of this page - old bookmarks still land here
   var ID = { root: 'hrms-rb-root', style: 'hrms-rb-style', modal: 'hrms-rb-modal', drawer: 'hrms-rb-drawer', link: 'hrms-resume-bank-link', viewer: 'hrms-rb-viewer',
-    cols: 'hrms-rb-cols', filters: 'hrms-rb-filters', menu: 'hrms-rb-menu' };
+    cols: 'hrms-rb-cols', filters: 'hrms-rb-filters', menu: 'hrms-rb-menu', sendjob: 'hrms-rb-sendjob' };
   var STATUSES = ['Available', 'Submitted', 'Placed', 'Not Available'];
   var WORK_AUTH = ['', 'US Citizen', 'GC', 'GC EAD', 'H1B', 'H4 EAD', 'L2 EAD', 'OPT', 'CPT', 'TN', 'Indian Citizen', 'Other'];
   var MAX_MB = 34;
@@ -57,7 +57,7 @@
         if (!r.ok) {
           var msg = r.status === 413 ? 'The file is too large for the server to accept - try a smaller file.'
             : ((d && typeof d === 'object' && (d.message || d.error || d.detail)) || ('HTTP ' + r.status));
-          var e = new Error(msg); e.status = r.status; throw e;
+          var e = new Error(msg); e.status = r.status; e.data = d; throw e;
         }
         return d;
       });
@@ -301,16 +301,16 @@
   }
   var PAGE_SIZES = [10, 25, 50, 100];
   function pagerHtml(total, start, shown, pages) {
-    var p = state.pgNo, nums = [];
-    var lo = Math.max(1, p - 2), hi = Math.min(pages, lo + 4); lo = Math.max(1, hi - 4);
-    for (var i = lo; i <= hi; i++) nums.push(i);
-    return '<div class="rb-pg" id="rb-pg"><span>' + (start + 1) + '&ndash;' + (start + shown) + ' of ' + total + '</span><span class="rb-pgsp"></span>' +
-      '<button data-pg="first"' + (p <= 1 ? ' disabled' : '') + '>&laquo;</button>' +
-      '<button data-pg="prev"' + (p <= 1 ? ' disabled' : '') + '>&lsaquo;</button>' +
-      nums.map(function (n) { return '<button data-pg="' + n + '"' + (n === p ? ' class="cur"' : '') + '>' + n + '</button>'; }).join('') +
-      '<button data-pg="next"' + (p >= pages ? ' disabled' : '') + '>&rsaquo;</button>' +
-      '<button data-pg="last"' + (p >= pages ? ' disabled' : '') + '>&raquo;</button>' +
-      '<select id="rb-psize">' + PAGE_SIZES.map(function (z) { return '<option' + (z === state.pgSize ? ' selected' : '') + '>' + z + '</option>'; }).join('') + '</select><span>per page</span></div>';
+    var p = state.pgNo;
+    // The site's one pager (hrms-pager.css, same as the Dashboard directory).
+    return '<div id="rb-pg" class="hrms-dir-pagination hrms-pg-split">' +
+      '<div class="hrms-pg-count">' + (start + 1) + '&ndash;' + (start + shown) + ' of ' + total + '</div>' +
+      '<div class="hrms-dir-pagination-controls">' +
+        '<label class="hrms-dir-page-size"><select id="rb-psize" aria-label="Rows per page">' + PAGE_SIZES.map(function (z) { return '<option value="' + z + '"' + (z === state.pgSize ? ' selected' : '') + '>' + z + ' / page</option>'; }).join('') + '</select></label>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="prev" aria-label="Previous page"' + (p <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<span class="hrms-dir-page-current" aria-current="page">' + p + '</span>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="next" aria-label="Next page"' + (p >= pages ? ' disabled' : '') + '>Next</button>' +
+      '</div></div>';
   }
 
   function render() {
@@ -410,6 +410,7 @@
   /* ── detail drawer ────────────────────────────────────────────────────── */
   function closeOverlay() {
     closeViewer();
+    closeSendToJob();
     destroyMounts();
     [ID.modal, ID.drawer, ID.cols, ID.filters, ID.menu].forEach(function (id) { var el = document.getElementById(id); if (el) el.remove(); });
   }
@@ -443,6 +444,7 @@
               : '<div class="rb-mute">No resume uploaded for this candidate.</div>') +
           '</div>' +
           '<div class="rb-act">' +
+            (can('recruitment.edit') ? '<button class="rb-btn primary" id="rb-tojob">Send to job</button> ' : '') +
             (can('recruitment.edit') ? '<button class="rb-btn" id="rb-edit">Edit</button>' : '') +
             (can('recruitment.delete') ? '<button class="rb-btn danger" id="rb-del">Delete</button>' : '') +
           '</div>' +
@@ -456,6 +458,7 @@
     ov.querySelector('#rb-dx').addEventListener('click', close);
     var v = ov.querySelector('#rb-view'); if (v) v.addEventListener('click', function () { openResume(r); });
     var dlb = ov.querySelector('#rb-dl'); if (dlb) dlb.addEventListener('click', function () { downloadResume(r); });
+    var tj = ov.querySelector('#rb-tojob'); if (tj) tj.addEventListener('click', function () { openSendToJob(r); });
     var ed = ov.querySelector('#rb-edit'); if (ed) ed.addEventListener('click', function () { close(); openForm(r); });
     var del = ov.querySelector('#rb-del');
     if (del) del.addEventListener('click', function () {
@@ -1167,6 +1170,8 @@
       '.rb-badge.err{background:rgba(239,68,68,.15);color:#ef4444}.rb-badge.info{background:rgba(79,142,247,.16);color:var(--accent,#4f8ef7)}',
       '.rb-link{color:var(--accent,#4f8ef7);font-weight:600;text-decoration:none}.rb-link:hover{text-decoration:underline}',
       '.rb-empty{padding:48px;text-align:center;color:var(--muted,#8a9bb8);background:var(--bg2,#141b26);border:1px solid var(--border,#2a3446);border-radius:12px}',
+      /* hover state for the.rb-empty */
+      '.rb-empty:hover{box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}',
       '.rb-empty .big{font-size:32px;margin-bottom:10px;opacity:.55}',
       '.rb-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9998;display:flex;justify-content:flex-end}',
       '.rb-ov.center{justify-content:center;align-items:center;padding:16px}',
@@ -1241,6 +1246,8 @@
       '.rb-fd-cfx{flex:0 0 auto;width:30px;background:var(--bg2,#141b26);border:1px solid var(--border,#2a3446);border-radius:7px;color:#ef4444;cursor:pointer}',
       '.rb-clip{display:inline-block;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}',
       '.rb-err{color:#ef4444;font-size:12.5px;margin-top:12px;min-height:16px}',
+      '.rb-dupwarn{margin-bottom:12px;padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.5;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.12)}',
+      '.rb-dupwarn ul{margin:6px 0 6px 18px;padding:0}',
       '.rb-toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;padding:12px 22px;border-radius:10px;font-size:14px;font-weight:600;color:#fff;box-shadow:0 4px 20px rgba(0,0,0,.25);transition:opacity .4s}',
       '.rb-toast.ok{background:#22c55e}.rb-toast.err{background:#ef4444}',
       '@media (max-width:640px){#' + ID.root + '{padding:14px 12px 90px}.rb-f{grid-template-columns:1fr}.rb-search{max-width:none;flex:1 1 100%}.rb-md{max-height:100%;border-radius:0;height:100%}',
@@ -1279,6 +1286,130 @@
       var others = document.querySelectorAll('.sidebar a.nav-item.active');
       for (var i = 0; i < others.length; i++) if (others[i] !== link) others[i].classList.remove('active');
     }
+  }
+
+  /* ── send a Resume Pool entry to a job (creates a Job Applications entry) ── */
+  var SJ_SOURCE = { careers: 'Careers page', widget: 'Website widget', referral: 'Referral', manual: 'Manual' };
+  function dupKeyOf(jobId, email, phone) {
+    var e = String(email || '').trim().toLowerCase(), p = String(phone || '').replace(/\D/g, '');
+    if (!(Number(jobId) > 0) || (!e && !p)) return '';
+    return Number(jobId) + '|' + e + '|' + p;
+  }
+  function closeSendToJob() {
+    var ov = document.getElementById(ID.sendjob);
+    if (ov) ov.remove();
+    document.removeEventListener('keydown', sendJobKey, true);
+  }
+  function sendJobKey(e) { if (e.key === 'Escape') { e.stopPropagation(); closeSendToJob(); } }
+  function openSendToJob(row) {
+    closeSendToJob();
+    var ov = document.createElement('div');
+    ov.id = ID.sendjob; ov.className = 'rb-ov center';
+    ov.innerHTML =
+      '<div class="rb-md" role="dialog" aria-label="Send to job" style="width:min(480px,100%)">' +
+        '<div class="rb-dw-h"><h3>Send to job</h3><button class="rb-x" id="rb-sj-x" title="Close">&times;</button></div>' +
+        '<div class="rb-dw-b">' +
+          '<div class="rb-mute" style="margin-bottom:14px;line-height:1.5">Creates an application for <b>' + esc(row.name) + '</b> in Job Applications, where the recruiter works it. The Resume Pool entry is not changed.</div>' +
+          '<label class="rb-lb" for="rb-sj-job">Job</label>' +
+          '<select class="rb-in rb-sel" id="rb-sj-job" style="width:100%;margin-bottom:12px"><option value="">Loading jobs…</option></select>' +
+          '<label class="rb-lb" for="rb-sj-stage">Starting stage</label>' +
+          '<select class="rb-in rb-sel" id="rb-sj-stage" style="width:100%;margin-bottom:12px"><option value="new">New</option><option value="screening">Screening</option></select>' +
+          (row.email ? '' : '<div class="rb-err">This resume has no email address, so it cannot be sent to a job. Add one with Edit first.</div>') +
+          '<div id="rb-sj-dup"></div>' +
+          '<div class="rb-err" id="rb-sj-err"></div>' +
+        '</div>' +
+        '<div class="rb-cd-f" id="rb-sj-foot"><button class="rb-btn" id="rb-sj-cancel">Cancel</button><button class="rb-btn primary" id="rb-sj-go" disabled>Send to job</button></div>' +
+      '</div>';
+    document.body.appendChild(ov);
+
+    var jobSel = ov.querySelector('#rb-sj-job'), stageSel = ov.querySelector('#rb-sj-stage'), go = ov.querySelector('#rb-sj-go');
+    var dupBox = ov.querySelector('#rb-sj-dup'), errBox = ov.querySelector('#rb-sj-err');
+    var jobList = [], dupList = [], dupKeyShown = '';
+    function curKey() { return dupKeyOf(Number(jobSel.value) || 0, row.email, row.phone); }
+    function setGoLabel() { go.textContent = dupList.length && dupKeyShown === curKey() ? 'Create anyway' : 'Send to job'; }
+    function showDup(list, key) {
+      dupList = list || []; dupKeyShown = key || '';
+      dupBox.innerHTML = dupList.length
+        ? '<div class="rb-dupwarn"><b>Possible duplicate.</b> This candidate already has an open application for this job:<ul>' +
+          dupList.map(function (m) {
+            return '<li>' + esc(m.reference || ('Application #' + m.id)) + ' · ' + esc(m.status ? m.status.charAt(0).toUpperCase() + m.status.slice(1) : '') +
+              ' · ' + esc(SJ_SOURCE[m.source] || m.source || '') + (m.fullName ? ' · ' + esc(m.fullName) : '') + '</li>';
+          }).join('') + '</ul>Check that application first. Use "Create anyway" only for a deliberate second application.</div>'
+        : '';
+      setGoLabel();
+    }
+    function runCheck() {
+      var jobId = Number(jobSel.value) || 0, key = dupKeyOf(jobId, row.email, row.phone);
+      if (!key) { showDup([], ''); return Promise.resolve([]); }
+      return api('/recruit/applications/duplicate-check', { method: 'POST', body: { jobId: jobId, email: row.email || '', phone: row.phone || '' } })
+        .then(function (d) { var list = (d && d.matches) || []; if (key === curKey()) showDup(list, key); return list; })
+        .catch(function () { if (key === curKey()) showDup([], ''); return []; });
+    }
+    function showDone(res, title) {
+      ov.querySelector('.rb-dw-b').innerHTML =
+        '<div style="color:#22c55e;font-weight:600;margin-bottom:10px">Sent to ' + esc(title || 'the job') + '.</div>' +
+        '<div class="rb-mute" style="line-height:1.6">Application reference <b>' + esc(res.reference || '') + '</b>. The recruiter can now work it in Job Applications.</div>';
+      var canOpen = !!(res.id && window.HRMSSidecar && window.HRMSSidecar.has && window.HRMSSidecar.has('/recruit/applications'));
+      ov.querySelector('#rb-sj-foot').innerHTML = '<button class="rb-btn" id="rb-sj-done">Close</button>' +
+        (canOpen ? '<button class="rb-btn primary" id="rb-sj-open">Open in Job Applications</button>' : '');
+      ov.querySelector('#rb-sj-done').addEventListener('click', closeSendToJob);
+      var o = ov.querySelector('#rb-sj-open');
+      if (o) o.addEventListener('click', function () { openInApplications(res.id); });
+    }
+    function send(createAnyway) {
+      var jobId = Number(jobSel.value) || 0, title = '';
+      jobList.forEach(function (j) { if (Number(j.id) === jobId) title = j.title; });
+      go.disabled = true; go.textContent = 'Sending…'; errBox.textContent = '';
+      api('/recruit/resume-bank/' + row.id + '/send-to-job', { method: 'POST', body: { jobId: jobId, status: stageSel.value, createAnyway: !!createAnyway } })
+        .then(function (res) { showDone(res || {}, title); })
+        .catch(function (e) {
+          go.disabled = false; setGoLabel();
+          if (e.status === 409 && e.data && e.data.code === 'DUPLICATE_APPLICATION') { showDup(e.data.matches || [], curKey()); return; }
+          errBox.textContent = e.message || 'Could not send this resume to the job.';
+        });
+    }
+    function submit() {
+      if (!(Number(jobSel.value) > 0)) { errBox.textContent = 'Choose a job.'; return; }
+      errBox.textContent = '';
+      var key = curKey();
+      if (key !== dupKeyShown) {
+        // Not checked for this job yet: warn before creating anything.
+        go.disabled = true; go.textContent = 'Checking…';
+        runCheck().then(function (list) { go.disabled = false; setGoLabel(); if (!list.length) send(false); });
+        return;
+      }
+      send(dupList.length > 0);   // "Create anyway" after the warning
+    }
+
+    document.addEventListener('keydown', sendJobKey, true);
+    ov.addEventListener('mousedown', function (e) { if (e.target === ov) closeSendToJob(); });
+    ov.querySelector('#rb-sj-x').addEventListener('click', closeSendToJob);
+    ov.querySelector('#rb-sj-cancel').addEventListener('click', closeSendToJob);
+    go.addEventListener('click', submit);
+    jobSel.addEventListener('change', function () { showDup([], ''); runCheck(); });
+
+    api('/recruit/applications/meta').then(function (meta) {
+      var all = (meta && meta.jobs) || [];
+      jobList = all.filter(function (j) { return /^active$/i.test(j.status || ''); });
+      if (!jobList.length) jobList = all;
+      if (!jobList.length) { jobSel.innerHTML = '<option value="">No jobs available</option>'; return; }
+      jobSel.innerHTML = jobList.map(function (j) { return '<option value="' + j.id + '">' + esc(j.title + (j.code ? ' (' + j.code + ')' : '')) + '</option>'; }).join('');
+      go.disabled = !row.email;
+      runCheck();
+    }).catch(function (e) {
+      jobSel.innerHTML = '<option value="">Jobs could not be loaded</option>';
+      errBox.textContent = e.message || 'Jobs could not be loaded.';
+    });
+  }
+  /* After sending, open the new application in Job Applications (the sidecar page). */
+  function openInApplications(id) {
+    closeOverlay();
+    var old = document.getElementById(ID.root);
+    if (old) old.remove();
+    var c = document.querySelector('.content');
+    if (c && c.dataset.rbHidden) { c.style.display = ''; delete c.dataset.rbHidden; }
+    state.page = false; armed = false;
+    window.HRMSSidecar.go('/recruit/applications/' + id);
   }
 
   /* ── routing (same approach as hrms-bench-sales.js) ───────────────────── */
@@ -1348,6 +1479,31 @@
     if (tt && tt.textContent !== 'Resume Pool') tt.textContent = 'Resume Pool';
     if (fresh) render();
   }
+
+  /* ── requisition matches ────────────────────────────────────────────────
+     window.HRMSResumeMatches.render(container, jobId) fills `container` with a
+     "Matching candidates" panel: Resume Bank entries and past applicants (for
+     similar roles) that share a keyword with the job title. Backend:
+     GET /api/recruit/jobs/<jobId>/matches (recruitment.view, region scoped). */
+  function renderMatches(container, jobId) {
+    if (!container || !jobId) return;
+    container.innerHTML = '<div style="border:1px solid var(--border2);border-radius:10px;padding:14px 16px">' +
+      '<div style="font-weight:700;margin-bottom:8px">Matching candidates</div><div data-rb="mbody" style="font-size:13px">Loading…</div></div>';
+    var body = container.querySelector('[data-rb="mbody"]');
+    api('/recruit/jobs/' + encodeURIComponent(jobId) + '/matches').then(function (d) {
+      var rows = (d.bank || []).map(function (r) {
+        return '<div style="padding:7px 0;border-bottom:1px dashed var(--border2)"><b>' + esc(r.name) + '</b> ' +
+          '<span class="rb-badge info">Resume Bank</span>' + (r.email ? ' <span style="color:var(--text3)">' + esc(r.email) + '</span>' : '') +
+          '<div style="color:var(--text3);font-size:12px">' + esc(r.reason) + (r.technology ? ' · ' + esc(r.technology) : '') + '</div></div>';
+      }).concat((d.applicants || []).map(function (r) {
+        return '<div style="padding:7px 0;border-bottom:1px dashed var(--border2)"><b>' + esc(r.name) + '</b> ' +
+          '<span class="rb-badge">Past applicant · ' + esc(r.status) + '</span>' + (r.email ? ' <span style="color:var(--text3)">' + esc(r.email) + '</span>' : '') +
+          '<div style="color:var(--text3);font-size:12px">' + esc(r.reference) + ' · ' + esc(r.jobTitle) + ' · ' + esc(r.reason) + '</div></div>';
+      }));
+      body.innerHTML = rows.length ? rows.join('') : '<div style="color:var(--text3)">No matching candidates yet.</div>';
+    }).catch(function (e) { body.innerHTML = '<div style="color:var(--text3)">' + esc(e.message) + '</div>'; });
+  }
+  window.HRMSResumeMatches = { render: renderMatches };
 
   function start() {
     document.addEventListener('click', onNavClick, true);

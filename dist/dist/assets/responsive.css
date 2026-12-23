@@ -874,11 +874,11 @@
     display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important; margin-bottom: 12px !important;
   }
-  body #hrms-hris-root .hp-tile { padding: 10px !important; gap: 9px !important; min-width: 0; }
+  body #hrms-hris-root .hp-tile { padding: 12px 10px 10px !important; min-width: 0; }
   body #hrms-hris-root .hp-tile > div:last-child { min-width: 0; }
-  body #hrms-hris-root .hp-tile-ic { width: 34px !important; height: 34px !important; border-radius: 9px !important; }
-  body #hrms-hris-root .hp-tile-ic svg { width: 19px; height: 19px; }
-  body #hrms-hris-root .hp-tl { font-size: 10.5px !important; }
+  body #hrms-hris-root .hp-tile > .hp-tile-ic { width: 16px !important; height: 16px !important; top: 10px !important; right: 10px !important; }
+  body #hrms-hris-root .hp-tile > .hp-tile-ic svg { width: 16px; height: 16px; }
+  body #hrms-hris-root .hp-tl { font-size: 10.5px !important; margin-bottom: 5px !important; padding-right: 22px !important; }
   body #hrms-hris-root .hp-tv { font-size: 18px !important; line-height: 1.2 !important; margin: 1px 0 !important; }
   body #hrms-hris-root .hp-ts { font-size: 10.5px !important; line-height: 1.3 !important; overflow-wrap: anywhere; }
 
@@ -898,13 +898,14 @@
   body #hrms-hris-root .hp-row,
   body #hrms-hris-root .hp-ov .hp-row {
     display: grid !important;
-    grid-template-columns: minmax(0, 40%) minmax(0, 1fr) !important;
-    column-gap: 12px !important; align-items: baseline;
+    grid-template-columns: minmax(0, 1fr) !important;
+    row-gap: 2px !important; align-items: start;
     padding: 8px 0 !important; font-size: 13px !important;
   }
   body #hrms-hris-root .hp-row > :first-child { font-size: 12px !important; }
   body #hrms-hris-root .hp-row > :last-child {
-    text-align: right !important; overflow-wrap: anywhere; word-break: normal !important; min-width: 0;
+    text-align: left !important; white-space: normal !important;
+    overflow-wrap: anywhere; word-break: normal !important; min-width: 0;
   }
   body #hrms-hris-root .hp-today-empty { padding: 14px 8px !important; gap: 8px !important; font-size: 13px !important; }
   body #hrms-hris-root .hp-today-art { width: 84px !important; height: 70px !important; }
@@ -1387,6 +1388,11 @@ body .hrms-dir-pagination .hrms-dir-page-btn { min-width: 44px !important; paddi
    the title to the top and the table to the bottom, leaving a big empty gap between them.
    Only cards that hold a chart keep the spread-out layout. */
 .grid-2 .card:not(:has(.chart-bars)) { justify-content: flex-start !important; }
+/* The one exception: Resume Scoring's empty Match Score box. Its "Upload a PDF or paste a
+   resume..." message and icon (and the "AI scoring..." spinner that replaces them) sit in the
+   middle of the box, not at the top. The rule above was overriding the centering that
+   theme-overrides.css sets for this card, so it is restated here with a stronger selector. */
+.grid-2 > .card[style*="min-height: 340px"]:not(:has(.chart-bars)) { justify-content: center !important; align-items: center !important; }
 
 /* Room for the floating buttons.
    The AI bot (bottom-right, 24px up, 52px tall) and the Guide pill beside it (28px up) are fixed
@@ -1462,6 +1468,15 @@ body:not(:has(#hrms-chat-page)) .content { padding-bottom: 96px; }
      reduced motion. */
 /* the selected regime keeps its blue box: it goes with the side-by-side calculation below it */
 #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-reg.on:hover { border-color: var(--accent); }
+#root .hrms-sc-root[data-sc="/payroll/compliance"] [data-wsave],
+#root .hrms-sc-root[data-sc="/payroll/compliance"] [data-gen="tan"],
+#root .hrms-sc-root[data-sc="/payroll/compliance"] [data-pv="go"],
+#root .hrms-sc-root[data-sc="/payroll/compliance"] [data-gen="ip"],
+#root .hrms-sc-root[data-sc="/payroll/compliance"] [data-gen="parta"] {
+  min-height: 36.4px !important;
+  box-sizing: border-box;
+}
+#root .hrms-sc-root[data-sc="/payroll/compliance"] input[type="file"][data-s="fileA"] {min-height: 36.4px;padding: 4px 8px;box-sizing: border-box;}
 #root .hrms-sc-root[data-sc="/my-pay/tax"] .card, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-reg, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-sec, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-info, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-banner, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-proof,
 #root .hrms-sc-root[data-sc="/my-pay/tax"] .input-field, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-check, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-item, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-chip, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-tab,
 #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-sm, #root .hrms-sc-root[data-sc="/my-pay/tax"] .btn-primary, #root .hrms-sc-root[data-sc="/my-pay/tax"] .ptax-link, #root .hrms-sc-root[data-sc="/my-pay/tax"] summary {
@@ -1776,4 +1791,83 @@ body:has(.sidebar a.nav-item.active[href^="/onboarding"]) .ob-wrap { overflow-y:
     white-space: normal !important; word-break: normal; overflow-wrap: normal; hyphens: none;
   }
   .as-stats .stat-card .stat-value { font-size: clamp(15px, 4.6vw, 18px) !important; line-height: 1.15; white-space: nowrap; }
+}
+@media (hover: hover) {
+  #root .content .card:has(input[placeholder="Type skill and press Enter..."]) input:hover {border-color: color-mix(in srgb, var(--accent) 55%, var(--border2, #c1c3c5)) !important;box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}
+  #root .content .hr-toolbar select:hover {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border2, #c1c3c5)) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+  }
+}
+
+/* ── Attendance page on phones ─────────────────────────────────────────────
+   Today's Attendance hid the status and times (.hram-ta-meta). The Monthly
+   Summary and Attendance History tables keep their normal table design but
+   scroll sideways inside their card, so no column is squashed or clipped. */
+@media (max-width: 768px) {
+  #root .content .hram-ta-list { height: auto !important; max-height: none !important; overflow: visible !important; padding-right: 0 !important; }
+  #root .content .hram-ta-row { height: auto !important; min-height: 65px; flex-wrap: nowrap !important; padding: 10px 0 !important; gap: 8px !important; }
+  #root .content .hram-ta-meta { display: flex !important; flex-direction: column !important; align-items: flex-end !important; gap: 3px; flex: 0 0 auto; text-align: right !important; font-size: 11px; line-height: 1.25; min-width: max-content; }
+  #root .content .hram-ta-meta .hram-muted { white-space: nowrap; }
+  #root .content .hram-leave-row { gap: 10px; align-items: center; }
+  #root .content .hram-leave-row > span:first-child { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #root .content .hram-leave-row > span:last-child { flex: 0 0 auto; white-space: nowrap; font-size: 11px; }
+
+  #root .content .hram-table-wrap { overflow-x: auto !important; overflow-y: visible; max-width: 100%; -webkit-overflow-scrolling: touch; }
+  #root .content .hram-table:not(.hram-tc) { table-layout: auto !important; width: max-content !important; min-width: 100% !important; }
+  #root .content .hram-table:not(.hram-tc) th, #root .content .hram-table:not(.hram-tc) td { width: auto !important; padding-right: 18px !important; }
+  #root .content .hram-table:not(.hram-tc) th:nth-child(1), #root .content .hram-table:not(.hram-tc) td:nth-child(1) { width: 44px !important; }
+  #root .content .hram-table th, #root .content .hram-table td { white-space: nowrap; }
+  #root .content .hram-table td.hram-emp-cell { white-space: normal; }
+}
+
+/* Live Team Presence on phones: horizontal bars (label, bar, count) instead of
+   tall columns, so the rows line up straight. */
+@media (max-width: 640px) {
+  #hrms-presence-chart .hrms-pc-bars { flex-direction: column !important; gap: 12px !important; }
+  #hrms-presence-chart .hrms-pc-col { flex-direction: row !important; align-items: center !important; gap: 10px !important; }
+  #hrms-presence-chart .hrms-pc-chip { order: 1; flex: 0 0 104px; width: 104px; box-sizing: border-box; }
+  #hrms-presence-chart .hrms-pc-track { order: 2; flex: 1 1 auto !important; min-height: 14px !important; height: 14px; max-width: none !important; width: auto !important; border-radius: 7px; background: var(--bg3, rgba(128,128,128,.15)); }
+  #hrms-presence-chart .hrms-pc-fill { left: 0 !important; top: 0 !important; bottom: auto !important; height: 100% !important; width: var(--share, var(--pct, 6%)) !important; min-width: 6px; border-radius: 7px !important; box-shadow: none !important; }
+  #hrms-presence-chart .hrms-pc-val { position: static !important; order: 3; flex: 0 0 30px; text-align: right; font-size: 15px; }
+}
+
+/* ── Task Tracker on phones ────────────────────────────────────────────────
+   Table: let long titles wrap so the issue number stays visible. Insights:
+   keep the issue number from being squeezed out, make the burn-up chart's
+   axis labels readable, and keep the empty "add issue" hint inside the box. */
+@media (max-width: 768px) {
+  .hrms-sc-root table.gh-table { width: 1628px !important; }
+  .hrms-sc-root table.gh-table col:nth-child(2) { width: 250px !important; }
+  .hrms-sc-root .gh-table .gh-c-title { width: 250px; max-width: 250px; }
+  .hrms-sc-root .gh-t-title { flex-wrap: wrap !important; row-gap: 2px; white-space: normal !important; }
+  .hrms-sc-root .gh-t-title .gh-titlelink { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; flex: 1 1 calc(100% - 28px); min-width: 0; text-align: left; }
+  .hrms-sc-root .gh-t-title .gh-ref { flex: 0 0 auto; margin-left: 24px; }
+  .hrms-sc-root .gh-table tbody tr:not(.gh-addrow) td { vertical-align: middle; }
+  .hrms-sc-root .gh-addrow-in { white-space: normal !important; max-width: 250px; line-height: 1.35; }
+
+  .hrms-sc-root .gh-mw-task { align-items: flex-start; }
+  .hrms-sc-root .gh-mw-task .gh-ref { flex: 0 0 auto; }
+  .hrms-sc-root .gh-mw-task > span:last-child { text-align: left; white-space: normal !important; min-width: 0; flex: 1 1 0; overflow: visible; text-overflow: clip; }
+
+  .hrms-sc-root .gh-ch-svg text { font-size: 22px !important; }
+  /* Table pages 10 at a time on phones, so the box no longer needs its own vertical scroll */
+  .hrms-sc-root .gh-tablewrap { max-height: none !important; }
+  .hrms-sc-root .gh-mpager { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .hrms-sc-root .gh-mpager-btns { display: inline-flex; align-items: center; gap: 10px; }
+  .hrms-sc-root .gh-mpager-n { font-weight: 600; color: var(--gh-fg, inherit); }
+  .hrms-sc-root .gh-mpager .gh-btn[disabled] { opacity: .45; pointer-events: none; }
+  /* Board on phones: status tabs, one full-width column at a time */
+  .hrms-sc-root .gh-board--tabs { display: block !important; overflow: visible !important; margin: 0 !important; padding: 0 0 10px !important; scroll-snap-type: none !important; }
+  .hrms-sc-root .gh-btabs { display: flex; gap: 4px; overflow-x: auto; padding: 0 0 10px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .hrms-sc-root .gh-btabs::-webkit-scrollbar { display: none; }
+  .hrms-sc-root .gh-btab { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 6px; border-radius: 8px; border: 1px solid var(--gh-line, rgba(128,128,128,.25)); background: var(--gh-canvas, transparent); color: var(--gh-muted, inherit); font: inherit; font-size: 11.5px; white-space: nowrap; cursor: pointer; }
+  .hrms-sc-root .gh-btab.is-on { background: var(--gh-accent, #2f81f7); border-color: var(--gh-accent, #2f81f7); color: #fff; font-weight: 600; }
+  .hrms-sc-root .gh-btab-n { font-size: 10.5px; padding: 0 5px; border-radius: 9px; background: rgba(128,128,128,.22); }
+  .hrms-sc-root .gh-btab.is-on .gh-btab-n { background: rgba(255,255,255,.25); }
+  .hrms-sc-root .gh-board--tabs .gh-col { flex: none !important; width: 100% !important; max-width: 100% !important; min-width: 0 !important; max-height: none !important; }
+  .hrms-sc-root .gh-colmore { width: 100%; margin: 4px 0 2px; justify-content: center; }
+  /* Roadmap: narrower title column so more of the timeline shows */
+  .hrms-sc-root .gh-rm-grid { --rml: 112px !important; }
+  .hrms-sc-root .gh-rm-l { padding: 0 6px !important; gap: 5px !important; font-size: 12px; }
 }

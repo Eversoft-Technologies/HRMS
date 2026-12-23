@@ -195,7 +195,7 @@
      Submissions above, its own column catalog and localStorage key so the
      two never collide. */
   var DEFAULT_SALES_COLS = [
-    // No separate Priority column: the coloured tick beside the name shows it.
+    // No separate Priority column: the coloured dot before the name shows it.
     ['name', 'Name'], ['techStack', 'Tech Stack'], ['experience', 'Experience'],
     ['location', 'Location'], ['region', 'Region'], ['workAuthorization', 'Work Authorization'], ['resume', 'Resume'],
     ['email', 'Mail Id'], ['contactNo', 'Contact No'],
@@ -223,6 +223,11 @@
     ['Security, Network & Infrastructure', ['Cyber Security', 'Cloud Security', 'Network Engineer', 'Systems / Infrastructure Engineer', 'Mainframe']],
     ['Business & Management', ['Business Analyst', 'Project Manager', 'Scrum Master', 'Product Owner', 'Technical Writer']]
   ];
+  window.HRMSTechnologies = window.HRMSTechnologies || {};
+  window.HRMSTechnologies.options = function () {
+    return TECH_GROUPS.filter(function (group) { return group[0] !== 'Business & Management'; })
+      .reduce(function (all, group) { return all.concat(group[1]); }, []);
+  };
   var WORK_AUTH_TYPES = ['F1', 'H1B', 'GC', 'GC EAD', 'US Citizen', 'H4 EAD', 'Other'];
 
   var SALES_PREDEF = [
@@ -475,7 +480,7 @@
          at the bottom) so a long roster never stretches the page; the header
          row stays pinned while the rows scroll underneath it. */
       '.bss-wrap{background:var(--bg2,#141b26);border:1px solid var(--border,#2a3446);border-radius:12px;',
-      'overflow-x:auto;overflow-y:auto;max-height:480px;-webkit-overflow-scrolling:touch}',
+      'overflow-x:auto;overflow-y:auto;max-height:calc(100vh - 230px);min-height:320px;-webkit-overflow-scrolling:touch}',
       '.bss-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}',
       '.bss-table th{text-align:center;padding:11px 14px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;',
       'color:var(--muted,#8a9bb8);border-bottom:1px solid var(--border,#2a3446);white-space:nowrap;',
@@ -502,14 +507,14 @@
       '.bss-badge.pri-medium{background:rgba(234,179,8,.2);color:#eab308}',
       '.bss-badge.pri-low{background:rgba(148,163,184,.2);color:#94a3b8}',
       /* Priority dropdown: coloured dot per level (High red, Medium yellow, Low gray) */
-      /* Priority tick shown right after the candidate name in the Staffing table */
-      '.bss-tick{display:inline-flex;vertical-align:-2px;margin-left:7px;position:relative;cursor:default}',
+      /* Priority dot shown before the candidate name in the Staffing table */
+      '.bss-name-cell{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}',
+      '.bss-tick{display:inline-block;position:relative;cursor:default;flex:none}',
       /* instant hover label: "High priority" / "Medium priority" / "Low priority" */
       '.bss-tick::after{content:attr(data-tip);position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);z-index:60;',
       'padding:4px 9px;border-radius:7px;background:var(--bg2,#141b26);border:1px solid currentColor;box-shadow:0 6px 18px rgba(0,0,0,.4);',
       'font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden}',
       '.bss-tick:hover::after{opacity:1;visibility:visible}',
-      '.bss-tick svg{width:17px;height:17px;display:block}',
       '.bss-tick.high{color:#ef4444}.bss-tick.medium{color:#eab308}.bss-tick.low{color:#94a3b8}',
       '.bss-dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}',
       '.bss-dot.high{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.18)}',
@@ -617,15 +622,10 @@
       '.bss-toolbar>.bss-btn,.bss-toolbar>div>.bss-btn{flex:1 1 auto;width:100%;text-align:center}',
       '.bss-toolbar>div{flex:1 1 auto}}',
       '@media (max-width:420px){#' + ID.root + '{padding:12px 10px}}',
-      '.bss-pg{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 8px;font-size:12.5px;color:var(--muted,#8a9bb8)}.bss-pgsp{flex:1}',
-      '.bss-pg button{min-width:30px;height:30px;padding:0 8px;background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:8px;color:var(--text,#e6edf7);font:inherit;font-size:12px;font-weight:600;cursor:pointer}',
-      '.bss-pg button:hover:not(:disabled){border-color:var(--accent,#4f8ef7);color:var(--accent,#4f8ef7)}.bss-pg button:disabled{opacity:.4;cursor:not-allowed}',
-      '.bss-pg button.cur{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff}',
-      '.bss-pg select{background:var(--bg3,#1c2433);border:1px solid var(--border,#2a3446);border-radius:8px;color:var(--text,#e6edf7);font:inherit;font-size:12px;padding:5px 6px}',
       '@media (max-width:768px){.bss-wrap{max-height:calc(100vh - 340px)}',
       /* clear the floating AI-assistant button and the chat bar so they never sit on the last rows / pager */
       '#' + ID.root + '{padding-bottom:140px}',
-      '.bss-pg{justify-content:center}.bss-pgsp{display:none}}',
+      '}',
       '@media print{.sidebar,.topbar,.bss-toolbar{display:none!important}',
       '#' + ID.root + '{overflow:visible!important;padding:0!important;color:#000!important}',
       '.bss-wrap{border-color:#ccc!important;background:#fff!important;color:#000!important;max-height:none!important;overflow:visible!important}',
@@ -762,15 +762,13 @@
         '" data-dlname="' + esc(c.fileName || '') + '" title="Download ' + esc(c.fileName || 'certificate') + '">⬇ ' + esc(c.fileName || 'certificate') + '</button>';
     }).join(' ');
   }
-  // Check mark coloured by priority: High red, Medium yellow, Low gray.
+  // Circle coloured by priority: High red, Medium yellow, Low gray.
   function priorityTick(p) {
     p = PRIORITIES.indexOf(p) >= 0 ? p : 'Medium';
-    return '<span class="bss-tick ' + p.toLowerCase() + '" data-tip="' + p + ' priority" aria-label="Priority: ' + p + '">' +
-      '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
-      '<path d="M3.5 10.5l4.2 4.2L16.5 5.5"/></svg></span>';
+    return '<span class="bss-dot bss-tick ' + p.toLowerCase() + '" data-tip="' + p + ' priority" aria-label="Priority: ' + p + '"></span>';
   }
   function salesCell(row, key) {
-    if (key === 'name') return esc(row.name || '—') + priorityTick(row.priority);
+    if (key === 'name') return '<span class="bss-name-cell">' + priorityTick(row.priority) + '<span>' + esc(row.name || '—') + '</span></span>';
     if (key === 'resume' || key === 'dlStateId' || key === 'i94') return fileCell(row, key);
     if (key === 'certificates') return certsCell(row);
     if (key === 'certifications') {
@@ -798,16 +796,19 @@
   }
   function pagerHtml(st, sl, kind) {
     if (sl.total <= PAGE_SIZES[0]) return '';
-    var p = st.pgNo, nums = [];
-    var lo = Math.max(1, p - 2), hi = Math.min(sl.pages, lo + 4); lo = Math.max(1, hi - 4);
-    for (var i = lo; i <= hi; i++) nums.push(i);
-    return '<div class="bss-pg" data-pgk="' + kind + '"><span>' + (sl.start + 1) + '&ndash;' + (sl.start + sl.rows.length) + ' of ' + sl.total + '</span><span class="bss-pgsp"></span>' +
-      '<button type="button" data-pg="first"' + (p <= 1 ? ' disabled' : '') + '>&laquo;</button>' +
-      '<button type="button" data-pg="prev"' + (p <= 1 ? ' disabled' : '') + '>&lsaquo;</button>' +
-      nums.map(function (n) { return '<button type="button" data-pg="' + n + '"' + (n === p ? ' class="cur"' : '') + '>' + n + '</button>'; }).join('') +
-      '<button type="button" data-pg="next"' + (p >= sl.pages ? ' disabled' : '') + '>&rsaquo;</button>' +
-      '<button type="button" data-pg="last"' + (p >= sl.pages ? ' disabled' : '') + '>&raquo;</button>' +
-      '<select class="bss-psize">' + PAGE_SIZES.map(function (z) { return '<option' + (z === st.pgSize ? ' selected' : '') + '>' + z + '</option>'; }).join('') + '</select><span>per page</span></div>';
+    var p = st.pgNo;
+    /* Same pager as the Dashboard directory: count on the left, size select, Prev,
+       the current page and Next on the right. */
+    return '<div class="hrms-dir-pagination hrms-pg-split" data-pgk="' + kind + '">' +
+      '<div class="hrms-pg-count">Showing ' + (sl.start + 1) + '&ndash;' + (sl.start + sl.rows.length) + ' of ' + sl.total + '</div>' +
+      '<div class="hrms-dir-pagination-controls">' +
+        '<label class="hrms-dir-page-size"><select class="bss-psize" aria-label="Rows per page">' +
+          PAGE_SIZES.map(function (z) { return '<option value="' + z + '"' + (z === st.pgSize ? ' selected' : '') + '>' + z + ' / page</option>'; }).join('') +
+        '</select></label>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="prev" aria-label="Previous page"' + (p <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<span class="hrms-dir-page-current" aria-current="page">' + p + '</span>' +
+        '<button type="button" class="hrms-dir-page-btn" data-pg="next" aria-label="Next page"' + (p >= sl.pages ? ' disabled' : '') + '>Next</button>' +
+      '</div></div>';
   }
   // Returns true when the click/change was a pager control (and re-renders the table).
   function handlePager(e, st, pagesFn, refresh) {
@@ -822,7 +823,7 @@
     var v = b.getAttribute('data-pg'), pages = pagesFn();
     st.pgNo = v === 'first' ? 1 : v === 'last' ? pages : v === 'prev' ? st.pgNo - 1 : v === 'next' ? st.pgNo + 1 : Number(v);
     refresh(true);
-    var w = b.closest('.bss-pg'); var host = w && w.parentNode;
+    var w = b.closest('.hrms-dir-pagination'); var host = w && w.parentNode;
     if (host && host.scrollIntoView) host.scrollIntoView({ block: 'start' });
     return true;
   }
@@ -1828,7 +1829,7 @@
         cols.map(function (c) { return '<td>' + subCell(r, c.key, sl.start + ri) + '</td>'; }).join('') +
       '</tr>';
     }).join('');
-    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+    return '<div class="bss-wrap"><table class="bss-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>' + pagerHtml(state.sub, sl, 'sub');
   }
 
   function renderSubmissions() {

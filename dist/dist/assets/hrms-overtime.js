@@ -28,7 +28,7 @@
   var SC = null;
   var S = {
     root: null, token: 0, tab: 'mine', month: '', summary: null, mine: null, team: null, all: null,
-    canEdit: false, canViewAll: false, isManager: false, sel: {}, msg: '', msgKind: '',
+    canEdit: false, canViewAll: false, isManager: false, sel: {}, draftSel: {}, msg: '', msgKind: '',
     f: { status: '', dayType: '', q: '' }
   };
 
@@ -102,7 +102,8 @@
       '.ot-modal textarea{min-height:70px;resize:vertical}',
       '.ot-modal .ot-btns{margin-top:16px}',
       '.ot-busy{opacity:.6;pointer-events:none}',
-      '@media (max-width:640px){.ot-kpis{grid-template-columns:1fr 1fr;gap:8px}.ot-kpi{padding:10px 12px}.ot-kpi b{font-size:18px}.ot-table{font-size:12px}.ot-table th,.ot-table td{padding:7px 6px}.ot-hide-sm{display:none}}'
+      '@media (max-width:640px){.ot-kpis{grid-template-columns:1fr 1fr;gap:8px}.ot-kpi{padding:10px 12px}.ot-kpi b{font-size:18px}.ot-table{font-size:12.5px;min-width:780px}.ot-wrap{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scroll-snap-type:x proximity}.ot-swipe{display:block!important}.ot-bar .ot-muted{font-size:12.5px;line-height:1.45}.ot-tabs{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent);padding-right:24px}}',
+      '.ot-only-sm{display:none}.ot-xrow{display:none}.ot-swipe{display:none;font-size:11px;color:var(--text3);margin-bottom:6px}@media (max-width:1100px){.ot-swipe{display:block}}'
     ].join('\n');
     var st = document.createElement('style');
     st.id = STYLE_ID;
@@ -111,7 +112,7 @@
   }
 
   /* ── renderers ─────────────────────────────────────────────────────────── */
-  var STA_CLS = { Pending: 'ot-c-warn', Approved: 'ot-c-success', Auto: 'ot-c-accent', Rejected: 'ot-c-danger' };
+  var STA_CLS = { Draft: 'ot-c-muted', Pending: 'ot-c-warn', Approved: 'ot-c-success', Auto: 'ot-c-accent', Rejected: 'ot-c-danger' };
   var CO_CLS = { active: 'ot-c-success', expiring: 'ot-c-warn', expired: 'ot-c-danger', used: 'ot-c-muted' };
   var DT_LABEL = { working: 'Working day', weekend: 'Weekly off', holiday: 'Holiday' };
   function badge(t, cls) { return '<span class="ot-badge ' + (cls || 'ot-c-muted') + '">' + esc(t) + '</span>'; }
@@ -126,8 +127,10 @@
     if (!p) return '';
     var parts = [];
     parts.push('Overtime after ' + (p.overtimeAfterMinutes == null ? 'your shift hours' : hm(p.overtimeAfterMinutes)) + ' of work');
+    if (p.overtimeGraceMinutes) parts.push('first ' + hm(p.overtimeGraceMinutes) + ' extra excused before OT starts');
     parts.push('daily cap ' + (p.dailyCapMinutes ? hm(p.dailyCapMinutes) : 'none') + ', weekly cap ' + (p.weeklyCapMinutes ? hm(p.weeklyCapMinutes) : 'none'));
-    parts.push(p.requiresApproval ? 'needs manager approval' : 'approved automatically');
+    if (p.overtimeManualSubmit) parts.push('manual submission to manager required (no auto-submit)');
+    else parts.push(p.requiresApproval ? 'needs manager approval' : 'approved automatically');
     if (p.compOffEnabled) {
       parts.push('weekly-off / holiday work earns comp-off (' + hm(p.compOffHalfDayMinutes) + ' = ½ day, ' + hm(p.compOffFullDayMinutes) + ' = 1 day' +
         (p.compOffExpiryDays ? ', valid ' + p.compOffExpiryDays + ' days' : '') + ')');
@@ -141,7 +144,7 @@
     var co = s.compOff || {};
     return '<div class="ot-kpis">' +
       '<div class="ot-kpi ot-ok"><span>Approved overtime</span><b>' + esc(hm(s.approvedMinutes)) + '</b><small>' + esc(hm(s.payableMinutes)) + ' paid as overtime</small></div>' +
-      '<div class="ot-kpi' + (s.pendingCount ? ' ot-warn' : '') + '"><span>Pending approval</span><b>' + esc(hm(s.pendingMinutes)) + '</b><small>' + s.pendingCount + ' day' + (s.pendingCount === 1 ? '' : 's') + '</small></div>' +
+      '<div class="ot-kpi' + (s.pendingCount ? ' ot-warn' : '') + '"><span>Pending approval</span><b>' + esc(hm(s.pendingMinutes)) + '</b><small>' + s.pendingCount + ' day' + (s.pendingCount === 1 ? '' : 's') + (s.draftCount ? ' · ' + s.draftCount + ' draft to submit' : '') + '</small></div>' +
       '<div class="ot-kpi"><span>Comp-off balance</span><b>' + esc(days(co.balance)) + '</b><small>' + esc(days(co.earned)) + ' earned this month</small></div>' +
       '<div class="ot-kpi' + (co.expiringSoon ? ' ot-warn' : '') + '"><span>Expiring in 14 days</span><b>' + esc(days(co.expiringSoon)) + '</b><small>' + esc(days(co.used)) + ' used, ' + esc(days(co.lapsed)) + ' lapsed</small></div>' +
       '</div>';
@@ -150,38 +153,59 @@
   function recordRows(items, opts) {
     opts = opts || {};
     if (!items.length) return '<div class="ot-empty">' + esc(opts.empty || 'No overtime for this month.') + '</div>';
-    var h = '<div class="ot-wrap"><table class="ot-table"><thead><tr>';
-    if (opts.select) h += '<th><input type="checkbox" data-ot="selall" aria-label="Select all"></th>';
+    var selDraft = opts.select === 'draft';
+    var selMap = selDraft ? S.draftSel : S.sel;
+    var selAllAct = selDraft ? 'draft-selall' : 'selall';
+    var selAct = selDraft ? 'draft-sel' : 'sel';
+    var h = '<div class="ot-swipe">Swipe sideways to see all columns →</div><div class="ot-wrap"><table class="ot-table"' + (opts.key ? ' data-mpg="' + opts.key + '"' : '') + '><thead><tr>';
+    if (opts.select) h += '<th><input type="checkbox" data-ot="' + selAllAct + '" aria-label="Select all"></th>';
     if (opts.who) h += '<th>Employee</th>';
-    h += '<th>Date</th><th class="ot-hide-sm">Day</th><th class="ot-num">Worked</th><th class="ot-num">Overtime</th><th class="ot-num ot-hide-sm">Capped</th><th>Status</th><th class="ot-num">Approved</th><th class="ot-num">Comp-off</th>';
-    if (opts.actions) h += '<th></th>';
+    h += '<th>Date</th><th class="ot-hide-sm">Day</th><th class="ot-num ot-hide-sm">Worked</th><th class="ot-num">Overtime</th><th class="ot-num ot-hide-sm">Capped</th><th>Status</th><th class="ot-num ot-hide-sm">Approved</th><th class="ot-num ot-hide-sm">Comp-off</th>';
+    if (opts.actions) h += '<th class="ot-hide-sm"></th>';
     h += '</tr></thead><tbody>';
     items.forEach(function (r) {
-      h += '<tr data-id="' + r.id + '">';
-      if (opts.select) h += '<td>' + (r.canDecide ? '<input type="checkbox" data-ot="sel" value="' + r.id + '"' + (S.sel[r.id] ? ' checked' : '') + ' aria-label="Select">' : '') + '</td>';
+      var canPick = selDraft ? r.canSubmit : r.canDecide;
+      var xr = false;
+      h += '<tr data-id="' + r.id + '"' + (xr ? ' class="ot-xtr"' : '') + '>';
+      if (opts.select) h += '<td>' + (canPick ? '<input type="checkbox" data-ot="' + selAct + '" value="' + r.id + '"' + (selMap[r.id] ? ' checked' : '') + ' aria-label="Select">' : '') + '</td>';
       if (opts.who) h += '<td><div class="ot-name">' + esc(r.employeeName) + '</div><div class="ot-muted ot-small">' + esc(r.email) + '</div></td>';
       h += '<td class="ot-nowrap">' + esc(fmtDate(r.date)) + '</td>' +
         '<td class="ot-hide-sm">' + dayBadge(r.dayType) + '</td>' +
-        '<td class="ot-num">' + esc(hm(r.workedMinutes)) + '</td>' +
+        '<td class="ot-num ot-hide-sm">' + esc(hm(r.workedMinutes)) + '</td>' +
         '<td class="ot-num"><b>' + esc(hm(r.overtimeMinutes)) + '</b></td>' +
         '<td class="ot-num ot-hide-sm">' + (r.cappedMinutes ? '<span class="ot-muted" title="Cut by the daily / weekly cap">' + esc(hm(r.cappedMinutes)) + '</span>' : '<span class="ot-muted">—</span>') + '</td>' +
-        '<td>' + statusBadge(r) + (r.note ? '<div class="ot-muted ot-small" title="' + esc(r.note) + '">' + esc(r.note.length > 60 ? r.note.slice(0, 57) + '…' : r.note) + '</div>' : '') + '</td>' +
-        '<td class="ot-num">' + (r.status === 'Approved' || r.status === 'Auto' ? esc(hm(r.approvedMinutes)) : '<span class="ot-muted">—</span>') + '</td>' +
-        '<td class="ot-num">' + (r.compOffDays ? esc(days(r.compOffDays)) + (r.compOffExpires ? '<div class="ot-muted ot-small">until ' + esc(fmtDate(r.compOffExpires)) + '</div>' : '') : '<span class="ot-muted">—</span>') + '</td>';
+        '<td>' + statusBadge(r) + (r.note ? '<div class="ot-muted ot-small ot-note" title="' + esc(r.note) + '">' + esc(r.note.length > 60 ? r.note.slice(0, 57) + '…' : r.note) + '</div>' : '') +
+        '<div class="ot-muted ot-small ot-only-sm">' + ((r.status === 'Approved' || r.status === 'Auto') ? 'Approved ' + esc(hm(r.approvedMinutes)) : '') + ((r.status === 'Approved' || r.status === 'Auto') && r.compOffDays ? ' · ' : '') + (r.compOffDays ? 'Comp-off ' + esc(days(r.compOffDays)) : '') + '</div>' + '</td>' +
+        '<td class="ot-num ot-hide-sm">' + (r.status === 'Approved' || r.status === 'Auto' ? esc(hm(r.approvedMinutes)) : '<span class="ot-muted">—</span>') + '</td>' +
+        '<td class="ot-num ot-hide-sm">' + (r.compOffDays ? esc(days(r.compOffDays)) + (r.compOffExpires ? '<div class="ot-muted ot-small">until ' + esc(fmtDate(r.compOffExpires)) + '</div>' : '') : '<span class="ot-muted">—</span>') + '</td>';
       if (opts.actions) {
-        h += '<td>' + (r.canDecide ? '<div class="ot-btns">' +
-          '<button type="button" class="btn-primary btn-sm" data-ot="approve" data-id="' + r.id + '">Approve</button>' +
-          '<button type="button" class="btn-sm" data-ot="partial" data-id="' + r.id + '">Part…</button>' +
-          '<button type="button" class="btn-sm" data-ot="reject" data-id="' + r.id + '">Reject</button></div>' : '') + '</td>';
+        var btns = '';
+        if (r.canDecide) {
+          btns = '<div class="ot-btns">' +
+            '<button type="button" class="btn-primary btn-sm" data-ot="approve" data-id="' + r.id + '">Approve</button>' +
+            '<button type="button" class="btn-sm" data-ot="partial" data-id="' + r.id + '">Part…</button>' +
+            '<button type="button" class="btn-sm" data-ot="reject" data-id="' + r.id + '">Reject</button></div>';
+        } else if (opts.submitActions && r.canSubmit) {
+          btns = '<div class="ot-btns"><button type="button" class="btn-primary btn-sm" data-ot="submit" data-id="' + r.id + '">Submit</button></div>';
+        }
+        h += '<td class="ot-hide-sm">' + btns + '</td>';
       }
       h += '</tr>';
+      if (xr) {
+        h += '<tr data-xrow class="ot-xrow"><td colspan="12"><div class="ot-muted ot-small" style="margin-bottom:8px">' +
+          esc(hm(r.overtimeMinutes)) + ' overtime on ' + esc(fmtDate(r.date)) + (r.note ? ' · ' + esc(r.note) : '') + '</div>' +
+          '<div class="ot-btns" style="justify-content:flex-start">' +
+          '<button type="button" class="btn-primary btn-sm" data-ot="approve" data-id="' + r.id + '">Approve</button>' +
+          '<button type="button" class="btn-sm" data-ot="partial" data-id="' + r.id + '">Part…</button>' +
+          '<button type="button" class="btn-sm" data-ot="reject" data-id="' + r.id + '">Reject</button></div></td></tr>';
+      }
     });
     return h + '</tbody></table></div>';
   }
 
   function creditRows(rows) {
     if (!rows || !rows.length) return '<div class="ot-empty">No comp-off yet. Work on a weekly off or a holiday earns comp-off once approved.</div>';
-    var h = '<div class="ot-wrap"><table class="ot-table"><thead><tr><th>Worked on</th><th class="ot-num">Earned</th><th class="ot-num">Used</th><th class="ot-num">Left</th><th>Expires</th><th>State</th></tr></thead><tbody>';
+    var h = '<div class="ot-swipe">Swipe sideways to see all columns →</div><div class="ot-wrap"><table class="ot-table"><thead><tr><th>Worked on</th><th class="ot-num">Earned</th><th class="ot-num">Used</th><th class="ot-num">Left</th><th>Expires</th><th>State</th></tr></thead><tbody>';
     rows.forEach(function (c) {
       h += '<tr><td>' + esc(fmtDate(c.date)) + ' <span class="ot-muted ot-small">' + esc(DT_LABEL[c.dayType] || '') + '</span></td>' +
         '<td class="ot-num">' + esc(days(c.days)) + '</td><td class="ot-num">' + esc(c.used) + '</td>' +
@@ -208,25 +232,34 @@
     h += '</div>';
     if (S.tab === 'approvals' && showApprovals) {
       h += '<div class="ot-panel"><div class="ot-bar"><span class="ot-muted ot-grow">Overtime waiting for your decision. Approving a weekly-off / holiday day credits its comp-off.</span>' +
-        '<button type="button" class="btn-primary btn-sm" data-ot="batch-approve"' + (pend.length ? '' : ' disabled') + '>Approve selected</button>' +
-        '<button type="button" class="btn-sm" data-ot="batch-reject"' + (pend.length ? '' : ' disabled') + '>Reject selected</button></div>' +
-        recordRows(pend, { who: true, select: true, actions: true, empty: 'Nothing is waiting for your decision.' }) + '</div>';
+        (pend.length ? '<button type="button" class="btn-primary btn-sm" data-ot="batch-approve">Approve selected</button>' +
+        '<button type="button" class="btn-sm" data-ot="batch-reject">Reject selected</button>' : '') + '</div>' +
+        recordRows(pend, { key: 'ot-appr', who: true, select: true, actions: true, empty: 'Nothing is waiting for your decision.' }) + '</div>';
     } else if (S.tab === 'all' && S.canViewAll) {
       var items = filtered();
       h += '<div class="ot-panel"><div class="ot-bar">' +
         '<input class="input-field ot-grow" data-ot="q" placeholder="Search name or email…" value="' + esc(S.f.q) + '">' +
-        '<select class="input-field" data-ot="fstatus">' + opt('', 'Any status', S.f.status) + opt('Pending', 'Pending', S.f.status) + opt('Approved', 'Approved', S.f.status) + opt('Auto', 'Auto-approved', S.f.status) + opt('Rejected', 'Rejected', S.f.status) + '</select>' +
+        '<select class="input-field" data-ot="fstatus">' + opt('', 'Any status', S.f.status) + opt('Draft', 'Draft (unsubmitted)', S.f.status) + opt('Pending', 'Pending', S.f.status) + opt('Approved', 'Approved', S.f.status) + opt('Auto', 'Auto-approved', S.f.status) + opt('Rejected', 'Rejected', S.f.status) + '</select>' +
         '<select class="input-field" data-ot="fday">' + opt('', 'Any day', S.f.dayType) + opt('working', 'Working day', S.f.dayType) + opt('weekend', 'Weekly off', S.f.dayType) + opt('holiday', 'Holiday', S.f.dayType) + '</select>' +
         '<button type="button" class="btn-sm" data-ot="csv"' + (items.length ? '' : ' disabled') + '>Export CSV</button>' +
         (S.canEdit ? '<button type="button" class="btn-sm" data-ot="recompute" title="Re-evaluate every closed day of this month with the current policy">Recompute month</button>' : '') +
-        '</div>' + recordRows(items, { who: true, actions: true, empty: 'No overtime matches.' }) + '</div>';
+        '</div>' + recordRows(items, { key: 'ot-all', who: true, actions: true, empty: 'No overtime matches.' }) + '</div>';
     } else {
       S.tab = 'mine';
-      h += '<div class="ot-panel"><h3>My overtime</h3>' + recordRows((S.mine && S.mine.items) || []) + '</div>' +
+      var mineItems = (S.mine && S.mine.items) || [];
+      var drafts = mineItems.filter(function (r) { return r.canSubmit; });
+      var draftBar = drafts.length
+        ? '<div class="ot-bar"><span class="ot-muted ot-grow">You have ' + drafts.length + ' unsubmitted overtime day' + (drafts.length === 1 ? '' : 's') + '. Select days or click Submit to send to your manager for approval.</span>' +
+          '<button type="button" class="btn-sm" data-ot="open-form">Open submit form</button> ' +
+          '<button type="button" class="btn-primary btn-sm" data-ot="batch-submit">Submit selected</button></div>'
+        : '';
+      h += '<div class="ot-panel"><h3>My overtime</h3>' + draftBar +
+        recordRows(mineItems, { key: 'ot-mine', select: drafts.length ? 'draft' : false, actions: drafts.length > 0, submitActions: true }) + '</div>' +
         '<div class="ot-panel"><h3>Comp-off</h3>' + creditRows(S.summary && S.summary.compOff && S.summary.compOff.credits) + '</div>';
     }
     h += '</div>';
     root.innerHTML = h;
+    if (window.HRMSMPager) window.HRMSMPager.apply(root);
   }
 
   function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; }
@@ -289,17 +322,100 @@
     return null;
   }
 
+  function submitOne(id, note) {
+    var body = note ? { note: note } : {};
+    return api('/api/attendance/overtime-records/' + id + '/submit', { method: 'POST', body: body }).then(function (d) {
+      say((d && d.message) || 'Overtime submitted for manager approval.');
+      S.draftSel = {};
+      return load();
+    }).catch(function (e) { say(e.message || 'Could not submit overtime.', 'err'); paint(); });
+  }
+
+  function submitBatchModal() {
+    var ids = Object.keys(S.draftSel).filter(function (k) { return S.draftSel[k]; }).map(Number);
+    if (!ids.length) { say('Select at least one Draft overtime day.', 'err'); paint(); return; }
+    var ov = document.createElement('div');
+    ov.className = 'ot-overlay';
+    ov.innerHTML = '<div class="ot-modal" role="dialog" aria-modal="true"><h3>Submit ' + ids.length + ' overtime day' + (ids.length === 1 ? '' : 's') + ' for approval</h3>' +
+      '<div class="ot-muted ot-small">Your reporting manager will be notified to review these overtime hours.</div>' +
+      '<label for="ot-note">Note / reason for manager (optional)</label><textarea id="ot-note" class="input-field" maxlength="1000"></textarea>' +
+      '<div class="ot-btns"><button type="button" class="btn-sm" data-ot="cancel">Cancel</button>' +
+      '<button type="button" class="btn-primary btn-sm" data-ot="ok">Submit for approval</button></div></div>';
+    document.body.appendChild(ov);
+    function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
+    ov.addEventListener('click', function (e) {
+      if (e.target === ov || e.target.getAttribute('data-ot') === 'cancel') { close(); return; }
+      if (e.target.getAttribute('data-ot') !== 'ok') return;
+      var note = ov.querySelector('#ot-note').value.trim();
+      close();
+      api('/api/attendance/overtime-records/submit-batch', { method: 'POST', body: { ids: ids, note: note } }).then(function (d) {
+        say(d.ok + ' submitted for manager approval' + (d.failed ? ', ' + d.failed + ' failed' : '') + '.', d.failed ? 'err' : 'ok');
+        S.draftSel = {};
+        return load();
+      }).catch(function (err) { say(err.message || 'Could not submit overtime.', 'err'); paint(); });
+    });
+    var noteEl = ov.querySelector('#ot-note');
+    if (noteEl) noteEl.focus();
+  }
+
+  /* Submit form for one unsubmitted day: picking a day fills in its worked time,
+     overtime, capped time and day type, and a summary note the employee can edit. */
+  function openSubmitForm() {
+    var drafts = ((S.mine && S.mine.items) || []).filter(function (r) { return r.canSubmit; });
+    if (!drafts.length) { say('No unsubmitted overtime to send.', 'err'); paint(); return; }
+    var ov = document.createElement('div');
+    ov.className = 'ot-overlay';
+    var opts = drafts.map(function (r) {
+      return '<option value="' + esc(r.id) + '">' + esc(fmtDate(r.date)) + ' \u00b7 overtime ' + esc(hm(r.overtimeMinutes)) + '</option>';
+    }).join('');
+    ov.innerHTML = '<div class="ot-modal" role="dialog" aria-modal="true"><h3>Submit overtime for approval</h3>' +
+      '<label for="ot-day">Day</label><select id="ot-day" class="input-field">' + opts + '</select>' +
+      '<div id="ot-details" class="ot-muted ot-small" style="margin:8px 0"></div>' +
+      '<label for="ot-note">Note / reason for manager (optional)</label><textarea id="ot-note" class="input-field" maxlength="1000"></textarea>' +
+      '<div class="ot-btns"><button type="button" class="btn-sm" data-ot="cancel">Cancel</button>' +
+      '<button type="button" class="btn-primary btn-sm" data-ot="ok">Submit for approval</button></div></div>';
+    document.body.appendChild(ov);
+    function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
+    function current() {
+      var id = ov.querySelector('#ot-day').value;
+      return drafts.filter(function (r) { return String(r.id) === id; })[0];
+    }
+    function fill() {
+      var r = current(); if (!r) return;
+      ov.querySelector('#ot-details').innerHTML = esc(fmtDate(r.date)) + ' \u00b7 ' + esc(DT_LABEL[r.dayType] || r.dayType) +
+        ' \u00b7 worked ' + esc(hm(r.workedMinutes)) + ' \u00b7 overtime ' + esc(hm(r.overtimeMinutes)) +
+        (r.cappedMinutes ? ' \u00b7 capped ' + esc(hm(r.cappedMinutes)) : '');
+      ov.querySelector('#ot-note').value = 'Worked ' + hm(r.workedMinutes) + ' on ' + fmtDate(r.date) +
+        ', overtime ' + hm(r.overtimeMinutes) + '.';
+    }
+    ov.querySelector('#ot-day').addEventListener('change', fill);
+    fill();
+    ov.addEventListener('click', function (e) {
+      if (e.target === ov || e.target.getAttribute('data-ot') === 'cancel') { close(); return; }
+      if (e.target.getAttribute('data-ot') !== 'ok') return;
+      var r = current();
+      var note = ov.querySelector('#ot-note').value.trim();
+      close();
+      if (r) submitOne(r.id, note);
+    });
+  }
+
   function modal(rec, mode) {
     var ov = document.createElement('div');
     ov.className = 'ot-overlay';
     var partial = mode === 'partial';
-    ov.innerHTML = '<div class="ot-modal" role="dialog" aria-modal="true"><h3>' + (partial ? 'Approve part of the overtime' : 'Reject overtime') + '</h3>' +
+    var sub = mode === 'submit';
+    var title = sub ? 'Submit overtime for approval' : (partial ? 'Approve part of the overtime' : 'Reject overtime');
+    var noteLabel = sub ? 'Reason / note to manager (optional)' : ('Note to the employee' + (partial ? ' (optional)' : ''));
+    var okLabel = sub ? 'Submit for approval' : (partial ? 'Approve' : 'Reject');
+    var okCls = (sub || partial) ? 'btn-primary' : 'btn-danger';
+    ov.innerHTML = '<div class="ot-modal" role="dialog" aria-modal="true"><h3>' + title + '</h3>' +
       '<div class="ot-muted ot-small">' + esc(rec.employeeName) + ' · ' + esc(fmtDate(rec.date)) + ' · worked ' + esc(hm(rec.workedMinutes)) + ', overtime ' + esc(hm(rec.overtimeMinutes)) + '</div>' +
       (partial ? '<label for="ot-min">Minutes to approve (0–' + rec.overtimeMinutes + ')</label><input id="ot-min" class="input-field" type="number" min="0" max="' + rec.overtimeMinutes + '" step="1" value="' + rec.overtimeMinutes + '">' : '') +
-      '<label for="ot-note">Note to the employee' + (partial ? ' (optional)' : '') + '</label><textarea id="ot-note" class="input-field" maxlength="1000"></textarea>' +
+      '<label for="ot-note">' + noteLabel + '</label><textarea id="ot-note" class="input-field" maxlength="1000"></textarea>' +
       '<div class="ot-msg err" data-ot="merr" style="display:none;margin:10px 0 0"></div>' +
       '<div class="ot-btns"><button type="button" class="btn-sm" data-ot="cancel">Cancel</button>' +
-      '<button type="button" class="' + (partial ? 'btn-primary' : 'btn-danger') + ' btn-sm" data-ot="ok">' + (partial ? 'Approve' : 'Reject') + '</button></div></div>';
+      '<button type="button" class="' + okCls + ' btn-sm" data-ot="ok">' + okLabel + '</button></div></div>';
     document.body.appendChild(ov);
     function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
     ov.addEventListener('click', function (e) {
@@ -307,6 +423,7 @@
       if (e.target.getAttribute('data-ot') !== 'ok') return;
       var note = ov.querySelector('#ot-note').value.trim();
       var err = ov.querySelector('[data-ot="merr"]');
+      if (sub) { close(); submitOne(rec.id, note); return; }
       var minutes = null;
       if (partial) {
         minutes = parseInt(ov.querySelector('#ot-min').value, 10);
@@ -359,7 +476,7 @@
     var last = new Date(y, m, 0).getDate();
     btn.disabled = true; btn.textContent = 'Recomputing…';
     api('/api/attendance/overtime-evaluate', { method: 'POST', body: { from: S.month + '-01', to: S.month + '-' + pad(last) } }).then(function (d) {
-      say('Recomputed ' + d.days + ' closed day(s): ' + d.records + ' with overtime (' + d.pending + ' pending).');
+      say('Recomputed ' + d.days + ' closed day(s): ' + d.records + ' with overtime (' + d.pending + ' pending' + (d.draft ? ', ' + d.draft + ' draft' : '') + ').');
       return load();
     }).catch(function (e) { say(e.message || 'Could not recompute.', 'err'); paint(); });
   }
@@ -367,13 +484,22 @@
   /* ── events ────────────────────────────────────────────────────────────── */
   function bind(root) {
     root.addEventListener('click', function (e) {
+      var xtr = e.target.closest ? e.target.closest('tr.ot-xtr') : null;
+      if (xtr && !e.target.closest('button,input,a,label,select') && window.matchMedia('(max-width: 640px)').matches) {
+        var nx = xtr.nextElementSibling;
+        if (nx && nx.hasAttribute('data-xrow')) nx.classList.toggle('open');
+        return;
+      }
       var t = e.target.closest ? e.target.closest('[data-tab],[data-ot]') : null;
       if (!t || !root.contains(t)) return;
       var tab = t.getAttribute('data-tab');
       if (tab) { S.tab = tab; S.msg = ''; paint(); return; }
       var act = t.getAttribute('data-ot'), id = t.getAttribute('data-id');
       if (act === 'approve') { t.disabled = true; decideOne(id, 'approve'); }
+      else if (act === 'submit') { var sr = findRec(id); if (sr) modal(sr, 'submit'); }
       else if (act === 'partial' || act === 'reject') { var r = findRec(id); if (r) modal(r, act); }
+      else if (act === 'batch-submit') submitBatchModal();
+      else if (act === 'open-form') openSubmitForm();
       else if (act === 'batch-approve') batch('approve');
       else if (act === 'batch-reject') batch('reject');
       else if (act === 'csv') csv();
@@ -381,12 +507,16 @@
     });
     root.addEventListener('change', function (e) {
       var act = e.target.getAttribute('data-ot');
-      if (act === 'month' && e.target.value) { S.month = e.target.value; S.msg = ''; load(); }
-      else if (act === 'fstatus') { S.f.status = e.target.value; paint(); }
-      else if (act === 'fday') { S.f.dayType = e.target.value; paint(); }
+      if (act === 'month' && e.target.value) { S.month = e.target.value; S.msg = ''; if (window.HRMSMPager) window.HRMSMPager.reset(); load(); }
+      else if (act === 'fstatus') { S.f.status = e.target.value; if (window.HRMSMPager) window.HRMSMPager.reset('ot-all'); paint(); }
+      else if (act === 'fday') { S.f.dayType = e.target.value; if (window.HRMSMPager) window.HRMSMPager.reset('ot-all'); paint(); }
       else if (act === 'sel') { S.sel[e.target.value] = e.target.checked; }
       else if (act === 'selall') {
         root.querySelectorAll('[data-ot="sel"]').forEach(function (c) { c.checked = e.target.checked; S.sel[c.value] = e.target.checked; });
+      }
+      else if (act === 'draft-sel') { S.draftSel[e.target.value] = e.target.checked; }
+      else if (act === 'draft-selall') {
+        root.querySelectorAll('[data-ot="draft-sel"]').forEach(function (c) { c.checked = e.target.checked; S.draftSel[c.value] = e.target.checked; });
       }
     });
     var qTimer = null;
@@ -395,7 +525,7 @@
       var v = e.target.value;
       clearTimeout(qTimer);
       qTimer = setTimeout(function () {
-        S.f.q = v; paint();
+        S.f.q = v; if (window.HRMSMPager) window.HRMSMPager.reset('ot-all'); paint();
         var q = S.root && S.root.querySelector('[data-ot="q"]');
         if (q) { q.focus(); try { q.setSelectionRange(v.length, v.length); } catch (_) {} }
       }, 250);
@@ -411,7 +541,21 @@
     if (m) S.tab = m[1];
     root.innerHTML = '<div class="ot-page"><div class="ot-empty">Loading overtime…</div></div>';
     bind(root);
+    shortTitle();
     load();
+  }
+
+  /* Phones: the top bar is crowded, so show "Overtime" instead of the long name. */
+  function shortTitle() {
+    var el = document.querySelector('.topbar-title');
+    if (!el || el.__otShort) return;
+    el.__otShort = true;
+    var apply = function () {
+      if (!window.matchMedia('(max-width: 640px)').matches) return;
+      if (el.textContent.trim() === 'Overtime & Comp-off') el.textContent = 'Overtime';
+    };
+    apply();
+    new MutationObserver(apply).observe(el, { childList: true, characterData: true, subtree: true });
   }
 
   function register() {

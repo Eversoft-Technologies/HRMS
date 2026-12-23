@@ -105,6 +105,60 @@
   function candidateCard() { return cardByTitle('Schedule Interview & Generate Link'); }
   function shareCard() { return cardByTitle('Share Interview Link'); }
   function linksCard() { return cardByTitle('All Interview Links'); }
+  function directCardChild(node, card) {
+    while (node && node.parentElement !== card) node = node.parentElement;
+    return node && node.parentElement === card ? node : null;
+  }
+  function scheduleControls(card) {
+    if (!card) return [];
+    var targets = [];
+    function add(node) {
+      var child = node && directCardChild(node, card);
+      if (child && targets.indexOf(child) === -1) targets.push(child);
+    }
+
+    add(card.querySelector('input[type="date"]'));
+    var platformLabels = card.querySelectorAll('div');
+    for (var i = 0; i < platformLabels.length; i++) {
+      if ((platformLabels[i].textContent || '').trim() === 'Platform') {
+        add(platformLabels[i].parentElement);
+        break;
+      }
+    }
+    var buttons = card.querySelectorAll('button');
+    for (var j = 0; j < buttons.length; j++) {
+      if ((buttons[j].textContent || '').indexOf('Generate Meeting Link') !== -1) {
+        add(buttons[j]);
+        break;
+      }
+    }
+
+    var ordered = [];
+    for (var k = 0; k < card.children.length; k++) {
+      if (targets.indexOf(card.children[k]) !== -1) ordered.push(card.children[k]);
+    }
+    return ordered;
+  }
+  function tagScheduleControls() {
+    var card = candidateCard();
+    if (!card) return;
+    var inputs = card.querySelectorAll('input[type="date"],input[type="time"]');
+    for (var i = 0; i < inputs.length; i++) inputs[i].classList.add('f2fcd-schedule-input');
+    var labels = card.querySelectorAll('div');
+    for (var j = 0; j < labels.length; j++) {
+      if ((labels[j].textContent || '').trim() !== 'Platform') continue;
+      var choices = labels[j].nextElementSibling;
+      if (!choices) continue;
+      var buttons = choices.querySelectorAll('button');
+      for (var k = 0; k < buttons.length; k++) buttons[k].classList.add('f2fcd-platform-button');
+    }
+    var nodes = card.querySelectorAll('*');
+    for (var m = 0; m < nodes.length; m++) {
+      if (nodes[m].childElementCount !== 0 || !STRICT_EMAIL.test((nodes[m].textContent || '').trim())) continue;
+      var row = findClickableRow(nodes[m], card);
+      if (row) row.classList.add('f2fcd-candidate-row');
+    }
+  }
 
   /* ---- styles ---- */
   function ensureStyle() {
@@ -115,7 +169,7 @@
       // React node, repositioned by JS — see positionShareCardBelowPanel())
       // tucked seamlessly underneath it. Rounded top / flat bottom, since
       // this is the box that now visually opens the column.
-      '.f2fcd-panel{background:var(--bg2,#151b2e);border:1px solid var(--border2);border-bottom:none;border-radius:12px 12px 0 0;padding:20px;box-sizing:border-box;}',
+      '.f2fcd-panel{background:var(--bg2,#151b2e);border:1px solid var(--border2);border-bottom:none;border-radius:12px 12px 0 0;padding:20px;box-sizing:border-box;transition:border-color .15s ease,box-shadow .15s ease;}',
       '.f2fcd-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;}',
       '.f2fcd-hd b{font-size:12px;font-weight:700;color:var(--text2,var(--text));}',
       '.f2fcd-body{margin-top:10px;display:flex;flex-direction:column;gap:10px;}',
@@ -125,6 +179,10 @@
       '.f2fcd-lbl{font-size:10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:var(--text3,#64748b);margin-bottom:3px;}',
       '.f2fcd-val{font-size:12px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       '.f2fcd-block{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:9px 11px;}',
+      '.f2fcd-tile,.f2fcd-block,.f2fcd-schedule-input,.f2fcd-platform-button{transition:border-color .15s ease,box-shadow .15s ease;}',
+      '@media(hover:hover){.f2fcd-panel:hover,.f2fcd-tile:hover,.f2fcd-block:hover,.f2fcd-schedule-input:hover,.f2fcd-platform-button:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--border2,#c1c3c5)) !important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--accent) 28%,transparent) !important;}}',
+      '.f2fcd-candidate-row{transition:background-color .15s ease,box-shadow .15s ease;}',
+      '.f2fcd-candidate-row:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)!important;box-shadow:inset 3px 0 0 var(--accent)!important;}',
       '.f2fcd-block .f2fcd-lbl{margin-bottom:6px;}',
       '.f2fcd-scroll{position:relative;max-height:150px;overflow-y:auto;font-size:11.5px;line-height:1.55;color:var(--text2,var(--text));white-space:pre-wrap;word-break:break-word;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--text3,#64748b) transparent;padding-right:6px;}',
       '.f2fcd-scroll::-webkit-scrollbar{width:8px;}',
@@ -134,6 +192,7 @@
       '.f2fcd-more:hover{background:rgba(79,142,247,.1);}',
       '.f2fcd-empty{font-size:11.5px;color:var(--text3,#64748b);font-style:italic;}',
       '.f2fcd-qlist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;}',
+
       '.f2fcd-qlist li{font-size:11.5px;line-height:1.5;color:var(--text2,var(--text));}',
       '.f2fcd-resched{flex:0 0 auto;width:30px;height:30px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;color:var(--accent,#4f8ef7);cursor:pointer;display:flex;align-items:center;justify-content:center;}',
       '.f2fcd-resched:hover{border-color:var(--accent,#4f8ef7);background:rgba(79,142,247,.1);}',
@@ -365,14 +424,53 @@
   // takes it out of normal flow, ".grid-2" no longer reserves room for it,
   // so we pad the host by exactly how far it reaches past the row, which
   // pushes "All Interview Links" below it down instead of being overlapped.
+  function positionScheduleControlsInShareCard(share, host) {
+    var controls = scheduleControls(candidateCard());
+    var title = share.querySelector('.card-title');
+    if (!controls.length || !title) {
+      if (title) title.style.marginBottom = '';
+      return;
+    }
+
+    var hostTop = host.getBoundingClientRect().top;
+    var titleBottom = title.getBoundingClientRect().bottom - hostTop + host.scrollTop;
+    var left = share.offsetLeft;
+    var width = share.offsetWidth;
+    var padLeft = parseFloat(getComputedStyle(share).paddingLeft) || 0;
+    var padRight = parseFloat(getComputedStyle(share).paddingRight) || 0;
+    var cursor = titleBottom + 10;
+    for (var i = 0; i < controls.length; i++) {
+      var control = controls[i];
+      control.style.position = 'absolute';
+      control.style.zIndex = '1';
+      control.style.left = (left + padLeft) + 'px';
+      control.style.top = cursor + 'px';
+      control.style.width = Math.max(0, width - padLeft - padRight) + 'px';
+      control.style.boxSizing = 'border-box';
+      var marginBottom = parseFloat(getComputedStyle(control).marginBottom) || 0;
+      cursor += control.offsetHeight + marginBottom + 8;
+    }
+
+    var controlsBottom = cursor - 8;
+    title.style.marginBottom = Math.max(
+      parseFloat(getComputedStyle(title).marginBottom) || 0,
+      controlsBottom - titleBottom + 12
+    ) + 'px';
+  }
+
   function positionShareCardBelowPanel(share, panel, host) {
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     if (share.style.position !== 'absolute') { share.style.position = 'absolute'; share.style.zIndex = '0'; }
+    // ".grid-2 .card" is height:100%. On an absolutely positioned card that is 100% of the host
+    // INCLUDING the padding reserved for this very card below, so every pass made it taller
+    // and it grew forever over the box underneath. Size it to its own content instead.
+    if (share.style.height !== 'auto') share.style.height = 'auto';
     var left = panel.offsetLeft, width = panel.offsetWidth, top = panel.offsetTop + panel.offsetHeight - 13;
     if (Math.abs((parseFloat(share.style.left) || 0) - left) > 0.5) share.style.left = left + 'px';
     if (Math.abs((parseFloat(share.style.width) || 0) - width) > 0.5) share.style.width = width + 'px';
     if (Math.abs((parseFloat(share.style.top) || 0) - top) > 0.5) share.style.top = top + 'px';
 
+    positionScheduleControlsInShareCard(share, host);
     var appliedPad = parseFloat(host.style.paddingBottom) || 0;
     var baseHeight = host.getBoundingClientRect().height - appliedPad; // host's height without our own reservation
     var needed = Math.max(0, (top + share.offsetHeight) - baseHeight);
@@ -384,8 +482,10 @@
   function resetShareCardPosition(share, host) {
     if (share && share.style.position) {
       share.style.position = ''; share.style.left = ''; share.style.top = '';
-      share.style.width = ''; share.style.zIndex = '';
+      share.style.width = ''; share.style.zIndex = ''; share.style.height = '';
     }
+    var title = share && share.querySelector('.card-title');
+    if (title) title.style.marginBottom = '';
     if (host && host.style.paddingBottom) host.style.paddingBottom = '';
   }
   var relayoutQueued = false;
@@ -753,6 +853,7 @@
   /* ---- boot ---- */
   function tick() {
     if (!onPage()) return;
+    tagScheduleControls();
     var c = candidateCard(), s = shareCard();
     if (c || s) { if (!loaded && !loading) load(false); hideFollowupNote(); render(); }
   }

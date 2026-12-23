@@ -32,6 +32,11 @@ class JobApplication(models.Model):
     consent = models.BooleanField(default=False)                  # privacy consent ticked
     ip_hash = models.CharField(max_length=64, default='', blank=True, db_index=True)  # rate limiting, no raw IP
     reviewed_by = models.CharField(max_length=255, default='', blank=True)
+    knockouts = models.JSONField(default=list, blank=True)
+    linkedin_norm = models.CharField(max_length=200, default='', blank=True, db_index=True)
+    phone_norm = models.CharField(max_length=20, default='', blank=True, db_index=True)
+    status_token = models.CharField(max_length=64, default='', blank=True, db_index=True)  # /careers/status/<token>
+    pii_purged_at = models.DateTimeField(null=True, blank=True)  # set when retention cleanup scrubbed PII
     created_at = models.DateTimeField(default=local_now, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -39,6 +44,20 @@ class JobApplication(models.Model):
         db_table = 'job_applications'
         ordering = ['-id']
         indexes = [models.Index(fields=['job', 'status'])]
+
+
+class ApplicationNote(models.Model):
+    """Internal recruiter comment on an application. It never changes the stage;
+    @mentions notify the named recruiters."""
+    application = models.ForeignKey(JobApplication, on_delete=models.CASCADE, related_name='notes')
+    author_email = models.CharField(max_length=255, default='', blank=True)
+    body = models.TextField(default='', blank=True)
+    mentions = models.JSONField(default=list, blank=True)  # lowercase emails
+    created_at = models.DateTimeField(default=local_now, db_index=True)
+
+    class Meta:
+        db_table = 'job_application_notes'
+        ordering = ['-id']
 
 
 # ---------------------------------------------------------------------------
@@ -203,3 +222,157 @@ class AssetEvent(models.Model):
     class Meta:
         db_table = 'it_asset_events'
         ordering = ['-at', '-id']
+
+
+# ---------------------------------------------------------------------------
+# ATS workflow (hiring plans, interviews, scorecards, decisions, offers)
+# ---------------------------------------------------------------------------
+
+
+class JobHiringPlan(models.Model):
+    """Per-job hiring plan, salary band, and offer approval chain."""
+    job = models.OneToOneField('api.JobPost', on_delete=models.CASCADE, related_name='hiring_plan')
+    hiring_manager_email = models.CharField(max_length=255, default='', blank=True)
+    band_min = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    band_max = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    currency = models.CharField(max_length=8, default='', blank=True)
+    approval_chain = models.JSONField(default=list, blank=True)
+    updated_by = models.CharField(max_length=255, default='', blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'ats_job_plans'
+
+
+class InterviewRound(models.Model):
+    """Configured interview stage template for a job requisition."""
+    job = models.ForeignKey('api.JobPost', on_delete=models.CASCADE, related_name='interview_rounds')
+    name = models.CharField(max_length=120)
+    order = models.PositiveSmallIntegerField(default=1)
+    duration_minutes = models.PositiveSmallIntegerField(default=45)
+    competencies = models.JSONField(default=list, blank=True)
+    default_panel = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(default=local_now)
+
+    class Meta:
+        db_table = 'ats_interview_rounds'
+        ordering = ['job_id', 'order', 'id']
+
+
+class Interview(models.Model):
+    """Scheduled or self-booked interview session for an application."""
+    application = models.ForeignKey(JobApplication, on_delete=models.CASCADE, related_name='interviews')
+    round = models.ForeignKey(InterviewRound, null=True, blank=True, on_delete=models.SET_NULL,
+                              related_name='interviews')
+    title = models.CharField(max_length=160)
+    status = models.CharField(max_length=12, default='scheduled', db_index=True)
+    start_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    duration_minutes = models.PositiveSmallIntegerField(default=45)
+    panel = models.JSONField(default=list, blank=True)
+    competencies = models.JSONField(default=list, blank=True)
+    proposed_slots = models.JSONField(default=list, blank=True)
+    booking_token = models.CharField(max_length=64, default='', blank=True, db_index=True)
+    room_token = models.CharField(max_length=64, default='', blank=True, db_index=True)
+    panel_tokens = models.JSONField(default=dict, blank=True)
+    reminders_sent = models.JSONField(default=dict, blank=True)
+    notes = models.TextField(default='', blank=True)
+    cancel_reason = models.CharField(max_length=500, default='', blank=True)
+    created_by = models.CharField(max_length=255, default='', blank=True)
+    created_at = models.DateTimeField(default=local_now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'ats_interviews'
+        ordering = ['start_at', 'id']
+
+
+class RoomPeer(models.Model):
+    """Active participant inside an ATS interview video room."""
+    interview = models.ForeignKey(Interview, on_delete=models.CASCADE, related_name='peers')
+    peer_id = models.CharField(max_length=40, db_index=True)
+    display_name = models.CharField(max_length=120, default='', blank=True)
+    role = models.CharField(max_length=12, default='panel')
+    email = models.CharField(max_length=255, default='', blank=True)
+    joined_at = models.DateTimeField(default=local_now)
+    last_seen = models.DateTimeField(default=local_now, db_index=True)
+
+    class Meta:
+        db_table = 'ats_room_peers'
+        unique_together = ('interview', 'peer_id')
+
+
+class RoomSignal(models.Model):
+    """WebRTC signaling message relayed through the interview room."""
+    interview = models.ForeignKey(Interview, on_delete=models.CASCADE, related_name='signals')
+    sender = models.CharField(max_length=40, db_index=True)
+    recipient = models.CharField(max_length=40, default='', blank=True, db_index=True)
+    kind = models.CharField(max_length=12)
+    payload = models.TextField(default='', blank=True)
+    created_at = models.DateTimeField(default=local_now, db_index=True)
+
+    class Meta:
+        db_table = 'ats_room_signals'
+        ordering = ['id']
+
+
+class Scorecard(models.Model):
+    """Structured interviewer feedback for an interview session."""
+    interview = models.ForeignKey(Interview, on_delete=models.CASCADE, related_name='scorecards')
+    interviewer_email = models.CharField(max_length=255, db_index=True)
+    ratings = models.JSONField(default=dict, blank=True)
+    recommendation = models.CharField(max_length=12, default='', blank=True)
+    strengths = models.TextField(default='', blank=True)
+    concerns = models.TextField(default='', blank=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'ats_scorecards'
+        unique_together = ('interview', 'interviewer_email')
+
+
+class HiringDecision(models.Model):
+    """Final hiring committee recommendation/decision for an application."""
+    application = models.OneToOneField(JobApplication, on_delete=models.CASCADE, related_name='decision')
+    rating = models.CharField(max_length=12)
+    note = models.TextField(default='', blank=True)
+    decided_by = models.CharField(max_length=255, default='', blank=True)
+    decided_at = models.DateTimeField(default=local_now)
+
+    class Meta:
+        db_table = 'ats_hiring_decisions'
+
+
+class JobOffer(models.Model):
+    """Compensation offer, multi-step approval, and e-signature record."""
+    application = models.OneToOneField(JobApplication, on_delete=models.CASCADE, related_name='offer')
+    designation = models.CharField(max_length=160, default='', blank=True)
+    currency = models.CharField(max_length=8, default='', blank=True)
+    base_salary = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    bonus = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    annual_ctc = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    joining_date = models.DateField(null=True, blank=True)
+    expires_on = models.DateField(null=True, blank=True)
+    benefits_summary = models.TextField(default='', blank=True)
+    band_exceeded = models.BooleanField(default=False)
+    band_note = models.TextField(default='', blank=True)
+    letter_html = models.TextField(default='', blank=True)
+    status = models.CharField(max_length=20, default='draft', db_index=True)
+    approvals = models.JSONField(default=list, blank=True)
+    current_step = models.PositiveSmallIntegerField(default=0)
+    sign_token = models.CharField(max_length=64, default='', blank=True, db_index=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    viewed_at = models.DateTimeField(null=True, blank=True)
+    signed_name = models.CharField(max_length=200, default='', blank=True)
+    signature_data = models.TextField(default='', blank=True)
+    signed_at = models.DateTimeField(null=True, blank=True)
+    signed_ip = models.CharField(max_length=64, default='', blank=True)
+    signed_user_agent = models.CharField(max_length=400, default='', blank=True)
+    signed_hash = models.CharField(max_length=64, default='', blank=True)
+    declined_reason = models.TextField(default='', blank=True)
+    created_by = models.CharField(max_length=255, default='', blank=True)
+    created_at = models.DateTimeField(default=local_now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'ats_offers'

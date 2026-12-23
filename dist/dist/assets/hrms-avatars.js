@@ -37,7 +37,7 @@
   var STYLE_ID   = 'hrms-avatars-style';
   var IMG_CLASS  = 'hrms-avatar-img';
   var INJ_CLASS  = 'hrms-av-inject';
-  var SELECTOR   = '.av, .haa-av, .hrms-dir-avatar, .fed-av, .hp-pav, .hrms-event-avatar, .hrms-rbac-av';
+  var SELECTOR   = '.av, .haa-av, .hrms-dir-avatar, .fed-av, .hp-pav, .hrms-event-avatar, .hrms-rbac-av, .gh-av';
   /* Circles drawn with inline styles and no class (the work-submissions table
      hand-patched into the bundle draws its initials that way). */
   var CIRCLE_SEL = 'div[style*="border-radius: 50%"], span[style*="border-radius: 50%"], div[style*="border-radius:50%"], span[style*="border-radius:50%"]';

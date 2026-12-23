@@ -55,6 +55,8 @@ class EmployeeProfileApiTests(TestCase):
             department='Engineering', designation='Software Engineer', manager='Ankit R',
             level='L4', location='Bengaluru', annual_ctc=Decimal('2800000'),
             start_date=date(2026, 1, 5), phone='+91 90000 00000',
+            alt_phone='+91 91111 22222', technical_skills='Python, Django',
+            education_degree='B.Tech', experience='4 years',
         )
         self.ankit = AppUser.objects.create(
             email='ankit@company.com', full_name='Ankit R', password='x',
@@ -88,6 +90,11 @@ class EmployeeProfileApiTests(TestCase):
         self.assertEqual(a['person']['lastName'], 'Sharma')
         self.assertEqual(a['person']['employeeId'], 'EV-0007')
         self.assertEqual(a['person']['role'], 'Employee')
+        self.assertEqual(a['person']['technicalSkills'], 'Python, Django')
+        self.assertNotIn('educationBranch', a['person'])
+        self.assertEqual(a['person']['educationDegree'], 'B.Tech')
+        self.assertEqual(a['person']['altPhone'], '+91 91111 22222')
+        self.assertEqual(a['person']['experience'], '4 years')
         self.assertEqual(a['person']['accountStatus'], 'active')
         self.assertEqual(a['employment']['department'], 'Engineering')
         self.assertEqual(a['employment']['startDate'], '2026-01-05')
@@ -224,10 +231,29 @@ class EmployeeProfileApiTests(TestCase):
         self.assertEqual(own.status_code, 403)
         self.assertEqual(UserProfile.objects.get(email='priya@company.com').department, 'Engineering')
 
-        own_personal = self.priya_client.patch(f'/api/employees/{self.priya.id}', data={'phone': '+91 1'},
-                                               content_type='application/json')
+        own_personal = self.priya_client.patch(
+            f'/api/employees/{self.priya.id}',
+            data={'phone': '+91 1', 'altPhone': '+91 2'},
+            content_type='application/json',
+        )
         self.assertEqual(own_personal.status_code, 200)
-        self.assertEqual(UserProfile.objects.get(email='priya@company.com').phone, '+91 1')
+        profile = UserProfile.objects.get(email='priya@company.com')
+        self.assertEqual(profile.phone, '+91 1')
+        self.assertEqual(profile.alt_phone, '+91 2')
+
+        education = self.priya_client.patch(
+            f'/api/employees/{self.priya.id}',
+            data={
+                'technicalSkills': 'Python, Django, PostgreSQL',
+                'educationDegree': 'M.Tech',
+                'experience': '5 years',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(education.status_code, 200)
+        self.assertEqual(education.json()['technicalSkills'], 'Python, Django, PostgreSQL')
+        self.assertEqual(education.json()['educationDegree'], 'M.Tech')
+        self.assertEqual(education.json()['experience'], '5 years')
 
         stranger = self.other.patch(f'/api/employees/{self.priya.id}', data={'phone': '+91 2'},
                                     content_type='application/json')

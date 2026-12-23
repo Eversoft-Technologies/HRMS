@@ -7,11 +7,13 @@ from django.test import Client, TestCase
 
 from api import attendance_recalc
 from api.models import (AppUser, AttendanceAuditLog, AttendanceCorrection, EmployeeAttendance,
-                        EmployeeTask, GeoFence, Notification, Permission, Role, RolePermission,
+                        EmployeeTask, GeoFence, Notification, Permission, Project, Role, RolePermission,
+                        TaskAssignee,
                         TimesheetEntry, TimesheetWeek, UserProfile)
 
 MON = date(2026, 11, 2)          # a Monday
 TUE = MON + timedelta(days=1)
+WED = MON + timedelta(days=2)
 
 
 def c(email):
@@ -33,6 +35,10 @@ class Base(TestCase):
         AppUser.objects.create(email='hr@co.com', full_name='H R', role='employee', role_ref=hr_role)
         AppUser.objects.create(email='pm@co.com', full_name='P M', role='employee', role_ref=pm_role)
         AppUser.objects.create(email='admin@co.com', full_name='Ad Min', role='admin')
+        self.default_tasks = {
+            email: EmployeeTask.objects.create(title='Timesheet task', assignee_email=email, stage='inprogress')
+            for email in ('emp@co.com', 'mgr@co.com', 'other@co.com', 'pm@co.com')
+        }
         UserProfile.objects.create(email='emp@co.com', first_name='Emp', last_name='Loyee', manager_email='mgr@co.com')
         UserProfile.objects.create(email='mgr@co.com', first_name='Man', last_name='Ager')
 
@@ -40,9 +46,12 @@ class Base(TestCase):
         self.hr, self.pm, self.admin = c('hr@co.com'), c('pm@co.com'), c('admin@co.com')
 
     def add(self, client=None, **kw):
-        body = {'date': MON.isoformat(), 'project': 'Apollo', 'hours': 4, 'description': 'work', 'billable': True}
+        client = client or self.emp
+        email = client.defaults['HTTP_X_USER_EMAIL']
+        body = {'date': MON.isoformat(), 'project': 'Apollo', 'taskId': self.default_tasks[email].id,
+                'hours': 4, 'description': 'work', 'billable': True}
         body.update(kw)
-        return (client or self.emp).post('/api/timesheets/entries', body, content_type='application/json')
+        return client.post('/api/timesheets/entries', body, content_type='application/json')
 
     def submit(self, client=None):
         return (client or self.emp).post('/api/timesheets/week/submit', {'week': MON.isoformat()},
@@ -63,7 +72,7 @@ class EntryTests(Base):
         self.assertEqual(r.json()['code'], 'AUTH_REQUIRED')
 
     def test_add_edit_delete(self):
-        task = EmployeeTask.objects.create(title='Build login', assignee_email='emp@co.com', stage='todo')
+        task = EmployeeTask.objects.create(title='Build login', assignee_email='emp@co.com', stage='inprogress')
         r = self.add(taskId=task.id)
         self.assertEqual(r.status_code, 201, r.content)
         e = r.json()
@@ -91,10 +100,22 @@ class EntryTests(Base):
         self.assertEqual((r.status_code, r.json()['code']), (400, 'DAY_OVER_24'))
         self.assertEqual(self.add(hours=4).status_code, 201)            # exactly 24
         self.assertEqual(self.add(date=TUE.isoformat(), hours=8).status_code, 201)
+        self.assertEqual(self.add(taskId=None).status_code, 400)
+        other_task = EmployeeTask.objects.create(title='Someone else', assignee_email='other@co.com',
+                                                 stage='inprogress')
+        self.assertEqual(self.add(taskId=other_task.id).status_code, 400)
+        todo_task = EmployeeTask.objects.create(title='Not started', assignee_email='emp@co.com', stage='todo')
+        self.assertEqual(self.add(taskId=todo_task.id, date=WED.isoformat()).status_code, 201)
+        done_task = EmployeeTask.objects.create(title='Already completed', assignee_email='emp@co.com', stage='done')
+        self.assertEqual(self.add(taskId=done_task.id, date=WED.isoformat()).status_code, 201)
 
     def test_week_view_totals_and_attendance(self):
+        Project.objects.create(project_code='PRJ-APOLLO', name='Apollo project')
         EmployeeTask.objects.create(title='Open task', assignee_email='emp@co.com', stage='inprogress')
+        EmployeeTask.objects.create(title='Not started task', assignee_email='emp@co.com', stage='todo')
         EmployeeTask.objects.create(title='Done task', assignee_email='emp@co.com', stage='done')
+        shared_task = EmployeeTask.objects.create(title='Shared task', assignee_email='other@co.com', stage='todo')
+        TaskAssignee.objects.create(task=shared_task, email='emp@co.com', name='Emp Loyee')
         EmployeeAttendance.objects.create(email='emp@co.com', date=MON, worked_minutes=480)
         self.add(hours=3)
         self.add(hours=2.5, project='Zeus')
@@ -109,7 +130,9 @@ class EntryTests(Base):
         self.assertEqual(d['days'][1]['hours'], 8.0)
         self.assertEqual(d['approver']['email'], 'mgr@co.com')
         self.assertEqual(set(d['projects']), {'Apollo', 'Zeus'})
-        self.assertEqual([t['title'] for t in d['tasks']], ['Open task'])
+        self.assertEqual({t['title'] for t in d['tasks']},
+                         {'Open task', 'Not started task', 'Done task', 'Shared task', 'Timesheet task'})
+        self.assertEqual(d['availableProjects'], ['Apollo project'])
         self.assertEqual(len(d['entries']), 3)
 
     def test_viewing_someone_elses_week(self):

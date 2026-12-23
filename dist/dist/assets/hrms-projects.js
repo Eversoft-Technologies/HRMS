@@ -67,6 +67,8 @@
   var STYLE_ID = 'hrms-projects-style';
   var LS_PREFIX = 'hrms-tasks-view:';
   var PAGE = 100;
+  var MPAGE = 10; // table rows per page on phones
+  var MCOL = 5;   // board cards per column on phones (then "Show 5 more")
   var SC = null;
 
   var STATUSES = [
@@ -223,8 +225,9 @@
   function fresh() {
     return {
       root: null, refs: {}, tasks: [], extra: {}, projects: [], teams: [], loaded: false, loading: false,
-      error: '', seq: 0, ctrl: null, f: copy(DEFAULTS), collapsed: {}, selected: {}, limit: PAGE,
-      quickAdd: null, pane: null, modals: [], insight: !!insPrefs().open, insRange: insPrefs().range || 30, burndown: null, qTimer: null,
+      error: '', seq: 0, ctrl: null, f: copy(DEFAULTS), collapsed: {}, selected: {}, limit: PAGE, tpage: 0,
+      quickAdd: null, pane: null, modals: [], insight: !!insPrefs().open, insRange: insPrefs().range || 30, burndown: null, qTimer: null, insTimer: null,
+      ins: { q: '', stage: '', member: '', priority: '', due: '' },
       cleanup: [], focusTitle: '', dragId: null,
       mde: {}, imgs: {}, imgSeq: 0, people: {}, pp: null, ac: null, metaLoaded: false,
       // views & fields (per project, server-side); vc = fields/widths/zoom of the current view
@@ -288,7 +291,8 @@
   function personName(t) { return t.assignee || t.assigneeEmail || ''; }
   function avatar(name, key, size) {
     if (!name) return '<span class="gh-av gh-av--none" aria-hidden="true" style="--sz:' + (size || 20) + 'px"></span>';
-    return '<span class="gh-av" aria-hidden="true" style="--h:' + hashHue(key || name) + ';--sz:' + (size || 20) + 'px">' + esc(initials(name)) + '</span>';
+    var mail = /@/.test(String(key || '')) ? ' data-email="' + esc(String(key).toLowerCase()) + '"' : '';
+    return '<span class="gh-av" aria-hidden="true"' + mail + ' style="--h:' + hashHue(key || name) + ';--sz:' + (size || 20) + 'px">' + esc(initials(name)) + '</span>';
   }
   function labelChip(name, extra) {
     return '<span class="gh-label" style="--h:' + labelHue(name) + '">' + esc(name) + (extra || '') + '</span>';
@@ -399,7 +403,7 @@
   function cellInner(t, id) {
     var st, pr, ty, who, v;
     switch (id) {
-      case 'assignees': who = personName(t); return who ? avatar(who, t.assigneeEmail || who, 20) + '<span class="gh-ellip">' + esc(who) + '</span>' : emptyCell();
+      case 'assignees': who = personName(t); return who ? avatarStack(t, 20) + '<span class="gh-ellip">' + esc(peopleLabel(t)) + '</span>' : emptyCell();
       case 'status': st = statusOf(stageOf(t)); return '<span class="gh-pill gh-tone-' + st.tone + '"><span class="gh-dot gh-dot--sm" aria-hidden="true"></span>' + esc(st.label) + '</span>';
       case 'labels': var ls = parseLabels(t.labels); return ls.length ? '<span class="gh-cellchips">' + ls.map(function (l) { return labelChip(l); }).join('') + '</span>' : emptyCell();
       case 'milestone': return t.milestoneTitle ? svg(P.milestone, 14) + '<span class="gh-ellip">' + esc(t.milestoneTitle) + '</span>' : emptyCell();
@@ -732,7 +736,7 @@
     if (patch.project != null && String(patch.project) !== before) { stashDraft(); patch.pv = ''; }
     for (var k in patch) if (Object.prototype.hasOwnProperty.call(patch, k)) S.f[k] = patch[k];
     S.f = sanitize(S.f);
-    S.limit = PAGE;
+    S.limit = PAGE; S.tpage = 0; S.colLimit = {};
     if (S.f.project !== before) {
       S.burndown = null;
       if (!S.f.project) { var pr = loadPrefs(); S.vc = cleanVc(pr && pr.vc); }
@@ -929,7 +933,7 @@
       S.f = sanitize(S.f);
       if (S.refs.q) S.refs.q.value = S.f.q;
     }
-    S.limit = PAGE;
+    S.limit = PAGE; S.tpage = 0; S.colLimit = {};
     rememberView(S.f.project, v.id);
     savePrefs();
     writeUrl(!!opts.push);
@@ -1088,6 +1092,7 @@
       if (v === 'open') return !isClosed(t);
       if (v === 'closed' || v === 'done') return isClosed(t);
       if (v === 'overdue') return isOverdue(t);
+      if (v === 'archived') return !!t.archivedAt;
       return stageOf(t) === v.replace(/[\s_-]/g, '');
     },
     status: function (t, v) {
@@ -1153,6 +1158,7 @@
     var pq = parseQuery(S.f.q);
     return S.tasks.filter(function (t) {
       if (S.f.team && String(t.teamId) !== S.f.team) return false;
+      if (!!t.archivedAt !== /(^|\s)is:archived\b/i.test(S.f.q)) return false;
       return matchQuery(t, pq);
     });
   }
@@ -1165,6 +1171,9 @@
   var SRANK = { todo: 0, inprogress: 1, review: 2, done: 3 };
   function sortList(list) {
     var key = S.f.sort, dir = S.f.dir === 'asc' ? 1 : -1;
+    if (key === 'manual') return list.slice().sort(function (a, b) {
+      return ((Number(a.position) || 0) - (Number(b.position) || 0)) || ((Number(b.id) || 0) - (Number(a.id) || 0));
+    });
     // Priority sorts High first when "descending" (rank is inverted).
     var inv = key === 'priority' ? -1 : 1;
     var vals = {};
@@ -1208,18 +1217,18 @@
       '.gh-tone-green{color:var(--gh-green)}.gh-tone-yellow{color:var(--gh-yellow)}.gh-tone-blue{color:var(--gh-blue)}.gh-tone-purple{color:var(--gh-purple)}.gh-tone-red{color:var(--gh-red)}.gh-tone-gray{color:var(--gh-gray)}',
       '.gh-app :focus-visible,.gh-layer :focus-visible{outline:2px solid var(--gh-accent);outline-offset:1px}',
       /* buttons + inputs */
-      '.gh-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;line-height:20px;border-radius:6px;border:1px solid var(--gh-line);background:var(--gh-raised);color:var(--gh-fg);cursor:pointer;white-space:nowrap;transition:background .12s,border-color .12s}',
-      '.gh-btn:hover:not(:disabled){background:var(--gh-hover);border-color:var(--gh-muted)}',
+      '.gh-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;line-height:20px;border-radius:6px;border:1px solid var(--gh-line);background:var(--gh-raised);color:var(--gh-fg);cursor:pointer;white-space:nowrap;transition:background .12s,border-color .12s,box-shadow .12s,transform .12s}',
+      '.gh-btn:hover:not(:disabled){background:var(--gh-hover);border-color:var(--gh-muted);box-shadow:0 0 0 2px color-mix(in srgb,var(--gh-accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--gh-accent) 28%,transparent);transform:translateY(-1px)}',
       '.gh-btn:disabled{opacity:.55;cursor:not-allowed}',
       '.gh-btn-primary{background:var(--gh-primary);border-color:transparent;color:var(--gh-on-primary)}',
-      '.gh-btn-primary:hover:not(:disabled){background:var(--gh-primary-hover);border-color:transparent}',
+      '.gh-btn-primary:hover:not(:disabled){background:var(--gh-primary-hover);border-color:transparent;box-shadow:0 0 0 2px color-mix(in srgb,var(--gh-accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--gh-accent) 28%,transparent)}',
       '.gh-btn-danger{color:var(--gh-red)}',
       '.gh-btn-danger:hover:not(:disabled){background:var(--gh-red);border-color:var(--gh-red);color:#fff}',
       '.gh-btn-sm{min-height:28px;padding:3px 10px;font-size:12px}',
       '.gh-btn-invisible{background:transparent;border-color:transparent;color:var(--gh-muted)}',
       '.gh-btn-invisible:hover:not(:disabled){background:var(--gh-hover);border-color:transparent;color:var(--gh-fg)}',
-      '.gh-iconbtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--gh-muted);cursor:pointer;flex:none}',
-      '.gh-iconbtn:hover{background:var(--gh-hover);color:var(--gh-fg)}',
+      '.gh-iconbtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--gh-muted);cursor:pointer;flex:none;transition:background .12s,border-color .12s,color .12s,transform .12s}',
+      '.gh-iconbtn:hover{background:var(--gh-hover);border-color:var(--gh-line);color:var(--gh-fg);box-shadow:0 0 0 2px color-mix(in srgb,var(--gh-accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--gh-accent) 28%,transparent);transform:translateY(-1px)}',
       '.gh-input,.gh-select,.gh-textarea{font:inherit;font-size:13px;color:var(--gh-fg);background:var(--gh-inset);border:1px solid var(--gh-line);border-radius:6px;padding:5px 10px;min-height:32px;outline:none;max-width:100%}',
       '.gh-select{padding-right:28px;cursor:pointer}',
       '.gh-select option{background:var(--gh-overlay);color:var(--gh-fg)}',
@@ -1227,7 +1236,8 @@
       '.gh-input:focus,.gh-select:focus,.gh-textarea:focus{border-color:var(--gh-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--gh-accent) 25%,transparent)}',
       '.gh-input::placeholder,.gh-textarea::placeholder{color:var(--gh-muted);opacity:.85}',
       /* header card */
-      '.gh-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 16px;padding:14px 18px;background:var(--gh-canvas);border:1px solid var(--gh-line);border-radius:12px;margin-bottom:14px}',
+      '.gh-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 16px;padding:14px 18px;background:var(--gh-canvas);border:1px solid var(--gh-line);border-radius:12px;margin-bottom:14px;transition:border-color .12s,box-shadow .12s}',
+      '.gh-header:hover{border-color:color-mix(in srgb,var(--gh-accent) 40%,var(--gh-line));box-shadow:0 0 0 2px color-mix(in srgb,var(--gh-accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--gh-accent) 28%,transparent)}',
       '.gh-title-group{display:flex;align-items:center;gap:12px;min-width:0}',
       '.gh-proj-icon{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:8px;background:color-mix(in srgb,var(--gh-accent) 15%,transparent);color:var(--gh-accent);flex:none}',
       '.gh-proj-title{font-size:16px;font-weight:700;margin:0;line-height:1.3;color:var(--gh-fg);overflow-wrap:anywhere}',
@@ -1307,7 +1317,8 @@
       '.gh-body{position:relative;min-height:200px}',
       '.gh-body.gh-busy::after{content:"";position:absolute;left:0;right:0;top:-12px;height:2px;background:linear-gradient(90deg,transparent,var(--gh-accent),transparent);background-size:50% 100%;background-repeat:no-repeat;animation:gh-slide 1s linear infinite}',
       '@keyframes gh-slide{from{background-position:-50% 0}to{background-position:150% 0}}',
-      '.gh-empty{padding:48px 16px;text-align:center;color:var(--gh-muted);font-size:13px;border:1px dashed var(--gh-line);border-radius:10px;background:var(--gh-canvas)}',
+      '.gh-empty{padding:48px 16px;text-align:center;color:var(--gh-muted);font-size:13px;border:1px dashed var(--gh-line);border-radius:10px;background:var(--gh-canvas);transition:border-color .12s,box-shadow .12s}',
+      '.gh-empty:hover{border-color:color-mix(in srgb,var(--gh-accent) 55%,var(--gh-line));box-shadow:0 0 0 2px color-mix(in srgb,var(--gh-accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--gh-accent) 28%,transparent)}',
       '.gh-empty h3{margin:8px 0 4px;font-size:16px;color:var(--gh-fg)}',
       '.gh-empty .gh-btn{margin-top:12px}',
       '.gh-error{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:8px;border:1px solid color-mix(in srgb,var(--gh-red) 45%,transparent);background:color-mix(in srgb,var(--gh-red) 10%,transparent);color:var(--gh-fg);font-size:13px}',
@@ -1334,7 +1345,8 @@
       '.gh-col--collapsed{flex:0 0 52px;min-width:52px;max-width:52px;align-items:center;padding:8px 0;cursor:pointer}',
       '.gh-col--collapsed .gh-col-vert{writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-top:10px;color:var(--gh-fg)}',
       '.gh-card{position:relative;display:flex;flex-direction:column;gap:6px;flex:none;height:auto;min-width:0;background:var(--gh-raised);border:1px solid var(--gh-line);border-radius:8px;padding:10px 10px 9px 12px;cursor:pointer;transition:border-color .12s,box-shadow .12s;color:var(--gh-fg)}',
-      '.gh-card:hover{border-color:color-mix(in srgb,var(--gh-accent) 55%,var(--gh-line))}',
+      '.gh-card:hover{border-color:color-mix(in srgb,var(--gh-accent) 55%,var(--gh-line));box-shadow:0 0 0 2px color-mix(in srgb,var(--gh-accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--gh-accent) 28%,transparent);transform:translateY(-2px)}',
+      '.gh-card{transition:border-color .12s,box-shadow .12s,transform .12s}',
       '.gh-card.is-dragging{opacity:.45}',
       '.gh-card.is-active{border-color:var(--gh-accent);box-shadow:0 0 0 1px var(--gh-accent)}',
       '.gh-card-top{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--gh-muted);min-height:20px}',
@@ -1357,6 +1369,19 @@
       '.gh-progress>i{display:block;height:100%;background:var(--gh-green)}',
       '.gh-av{display:inline-flex;align-items:center;justify-content:center;width:var(--sz,20px);height:var(--sz,20px);border-radius:50%;flex:none;background:hsl(var(--h,210),45%,var(--gh-av-l,36%));color:#fff;font-size:calc(var(--sz,20px) * .42);font-weight:700;letter-spacing:.2px}',
       '.gh-av--none{background:transparent;border:1px dashed var(--gh-muted)}',
+      '.gh-avstack{display:inline-flex;align-items:center;flex:none;margin-right:4px}',
+      '.gh-avstack .gh-av{box-shadow:0 0 0 2px var(--gh-bg,#fff)}',
+      '.gh-avstack .gh-av+.gh-av,.gh-avstack .gh-av--more{margin-left:-6px}',
+      '.gh-av--more{background:var(--gh-hover);color:var(--gh-fg);border:1px solid var(--gh-line-soft)}',
+      '.gh-dlg-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px}',
+      '.gh-dlg{background:var(--gh-bg,#fff);color:var(--gh-fg);border:1px solid var(--gh-line-soft);border-radius:12px;width:min(460px,100%);padding:18px;box-shadow:0 18px 48px rgba(0,0,0,.35)}',
+      '.gh-dlg h3{margin:0 0 10px;font-size:16px}',
+      '.gh-ad-sel{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;min-height:28px;align-items:center}',
+      '.gh-ad-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--gh-line-soft);border-radius:999px;padding:3px 6px 3px 4px;font-size:12.5px}',
+      '.gh-ad-x{background:none;border:0;color:var(--gh-muted);cursor:pointer;font-size:14px;line-height:1;padding:0 2px}',
+      '.gh-ad-res{max-height:220px;overflow:auto;margin:8px 0;display:flex;flex-direction:column;gap:2px}',
+      '.gh-picker-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 6px 4px;border-top:1px solid var(--gh-line-soft);margin-top:4px}',
+      '.gh-picker-count{font-size:12px;color:var(--gh-muted)}',
       /* table */
       '.gh-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin-bottom:10px;border:1px solid color-mix(in srgb,var(--gh-accent) 45%,var(--gh-line));background:color-mix(in srgb,var(--gh-accent) 9%,var(--gh-canvas));border-radius:8px;font-size:13px}',
       '.gh-bulk[hidden]{display:none}',
@@ -1567,6 +1592,7 @@
       '.gh-projbtn{min-width:170px;max-width:280px;justify-content:flex-start}',
       '.gh-projbtn>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
       '.gh-projempty{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding:12px 16px;margin:-4px 0 14px;border:1px dashed var(--gh-line);border-radius:10px;background:var(--gh-canvas);font-size:13px;color:var(--gh-muted)}',
+      '.gh-projempty:hover{border-color:color-mix(in srgb,var(--gh-accent) 55%,var(--gh-line));box-shadow:0 0 0 2px color-mix(in srgb,var(--gh-accent) 30%,transparent),0 10px 26px color-mix(in srgb,var(--gh-accent) 28%,transparent);transition:border-color .12s,box-shadow .12s}',
       '.gh-projempty b{color:var(--gh-fg)}',
       /* project panel */
       '.gh-pp{width:min(560px,100vw)}',
@@ -1724,6 +1750,42 @@
       '.gh-dz-row+.gh-dz-row{border-top:1px solid var(--gh-line-soft)}',
       '.gh-dz-row b{font-size:13.5px}.gh-dz-row p{margin:2px 0 0;font-size:12.5px;color:var(--gh-muted);max-width:340px;line-height:1.45}',
       '.gh-cedit{display:flex;flex-direction:column;gap:8px}',
+      /* project members & member work status */
+      '.gh-mpick{display:flex;flex-wrap:wrap;gap:6px;align-items:center}',
+      '.gh-mchip{display:inline-flex;align-items:center;gap:6px;padding:3px 6px 3px 6px;border-radius:999px;border:1px solid var(--gh-line);background:var(--gh-raised);font-size:12.5px;color:var(--gh-fg)}',
+      '.gh-mchip button{border:none;background:none;color:var(--gh-muted);cursor:pointer;font-size:14px;line-height:1;padding:0 3px}',
+      '.gh-mchip button:hover{color:var(--gh-red)}',
+      '.gh-mw-list{display:flex;flex-direction:column;gap:8px}',
+      '.gh-mw-row{border:1px solid var(--gh-line-soft);border-radius:8px;padding:9px 11px;background:var(--gh-canvas);display:flex;flex-direction:column;gap:6px}',
+      '.gh-mw-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.gh-mw-who{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:13px;background:none;border:none;padding:0;color:var(--gh-fg);cursor:pointer;text-align:left}',
+      '.gh-mw-who:hover{color:var(--gh-accent)}',
+      '.gh-mw-counts{font-size:11.5px;color:var(--gh-muted);margin-left:auto}',
+      '.gh-mw-tasks{display:flex;flex-wrap:wrap;gap:5px;align-items:center}',
+      '.gh-mw-lbl{font-size:11.5px;color:var(--gh-muted);margin-right:2px}',
+      '.gh-mw-task{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;border:1px solid var(--gh-line);background:var(--gh-raised);color:var(--gh-fg);font-size:12px;cursor:pointer;max-width:100%}',
+      '.gh-mw-task:hover{border-color:var(--gh-accent);color:var(--gh-accent)}',
+      '.gh-mw-task span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}',
+      '.gh-ch-wide{grid-column:1 / -1}',
+      /* enhanced insights bar, filter pills & visual polish */
+      '.gh-insight{background:linear-gradient(180deg,color-mix(in srgb,var(--gh-accent) 4%,var(--gh-canvas)),var(--gh-canvas) 140px);box-shadow:0 6px 22px rgba(0,0,0,.08)}',
+      '.gh-ins-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;padding:10px 12px;border:1px solid var(--gh-line-soft);border-radius:9px;background:var(--gh-raised,var(--gh-canvas))}',
+      '.gh-ins-search{position:relative;flex:1 1 200px;min-width:170px;display:flex;align-items:center}',
+      '.gh-ins-search svg{position:absolute;left:9px;color:var(--gh-muted);pointer-events:none}',
+      '.gh-ins-search input{width:100%;padding:6px 28px 6px 29px;font-size:12.5px;height:32px}',
+      '.gh-ins-search .gh-ins-x{position:absolute;right:4px;width:22px;height:22px}',
+      '.gh-ins-bar .gh-select{height:32px;font-size:12.5px;padding:0 24px 0 9px;min-width:120px}',
+      '.gh-ins-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}',
+      '.gh-ins-summary{font-size:12px;color:var(--gh-muted);margin-right:4px;font-weight:600}',
+      '.gh-ins-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--gh-line);background:var(--gh-canvas);color:var(--gh-fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s}',
+      '.gh-ins-pill:hover{border-color:var(--gh-accent)}',
+      '.gh-ins-pill.is-active{border-color:var(--gh-accent);background:color-mix(in srgb,var(--gh-accent) 14%,transparent);color:var(--gh-accent)}',
+      '.gh-ins-pill i{width:8px;height:8px;border-radius:50%;display:inline-block}',
+      '.gh-ins-pill b{font-variant-numeric:tabular-nums;opacity:.9}',
+      '.gh-ins-tiles .gh-stat{position:relative;transition:border-color .15s,transform .15s}',
+      '.gh-ins-tiles .gh-stat:hover{border-color:var(--gh-line)}',
+      '.gh-stat-sub{display:block;font-size:11px;color:var(--gh-muted);margin-top:3px;font-weight:500}',
+      '.gh-mpick-hint{font-size:12px;color:var(--gh-muted)}',
       /* responsive */
       '@media(max-width:900px){.gh-pane-grid{grid-template-columns:1fr}.gh-pane-side{border-left:0;border-top:1px solid var(--gh-line-soft)}.gh-rm-wrap{grid-template-columns:1fr}}',
       '@media(max-width:720px){.gh-rm-grid{--rml:150px}.gh-vtabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%}.gh-tabs{max-width:100%;overflow-x:auto}}',
@@ -1960,8 +2022,68 @@
   function legend(items) {
     return '<div class="gh-ch-legend">' + items.map(function (x) { return '<span><i style="background:var(--gh-' + x[1] + ')"></i>' + esc(x[0]) + '</span>'; }).join('') + '</div>';
   }
+  function insActiveCount() {
+    var x = (S && S.ins) || {};
+    return (x.q ? 1 : 0) + (x.stage ? 1 : 0) + (x.member ? 1 : 0) + (x.priority ? 1 : 0) + (x.due ? 1 : 0);
+  }
+  function insMatchDue(t, dueVal, td) {
+    if (!dueVal) return true;
+    if (isClosed(t)) return false;
+    var raw = String(t.due || '').trim(), dd = dayNum(dueISO(t.due));
+    if (dueVal === 'none') return !raw;
+    if (dueVal === 'overdue') return !!(raw && dd != null && dd < td);
+    if (dueVal === 'week') return !!(raw && dd != null && dd >= td && dd <= td + 7);
+    if (dueVal === 'later') return !!(raw && (dd == null || dd > td + 7));
+    return true;
+  }
+  function insFilteredList(base) {
+    var x = (S && S.ins) || {}, td = dayNum(todayISO());
+    var q = String(x.q || '').trim().toLowerCase();
+    return base.filter(function (t) {
+      if (x.stage && stageOf(t) !== x.stage) return false;
+      if (x.priority && prioOf(t.priority).id !== x.priority) return false;
+      if (x.due && !insMatchDue(t, x.due, td)) return false;
+      if (x.member) {
+        var ppl = peopleOf(t);
+        if (x.member === '__none__') { if (ppl.length) return false; }
+        else if (!ppl.some(function (p) { return String(p.email || '').toLowerCase() === x.member; })) return false;
+      }
+      if (q) {
+        var hay = [
+          '#' + t.id, t.title || '', t.description || '', t.teamName || '', t.milestoneTitle || '',
+          parseLabels(t.labels).join(' '),
+          peopleOf(t).map(function (p) { return (p.name || '') + ' ' + (p.email || ''); }).join(' ')
+        ].join(' ').toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+  }
   function insightHtml() {
-    var list = baseFiltered(), td = dayNum(todayISO());
+    var baseList = baseFiltered(), td = dayNum(todayISO());
+    var ins = S.ins || {};
+    var bc = { todo: 0, inprogress: 0, review: 0, done: 0 }, bdue = { overdue: 0, week: 0, later: 0, none: 0 };
+    var bprio = { high: 0, medium: 0, low: 0 }, bmem = {}, bmemOrder = [], unassignedN = 0;
+    baseList.forEach(function (t) {
+      var st = stageOf(t), pid = prioOf(t.priority).id;
+      bc[st]++;
+      bprio[pid] = (bprio[pid] || 0) + 1;
+      if (!isClosed(t)) {
+        var raw = String(t.due || '').trim(), dd = dayNum(dueISO(t.due));
+        if (!raw) bdue.none++; else if (dd == null) bdue.later++; else if (dd < td) bdue.overdue++; else if (dd <= td + 7) bdue.week++; else bdue.later++;
+      }
+      var ppl = peopleOf(t);
+      if (!ppl.length) unassignedN++;
+      ppl.forEach(function (p) {
+        var em = String(p.email || '').toLowerCase();
+        if (!em) return;
+        if (!bmem[em]) { bmem[em] = { email: em, name: p.name || em, n: 0 }; bmemOrder.push(em); }
+        bmem[em].n++;
+      });
+    });
+    bmemOrder.sort(function (a, b2) { return bmem[a].name.localeCompare(bmem[b2].name); });
+
+    var list = insFilteredList(baseList);
     var c = { todo: 0, inprogress: 0, review: 0, done: 0 }, due = { overdue: 0, week: 0, later: 0, none: 0 };
     var pr = {}, who = {}, order = [];
     list.forEach(function (t) {
@@ -1977,28 +2099,69 @@
       who[k][st]++; who[k].n++;
     });
     var total = list.length, open = total - c.done, pct = total ? Math.round(c.done / total * 100) : 0;
+    var activePct = total ? Math.round(c.inprogress / total * 100) : 0;
     var days = S.insRange, bu = burnupSvg(list, days), b = S.burndown;
+    var actN = insActiveCount();
 
     var head = '<div class="gh-ins-head"><h3>' + svg(P.graph, 16) + ' Insights <span class="gh-muted">' + esc(S.f.project ? '· this project' : '· all projects') +
-      (S.f.q || S.f.team ? ' · filtered' : '') + '</span></h3>' +
+      (S.f.team ? ' · team filtered' : '') + '</span></h3>' +
       '<div class="gh-seg" role="group" aria-label="Burn-up range">' + INS_RANGES.map(function (d) {
         return '<button type="button" data-act="insrange" data-days="' + d + '" aria-pressed="' + (d === days) + '">' + d + ' days</button>';
       }).join('') + '</div>' +
       '<button type="button" class="gh-iconbtn" data-act="insights" aria-label="Close insights" title="Close insights">' + svg(P.x || P.close || P.plus, 16) + '</button></div>';
 
+    var bar = '<div class="gh-ins-bar" role="search" aria-label="Filter insights">' +
+      '<div class="gh-ins-search">' + svg(P.search, 14) +
+      '<input type="search" class="gh-input" data-ins="q" value="' + esc(ins.q || '') + '" placeholder="Search tasks, #id, member, label…" aria-label="Search insights" autocomplete="off">' +
+      '<button type="button" class="gh-iconbtn gh-ins-x" data-act="insqclear" aria-label="Clear search"' + (ins.q ? '' : ' hidden') + '>' + svg(P.x, 12) + '</button></div>' +
+      '<select class="gh-select" data-ins="stage" aria-label="Filter insights by status">' +
+        '<option value="">All statuses (' + baseList.length + ')</option>' +
+        STATUSES.map(function (s) { return '<option value="' + s.id + '"' + (ins.stage === s.id ? ' selected' : '') + '>' + esc(s.label) + ' (' + bc[s.id] + ')</option>'; }).join('') +
+      '</select>' +
+      '<select class="gh-select" data-ins="member" aria-label="Filter insights by member">' +
+        '<option value="">All members (' + bmemOrder.length + ')</option>' +
+        (unassignedN ? '<option value="__none__"' + (ins.member === '__none__' ? ' selected' : '') + '>Unassigned (' + unassignedN + ')</option>' : '') +
+        bmemOrder.map(function (em) { var m = bmem[em]; return '<option value="' + esc(em) + '"' + (ins.member === em ? ' selected' : '') + '>' + esc(m.name) + ' (' + m.n + ')</option>'; }).join('') +
+      '</select>' +
+      '<select class="gh-select" data-ins="priority" aria-label="Filter insights by priority">' +
+        '<option value="">All priorities</option>' +
+        PRIORITIES.map(function (p) { return '<option value="' + p.id + '"' + (ins.priority === p.id ? ' selected' : '') + '>' + esc(p.label) + ' (' + (bprio[p.id] || 0) + ')</option>'; }).join('') +
+      '</select>' +
+      '<select class="gh-select" data-ins="due" aria-label="Filter insights by due date">' +
+        '<option value="">Any due date</option>' +
+        '<option value="overdue"' + (ins.due === 'overdue' ? ' selected' : '') + '>Overdue (' + bdue.overdue + ')</option>' +
+        '<option value="week"' + (ins.due === 'week' ? ' selected' : '') + '>Next 7 days (' + bdue.week + ')</option>' +
+        '<option value="later"' + (ins.due === 'later' ? ' selected' : '') + '>Later (' + bdue.later + ')</option>' +
+        '<option value="none"' + (ins.due === 'none' ? ' selected' : '') + '>No due date (' + bdue.none + ')</option>' +
+      '</select>' +
+      '<button type="button" class="gh-btn gh-btn-sm" data-act="insclear"' + (actN ? '' : ' hidden') + '>' + svg(P.x, 12) + ' Clear (' + actN + ')</button>' +
+      '</div>';
+
+    var pills = '<div class="gh-ins-chips">' +
+      '<span class="gh-ins-summary">Showing <b>' + total + '</b> of <b>' + baseList.length + '</b> issues</span>' +
+      '<button type="button" class="gh-ins-pill' + (!ins.stage && !ins.due ? ' is-active' : '') + '" data-act="inspill" data-kind="all">All <b>' + baseList.length + '</b></button>' +
+      STATUSES.map(function (s) {
+        return '<button type="button" class="gh-ins-pill' + (ins.stage === s.id ? ' is-active' : '') + '" data-act="inspill" data-kind="stage" data-val="' + s.id + '">' +
+          '<i style="background:var(--gh-' + s.tone + ')"></i>' + esc(s.label) + ' <b>' + bc[s.id] + '</b></button>';
+      }).join('') +
+      '<button type="button" class="gh-ins-pill' + (ins.due === 'overdue' ? ' is-active' : '') + '" data-act="inspill" data-kind="due" data-val="overdue">' +
+        '<i style="background:var(--gh-red)"></i>Overdue <b>' + bdue.overdue + '</b></button>' +
+      '</div>';
+
     var tiles = '<div class="gh-ins-tiles">' +
-      '<div class="gh-stat">Total items<b>' + total + '</b></div>' +
-      '<div class="gh-stat">Open<b>' + open + '</b></div>' +
+      '<div class="gh-stat">Total items<b>' + total + '</b><span class="gh-stat-sub">' + open + ' open · ' + c.done + ' closed</span></div>' +
+      '<div class="gh-stat">In Progress<b class="gh-tone-yellow">' + c.inprogress + ' <small>' + activePct + '%</small></b><div class="gh-bar"><i style="width:' + activePct + '%;background:var(--gh-yellow)"></i></div></div>' +
+      '<div class="gh-stat">In Review<b class="gh-tone-blue">' + c.review + '</b><span class="gh-stat-sub">' + c.todo + ' waiting in To Do</span></div>' +
       '<div class="gh-stat">Completed<b>' + c.done + ' <small>' + pct + '%</small></b><div class="gh-bar"><i style="width:' + pct + '%"></i></div></div>' +
-      '<button type="button" class="gh-stat gh-stat-btn" data-act="insq" data-key="is" data-q="is:overdue" title="Show overdue items">Overdue<b' + (due.overdue ? ' class="gh-tone-red"' : '') + '>' + due.overdue + '</b></button>' +
-      '<div class="gh-stat">Opened · ' + days + 'd<b>' + bu.opened + '</b></div>' +
-      '<div class="gh-stat">Closed · ' + days + 'd<b>' + bu.closed + '</b></div>' +
+      '<button type="button" class="gh-stat gh-stat-btn" data-act="inspill" data-kind="due" data-val="overdue" title="Filter overdue items in Insights">Overdue<b' + (due.overdue ? ' class="gh-tone-red"' : '') + '>' + due.overdue + '</b><span class="gh-stat-sub">' + due.week + ' due in 7d</span></button>' +
+      '<div class="gh-stat">Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b></div>' +
       (S.f.project ? (b ? '<div class="gh-stat">Hours logged / allocated<b>' + esc(b.spentHours) + ' / ' + esc(b.allocatedHours) + '</b><div class="gh-bar"><i style="width:' + Math.min(100, b.burnRatePercent || 0) + '%"></i></div></div>'
                         : '<div class="gh-stat">Hours<b class="gh-muted">…</b></div>') : '') +
       '</div>';
 
     if (!total) {
-      return head + tiles + '<div class="gh-ch-empty">No items match the current filters, so there is nothing to chart yet.</div>';
+      return head + bar + pills + tiles + '<div class="gh-ch-empty">No items match the current Insights filters.' +
+        (actN ? ' <button type="button" class="gh-btn gh-btn-sm" data-act="insclear">Clear filters</button>' : '') + '</div>';
     }
 
     var burn = '<section class="gh-ch gh-ch-wide" aria-label="Burn-up"><div class="gh-ch-h"><h4>Burn-up</h4>' +
@@ -2043,7 +2206,10 @@
       { label: 'No due date', key: 'no', q: 'no:due', parts: [{ n: due.none, tone: 'gray', title: 'No due date' }] }
     ], dmax) + '</div></section>';
 
-    return head + tiles + '<div class="gh-ins-grid">' + burn + status + people + prio + dueBox + '</div>';
+    var projForInsight = ins.member ? null : projectById(S.f.project);
+    return head + bar + pills + tiles + '<div class="gh-ins-grid">' + burn + status + people + prio + dueBox +
+      '<section class="gh-ch gh-ch-wide" aria-label="Member work status"><div class="gh-ch-h"><h4>Member work status &amp; active tasks</h4></div>' +
+      memberWorkloadHtml(projForInsight, list, { inInsight: true }) + '</section></div>';
   }
   function renderInsight() {
     var box = S.refs.insight;
@@ -2052,10 +2218,18 @@
     box.hidden = false;
     var html = S.loaded ? insightHtml() : '<div class="gh-skel" style="height:180px" aria-label="Loading insights"></div>';
     if (box.__html !== html) {
-      var ae = document.activeElement, keep = ae && box.contains(ae) ? (ae.getAttribute('data-q') || ae.getAttribute('data-days') || ae.getAttribute('data-act')) : null;
+      var ae = document.activeElement, insAttr = ae && box.contains(ae) ? ae.getAttribute('data-ins') : null;
+      var selPos = (insAttr === 'q' && ae.selectionStart != null) ? [ae.selectionStart, ae.selectionEnd] : null;
+      var keep = !insAttr && ae && box.contains(ae) ? (ae.getAttribute('data-q') || ae.getAttribute('data-days') || ae.getAttribute('data-act')) : null;
       box.__html = html;
       box.innerHTML = html;
-      if (keep) {
+      if (insAttr) {
+        var inp = box.querySelector('[data-ins="' + cssq(insAttr) + '"]');
+        if (inp) {
+          try { inp.focus({ preventScroll: true }); } catch (_) {}
+          if (selPos && inp.setSelectionRange) try { inp.setSelectionRange(selPos[0], selPos[1]); } catch (_) {}
+        }
+      } else if (keep) {
         var el = box.querySelector('[data-q="' + cssq(keep) + '"],[data-days="' + cssq(keep) + '"],[data-act="' + cssq(keep) + '"]');
         if (el) try { el.focus({ preventScroll: true }); } catch (_) {}
       }
@@ -2229,15 +2403,27 @@
 
   function boardHtml(list) {
     var editable = canEdit();
-    return '<div class="gh-board" role="list" aria-label="Board">' + columns(list).map(function (c) {
-      var collapsed = !!S.collapsed[c.key];
+    var MOBB = !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
+    var allCols = columns(list), tabsHtml = '';
+    if (MOBB && allCols.length) {
+      // Phones: status tabs, one column at a time, full width (no sideways swiping).
+      var act = allCols.some(function (c) { return c.key === S.btab; }) ? S.btab : allCols[0].key;
+      tabsHtml = '<div class="gh-btabs" role="tablist" aria-label="Board columns">' + allCols.map(function (c) {
+        return '<button type="button" role="tab" class="gh-btab' + (c.key === act ? ' is-on' : '') + '" data-act="btab" data-col="' + esc(c.key) + '" aria-selected="' + (c.key === act) + '"><span>' + esc(c.label) + '</span><span class="gh-btab-n">' + c.items.length + '</span></button>';
+      }).join('') + '</div>';
+      allCols = allCols.filter(function (c) { return c.key === act; });
+    }
+    return '<div class="gh-board' + (MOBB ? ' gh-board--tabs' : '') + '" role="list" aria-label="Board">' + tabsHtml + allCols.map(function (c) {
+      var collapsed = MOBB ? false : !!S.collapsed[c.key];
       var dot = colDot(c);
       if (collapsed) {
         return '<section class="gh-col gh-col--collapsed" role="listitem" data-col="' + esc(c.key) + '" data-act="expand" title="Expand ' + esc(c.label) + '" aria-label="' + esc(c.label) + ' (collapsed, ' + c.items.length + ' items)">' +
           '<button type="button" class="gh-iconbtn" data-act="expand" data-col="' + esc(c.key) + '" aria-label="Expand column ' + esc(c.label) + '">' + svg(P.chevRight, 14) + '</button>' +
           '<div class="gh-col-vert">' + dot + '<span>' + esc(c.label) + '</span><span class="gh-count">' + c.items.length + '</span></div></section>';
       }
-      var cards = c.items.length ? c.items.map(function (t) { return cardHtml(t, editable); }).join('')
+      // Phones: each column shows 10 cards, then a 'Show more' button (50 cards in one column made a very long scroll).
+      var cap = MOBB ? ((S.colLimit && S.colLimit[c.key]) || MCOL) : c.items.length;
+      var cards = c.items.length ? c.items.slice(0, cap).map(function (t) { return cardHtml(t, editable); }).join('') + (c.items.length > cap ? '<button type="button" class="gh-btn gh-btn-sm gh-colmore" data-act="colmore" data-col="' + esc(c.key) + '">Show ' + Math.min(MCOL, c.items.length - cap) + ' more (' + (c.items.length - cap) + ' left)</button>' : '')
         : '<div class="gh-col-empty">' + (c.field === 'stage' && c.value === 'done' && S.f.state === 'open'
           ? 'Closed items are hidden. <button type="button" data-state="all">Show all</button>'
           : (c.field === 'stage' && c.value !== 'done' && S.f.state === 'closed' ? 'Only closed items are shown.' : 'No items')) + '</div>';
@@ -2286,7 +2472,7 @@
       (vis.milestone && t.milestoneTitle ? '<span class="gh-pill gh-tone-gray">' + svg(P.milestone, 12) + ' ' + esc(t.milestoneTitle) + '</span>' : '') + extra + '</div>' +
       (progress > 0 ? '<div class="gh-progress" title="' + progress + '% complete" role="progressbar" aria-valuenow="' + progress + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + progress + '%"></i></div>' : '') +
       (vis.subissues && si.total ? '<div class="gh-card-top">' + cellInner(t, 'subissues') + '</div>' : '') +
-      '<div class="gh-card-foot">' + (vis.assignees ? '<span class="gh-who">' + avatar(who, t.assigneeEmail || who, 20) + '<span>' + esc(who || 'Unassigned') + '</span></span>' : '<span class="gh-who"></span>') +
+      '<div class="gh-card-foot">' + (vis.assignees ? '<span class="gh-who">' + avatarStack(t, 20) + '<span>' + esc(peopleLabel(t) || 'Unassigned') + '</span></span>' : '<span class="gh-who"></span>') +
       (vis.due && due ? '<span class="gh-meta' + (isOverdue(t) ? ' gh-overdue' : '') + '" title="Due ' + esc(due) + (isOverdue(t) ? ' (overdue)' : '') + '">' + svg(P.calendar, 12) + ' ' + esc(fmtDue(due)) + '</span>' : '') +
       (vis.updated ? '<span class="gh-meta" title="Updated">' + timeEl(t.updatedAt || t.createdAt) + '</span>' : '') +
       (t.commentCount ? '<span class="gh-meta" title="' + t.commentCount + ' comments">' + svg(P.comment, 12) + ' ' + esc(t.commentCount) + '</span>' : '') +
@@ -2298,7 +2484,16 @@
      are edited in place; the last row adds an item (Ctrl+Space). */
   function tableHtml(list) {
     var editable = canEdit(), cols = visibleFields();
-    var shown = list.slice(0, S.limit);
+    // Phones: the table pages 10 issues at a time (Prev / Next) instead of loading 100 at once.
+    var MOB = !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches), off = 0, pages = 1;
+    var shown;
+    if (MOB) {
+      pages = Math.max(1, Math.ceil(list.length / MPAGE));
+      if (!(S.tpage >= 0)) S.tpage = 0; S.colLimit = {};
+      if (S.tpage > pages - 1) S.tpage = pages - 1;
+      off = S.tpage * MPAGE;
+      shown = list.slice(off, off + MPAGE);
+    } else shown = list.slice(0, S.limit);
     var nSel = 0;
     shown.forEach(function (t) { if (S.selected[t.id]) nSel++; });
     var numW = COL_W.num, titleW = colWidth('title'), total = numW + titleW + 44;
@@ -2324,7 +2519,7 @@
             : '<button type="button" class="gh-cell" data-cell="' + esc(id) + '" data-id="' + esc(t.id) + '" aria-label="' + esc(fdef(id).name + ' of ' + ref(t) + '. Edit') + '">' + inner + '</button>') + '</td>';
         }).join('') + '<td></td></tr>';
     }
-    var body = '', n = 0, span = cols.length + 3;
+    var body = '', n = off, span = cols.length + 3;
     if (!list.length) body = '<tr><td colspan="' + span + '" style="height:auto;padding:22px 12px;text-align:center" class="gh-muted">' + (S.tasks.length ? 'No items match the current filters.' : 'No issues yet.') + '</td></tr>';
     else if (S.f.tgroup) {
       groupsFor(shown, S.f.tgroup).forEach(function (g) {
@@ -2335,7 +2530,7 @@
     } else shown.forEach(function (t) { body += row(t, ++n); });
     if (canCreate()) {
       body += '<tr class="gh-addrow"><td class="gh-c-num"></td><td class="gh-c-title" colspan="' + (span - 1) + '"><label class="gh-addrow-in">' + svg(P.plus, 16) +
-        '<span class="gh-sr">Add an item</span><input data-ref="addrow" maxlength="255" autocomplete="off" placeholder="You can use Control + Space to add an item" aria-keyshortcuts="Control+Space"></label></td></tr>';
+        '<span class="gh-sr">Add an item</span><input data-ref="addrow" maxlength="255" autocomplete="off" placeholder="' + (MOB ? 'Add an item' : 'You can use Control + Space to add an item') + '" aria-keyshortcuts="Control+Space"></label></td></tr>';
     }
     var allSel = shown.length > 0 && nSel === shown.length;
     return '<div class="gh-tablewrap"><table class="gh-table gh-ftable' + (nSel ? ' has-sel' : '') + '" style="width:' + total + 'px;--numw:' + numW + 'px" aria-label="Issues table" aria-rowcount="' + list.length + '">' +
@@ -2344,8 +2539,12 @@
       th('title') + cols.map(th).join('') +
       '<th class="gh-c-plus" scope="col"><button type="button" class="gh-iconbtn" data-act="addfield" aria-haspopup="dialog" aria-label="Add field" title="Add field">' + svg(P.plus, 16) + '</button></th>' +
       '</tr></thead><tbody>' + body + '</tbody></table></div>' +
-      '<div class="gh-more"><span>Showing ' + shown.length + ' of ' + list.length + '</span>' +
-      (list.length > shown.length ? '<button type="button" class="gh-btn gh-btn-sm" data-act="more">Load ' + Math.min(PAGE, list.length - shown.length) + ' more</button>' : '') + '</div>';
+      (MOB ? '<div class="gh-more gh-mpager"><span>Showing ' + (list.length ? off + 1 : 0) + '–' + (off + shown.length) + ' of ' + list.length + '</span>' +
+        (pages > 1 ? '<span class="gh-mpager-btns"><button type="button" class="gh-btn gh-btn-sm" data-act="tprev"' + (S.tpage <= 0 ? ' disabled' : '') + '>Prev</button>' +
+          '<span class="gh-mpager-n">' + (S.tpage + 1) + ' / ' + pages + '</span>' +
+          '<button type="button" class="gh-btn gh-btn-sm" data-act="tnext"' + (S.tpage >= pages - 1 ? ' disabled' : '') + '>Next</button></span>' : '') + '</div>'
+      : '<div class="gh-more"><span>Showing ' + shown.length + ' of ' + list.length + '</span>' +
+      (list.length > shown.length ? '<button type="button" class="gh-btn gh-btn-sm" data-act="more">Load ' + Math.min(PAGE, list.length - shown.length) + ' more</button>' : '') + '</div>');
   }
   function priorityOptions(cur) {
     var opts = PRIORITIES.slice();
@@ -2521,7 +2720,148 @@
   }
 
   /* Assignee picker: known people first, then /api/tasks/assignees as you type. */
-  function knownPeople(teamId) {
+  function projectRosterPeople(p) {
+    if (!p) return [];
+    var hasTeams = Array.isArray(p.contributingTeams) && p.contributingTeams.length > 0;
+    var hasDirect = Array.isArray(p.members) && p.members.length > 0;
+    if (!hasTeams && !hasDirect) return [];
+    var out = [], seen = {};
+    function add(email, name) {
+      email = String(email || '').toLowerCase().trim();
+      if (!email || seen[email]) return;
+      seen[email] = 1;
+      out.push({ email: email, name: name || (S.people && S.people[email]) || email });
+    }
+    (p.members || []).forEach(function (m) { add(m.email, m.name); });
+    if (p.projectManager) add(p.projectManager, (S.people && S.people[String(p.projectManager).toLowerCase()]) || p.projectManager);
+    (p.contributingTeams || []).forEach(function (ct) {
+      var team = teamById(ct.id);
+      if (!team) return;
+      if (team.lead && team.lead.email) add(team.lead.email, team.lead.name);
+      (team.members || []).forEach(function (m) { add(m.email, m.name); });
+    });
+    return out;
+  }
+  function memberWorkloadHtml(p, tasks, opts) {
+    opts = opts || {};
+    var byEmail = {}, order = [];
+    function ensureMember(email, name, roleTag) {
+      email = String(email || '').toLowerCase().trim();
+      if (!email) return null;
+      if (!byEmail[email]) {
+        byEmail[email] = { email: email, name: name || (S.people && S.people[email]) || email, role: roleTag || '', todo: [], inprogress: [], review: [], done: [] };
+        order.push(email);
+      } else {
+        if (name && byEmail[email].name === byEmail[email].email) byEmail[email].name = name;
+        if (roleTag && !byEmail[email].role) byEmail[email].role = roleTag;
+      }
+      return byEmail[email];
+    }
+    if (p) {
+      if (p.projectManager) ensureMember(p.projectManager, '', 'PM');
+      (p.members || []).forEach(function (m) { ensureMember(m.email, m.name, ''); });
+      (p.contributingTeams || []).forEach(function (ct) {
+        var team = teamById(ct.id);
+        if (!team) return;
+        if (team.lead && team.lead.email) ensureMember(team.lead.email, team.lead.name, team.name);
+        (team.members || []).forEach(function (m) { ensureMember(m.email, m.name, team.name); });
+      });
+    }
+    (tasks || []).forEach(function (t) {
+      var st = stageOf(t);
+      peopleOf(t).forEach(function (person) {
+        var m = ensureMember(person.email, person.name, '');
+        if (m) m[st].push(t);
+      });
+    });
+    if (!order.length) {
+      return '<p class="gh-pp-empty">No members assigned yet. Add members to this project or assign tasks to team members.</p>';
+    }
+    order.sort(function (a, b) {
+      var ma = byEmail[a], mb = byEmail[b];
+      var sa = ma.inprogress.length * 100 + ma.review.length * 20 + ma.todo.length * 5 + ma.done.length;
+      var sb = mb.inprogress.length * 100 + mb.review.length * 20 + mb.todo.length * 5 + mb.done.length;
+      return (sb - sa) || ma.name.localeCompare(mb.name);
+    });
+    function taskChip(t) {
+      var actAttr = opts.inInsight ? 'data-act="open"' : 'data-pp="openissue"';
+      var prog = t.progress ? ' · ' + Number(t.progress) + '%' : '';
+      return '<button type="button" class="gh-mw-task" ' + actAttr + ' data-id="' + esc(t.id) + '" title="#' + esc(t.id) + ' ' + esc(t.title) + '">' +
+        stateIcon(t, 12) + '<span class="gh-ref">#' + esc(t.id) + '</span><span>' + esc(t.title) + esc(prog) + '</span></button>';
+    }
+    return '<div class="gh-mw-list">' + order.map(function (em) {
+      var m = byEmail[em];
+      var pill, activeList, activeLbl;
+      if (m.inprogress.length) {
+        pill = '<span class="gh-pill gh-tone-yellow">Working · ' + m.inprogress.length + ' in progress</span>';
+        activeLbl = 'Working on:';
+        activeList = m.inprogress.slice(0, 4);
+      } else if (m.review.length) {
+        pill = '<span class="gh-pill gh-tone-blue">In review · ' + m.review.length + '</span>';
+        activeLbl = 'In review:';
+        activeList = m.review.slice(0, 4);
+      } else if (m.todo.length) {
+        pill = '<span class="gh-pill gh-tone-green">Queued · ' + m.todo.length + ' To Do</span>';
+        activeLbl = 'Next up:';
+        activeList = m.todo.slice(0, 3);
+      } else if (m.done.length) {
+        pill = '<span class="gh-pill gh-tone-purple">Completed · ' + m.done.length + ' done</span>';
+        activeLbl = 'Last finished:';
+        activeList = m.done.slice(0, 2);
+      } else {
+        pill = '<span class="gh-pill gh-tone-gray">No tasks assigned</span>';
+        activeLbl = '';
+        activeList = [];
+      }
+      var whoAttr = opts.inInsight
+        ? 'data-act="insq" data-key="assignee" data-q="assignee:' + esc(m.email) + '"'
+        : 'data-pp="filtermember" data-email="' + esc(m.email) + '"';
+      var counts = [m.inprogress.length + ' active', m.review.length + ' review', m.todo.length + ' todo', m.done.length + ' done'].join(' · ');
+      return '<div class="gh-mw-row"><div class="gh-mw-top">' +
+        '<button type="button" class="gh-mw-who" ' + whoAttr + ' title="Filter issues assigned to ' + esc(m.name) + '">' +
+        avatar(m.name, m.email, 22) + '<span>' + esc(m.name) + '</span>' +
+        (m.role ? '<span class="gh-badge">' + esc(m.role) + '</span>' : '') + '</button>' +
+        pill + '<span class="gh-mw-counts">' + esc(counts) + '</span></div>' +
+        (activeList.length ? '<div class="gh-mw-tasks"><span class="gh-mw-lbl">' + esc(activeLbl) + '</span>' + activeList.map(taskChip).join('') + '</div>' : '') +
+        '</div>';
+    }).join('') + '</div>';
+  }
+  function bindProjectMembersPicker(el, members, getTeamIds, onChange) {
+    var box = el.querySelector('[data-ref="members"]');
+    if (!box) return null;
+    function draw() {
+      var tids = getTeamIds ? getTeamIds() : [];
+      var noTeams = !tids.length;
+      box.innerHTML = members.map(function (m) {
+        return '<span class="gh-mchip">' + avatar(m.name, m.email, 18) + '<span>' + esc(m.name || m.email) + '</span>' +
+          '<button type="button" data-rmmem="' + esc(m.email) + '" aria-label="Remove ' + esc(m.name || m.email) + '">×</button></span>';
+      }).join('') +
+      '<button type="button" class="gh-btn gh-btn-sm" data-addmem="1"' + (noTeams ? ' title="Select a team above first to view its members"' : '') + '>' + svg(P.plus, 13) + ' Add members</button>' +
+      (noTeams ? '<span class="gh-mpick-hint">Select a team above first to list its members.</span>' : '');
+    }
+    box.addEventListener('click', function (e) {
+      var rm = e.target.closest ? e.target.closest('[data-rmmem]') : null;
+      if (rm) {
+        var em = rm.getAttribute('data-rmmem');
+        for (var i = members.length - 1; i >= 0; i--) if (members[i].email === em) members.splice(i, 1);
+        draw(); if (onChange) onChange();
+        return;
+      }
+      var addBtn = e.target.closest ? e.target.closest('[data-addmem]') : null;
+      if (addBtn) {
+        var tids = getTeamIds ? getTeamIds() : [];
+        if (!tids.length) { toast('Select at least one Team above first to view its members.', 'err'); return; }
+        openMultiPicker(addBtn, { selected: members.slice(), teamIds: tids, requireTeam: true }, function (picked) {
+          members.length = 0;
+          picked.forEach(function (x) { members.push({ email: x.email, name: x.name || x.email }); });
+          draw(); if (onChange) onChange();
+        });
+      }
+    });
+    draw();
+    return { refresh: draw };
+  }
+  function knownPeople(teamId, projectId, teamIds) {
     var out = [], seen = {};
     function add(email, name) {
       email = String(email || '').toLowerCase().trim();
@@ -2530,8 +2870,31 @@
       if (S.people && name && !S.people[email]) S.people[email] = String(name);
       out.push({ email: email, name: name || email });
     }
+    if (Array.isArray(teamIds)) {
+      teamIds.forEach(function (tid) {
+        var team = teamById(tid);
+        if (!team) return;
+        if (team.lead && team.lead.email) add(team.lead.email, team.lead.name);
+        (team.members || []).forEach(function (p) { add(p.email, p.name); });
+      });
+      out.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+      return out;
+    }
     var m = me();
     var team = teamId ? teamById(teamId) : null;
+    var proj = projectId ? projectById(projectId) : null;
+    var projRoster = proj ? projectRosterPeople(proj) : [];
+    if (projRoster.length) {
+      if (team) {
+        var teamSet = {};
+        if (team.lead && team.lead.email) teamSet[String(team.lead.email).toLowerCase()] = 1;
+        (team.members || []).forEach(function (x) { teamSet[String(x.email || '').toLowerCase()] = 1; });
+        projRoster.forEach(function (x) { if (teamSet[x.email]) add(x.email, x.name); });
+      } else {
+        projRoster.forEach(function (x) { add(x.email, x.name); });
+      }
+      return out;
+    }
     if (team) {
       if (team.lead && team.lead.email) add(team.lead.email, team.lead.name);
       (team.members || []).forEach(function (p) { add(p.email, p.name); });
@@ -2557,7 +2920,7 @@
     el.innerHTML = '<input class="gh-input" type="text" placeholder="Search people by name or email" aria-label="Search people" autocomplete="off"><div class="gh-picker-list" role="listbox"></div>';
     document.body.appendChild(el);
     var input = el.querySelector('input'), list = el.querySelector('.gh-picker-list');
-    var token = 0, timer = null, local = knownPeople(opts.teamId), remote = [];
+    var token = 0, timer = null, local = knownPeople(opts.teamId, opts.projectId), remote = [];
     function draw() {
       var q = input.value.trim().toLowerCase();
       var seen = {}, rows = [];
@@ -2572,7 +2935,7 @@
         rows.slice(0, 30).map(function (p) {
           return '<button type="button" class="gh-menu-item" role="option" aria-selected="' + (p.email === cur) + '" data-email="' + esc(p.email) + '" data-name="' + esc(String(p.name).replace(/ \(you\)$/, '')) + '"><span class="gh-check">' + (p.email === cur ? '✓' : '') + '</span>' +
             avatar(p.name, p.email, 20) + '<span>' + esc(p.name) + '</span><small>' + esc(p.email) + '</small></button>';
-        }).join('') + (!rows.length ? '<div class="gh-picker-empty">' + (q ? 'No matching people' + (opts.teamId ? ' in this team' : '') + '.' : 'Type to search people.') + '</div>' : '');
+        }).join('') + (!rows.length ? '<div class="gh-picker-empty">' + (q ? 'No matching people' + (opts.teamId ? ' in this team' : (opts.projectId ? ' in this project' : '')) + '.' : 'Type to search people.') + '</div>' : '');
     }
     input.addEventListener('input', function () {
       draw();
@@ -2581,7 +2944,7 @@
       if (!q) return;
       var my = ++token;
       timer = setTimeout(function () {
-        req('/api/tasks/assignees?q=' + encodeURIComponent(q) + (opts.teamId ? '&teamId=' + encodeURIComponent(opts.teamId) : '')).then(function (rows) {
+        req('/api/tasks/assignees?q=' + encodeURIComponent(q) + (opts.teamId ? '&teamId=' + encodeURIComponent(opts.teamId) : '') + (opts.projectId ? '&projectId=' + encodeURIComponent(opts.projectId) : '')).then(function (rows) {
           if (my !== token || !menu || menu.el !== el) return;
           remote = (rows || []).map(function (p) { return { email: String(p.email || '').toLowerCase(), name: p.name || p.email }; });
           remote.forEach(function (p) { if (!S.people[p.email]) S.people[p.email] = p.name; });
@@ -2611,6 +2974,140 @@
   }
   function assignPatch(p) { return p ? { assigneeEmail: p.email, assignee: p.name || p.email } : { assigneeEmail: '', assignee: '' }; }
 
+  /* Several people per issue: t.assignees is [{email, name}]; the first is the primary. */
+  function peopleOf(t) {
+    var list = Array.isArray(t.assignees) && t.assignees.length ? t.assignees
+      : (t.assigneeEmail || t.assignee ? [{ email: t.assigneeEmail || '', name: t.assignee || t.assigneeEmail || '' }] : []);
+    return list.map(function (p) { return { email: String(p.email || '').toLowerCase(), name: p.name || p.email || '' }; });
+  }
+  function peopleLabel(t) {
+    var p = peopleOf(t);
+    return p.length > 1 ? p[0].name + ' +' + (p.length - 1) : (p[0] ? p[0].name : '');
+  }
+  function avatarStack(t, size) {
+    var people = peopleOf(t);
+    if (!people.length) return avatar('', '', size);
+    var shown = people.slice(0, 4).map(function (p) { return avatar(p.name, p.email || p.name, size); }).join('');
+    var more = people.length > 4 ? '<span class="gh-av gh-av--more" style="--sz:' + size + 'px">+' + (people.length - 4) + '</span>' : '';
+    return '<span class="gh-avstack" title="' + esc(people.map(function (p) { return p.name; }).join(', ')) + '">' + shown + more + '</span>';
+  }
+
+  /* Assignees: a dropdown anchored to the field. Ticking people keeps it open;
+     the list is saved once, when the dropdown closes (Done, Escape or a click
+     outside). Several people can be set this way. */
+  function openMultiPicker(anchor, opts, onDone) {
+    closeMenu();
+    opts = opts || {};
+    var sel = (opts.selected || []).map(function (p) { return { email: p.email, name: p.name || p.email }; });
+    var before = sel.map(function (p) { return p.email; }).join(',');
+    var committed = false;
+    var el = document.createElement('div');
+    el.className = 'gh-layer gh-pop gh-picker gh-picker-multi';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'Choose assignees');
+    el.innerHTML = '<input class="gh-input" type="text" placeholder="Search people by name or email" aria-label="Search people" autocomplete="off">' +
+      '<div class="gh-picker-list" role="listbox" aria-multiselectable="true"></div>' +
+      '<div class="gh-picker-foot"><span class="gh-picker-count"></span><button type="button" class="gh-btn gh-btn-primary" data-done>Done</button></div>';
+    document.body.appendChild(el);
+    var input = el.querySelector('input'), list = el.querySelector('.gh-picker-list'), count = el.querySelector('.gh-picker-count');
+    var token = 0, timer = null, local = knownPeople(opts.teamId, opts.projectId, opts.teamIds), remote = [];
+    var hasTeamScope = !!(opts.teamId || (opts.teamIds && opts.teamIds.length) || opts.requireTeam);
+
+    function isOn(email) { return sel.some(function (p) { return p.email === email; }); }
+    function draw() {
+      var q = input.value.trim().toLowerCase(), seen = {}, rows = [];
+      var pool = opts.requireTeam ? local.concat(remote) : sel.concat(local, remote);
+      pool.forEach(function (p) {
+        var email = String(p.email || '').toLowerCase();
+        if (!email || seen[email]) return;
+        if (q && email.indexOf(q) === -1 && String(p.name || '').toLowerCase().indexOf(q) === -1) return;
+        seen[email] = 1;
+        rows.push({ email: email, name: p.name || email });
+      });
+      list.innerHTML = rows.slice(0, 40).map(function (p) {
+        var on = isOn(p.email);
+        return '<button type="button" class="gh-menu-item" role="option" aria-selected="' + on + '" data-email="' + esc(p.email) + '" data-name="' + esc(p.name) + '">' +
+          '<span class="gh-check">' + (on ? '✓' : '') + '</span>' + avatar(p.name, p.email, 20) +
+          '<span>' + esc(p.name) + '</span><small>' + esc(p.email) + '</small></button>';
+      }).join('') + (!rows.length ? '<div class="gh-picker-empty">' + (q ? 'No matching people' + (hasTeamScope ? ' in selected team(s)' : (opts.projectId ? ' in this project' : '')) + '.' : (hasTeamScope ? 'No members in selected team(s).' : 'Type to search people.')) + '</div>' : '');
+      count.textContent = sel.length ? sel.length + ' assigned' : 'Nobody assigned';
+    }
+    function commit() {
+      if (committed) return;
+      committed = true;
+      if (sel.map(function (p) { return p.email; }).join(',') !== before) onDone(sel.slice());
+    }
+
+    input.addEventListener('input', function () {
+      draw();
+      clearTimeout(timer);
+      var q = input.value.trim();
+      if (!q) return;
+      if (opts.requireTeam && !(opts.teamIds && opts.teamIds.length)) return;
+      var my = ++token;
+      var teamParam = (opts.teamIds && opts.teamIds.length) ? '&teamIds=' + encodeURIComponent(opts.teamIds.join(',')) : (opts.teamId ? '&teamId=' + encodeURIComponent(opts.teamId) : '');
+      timer = setTimeout(function () {
+        req('/api/tasks/assignees?q=' + encodeURIComponent(q) + teamParam + (opts.projectId ? '&projectId=' + encodeURIComponent(opts.projectId) : '')).then(function (rows) {
+          if (my !== token || !menu || menu.el !== el) return;
+          remote = (rows || []).map(function (p) { return { email: String(p.email || '').toLowerCase(), name: p.name || p.email }; });
+          remote.forEach(function (p) { if (!S.people[p.email]) S.people[p.email] = p.name; });
+          draw();
+        }, function () {});
+      }, 200);
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); var f = list.querySelector('.gh-menu-item'); if (f) f.focus(); }
+    });
+    list.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowUp' && document.activeElement === list.querySelector('.gh-menu-item')) { e.preventDefault(); input.focus(); return; }
+      popKeys(list, e);
+    });
+    list.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-email]') : null;
+      if (!b) return;
+      var email = b.getAttribute('data-email'), at = -1;
+      sel.forEach(function (p, k) { if (p.email === email) at = k; });
+      if (at >= 0) sel.splice(at, 1);
+      else sel.push({ email: email, name: b.getAttribute('data-name') || email });
+      draw();
+    });
+    el.querySelector('[data-done]').addEventListener('click', function () { closeMenu(true); });
+
+    draw();
+    placePop(el, anchor);
+    menu = { el: el, anchor: anchor, onClose: function () { clearTimeout(timer); token++; commit(); } };
+    input.focus();
+  }
+
+  /* Assignees field and card menu: save the whole list in one request. The first
+     person becomes the primary assignee on the server. */
+  function openAssigneesDialog(t, anchor) {
+    if (!t || !canEdit()) { toast("You don't have permission to edit issues.", 'err'); return; }
+    openMultiPicker(anchor || document.body, { teamId: t.teamId, projectId: t.projectId, selected: peopleOf(t).filter(function (p) { return !!p.email; }) }, function (list) {
+      var emails = list.map(function (p) { return p.email; });
+      t.assignees = list.slice();   // optimistic; the server row replaces it
+      updateTask(t, { assigneeEmails: emails }).then(function () {
+        toast(ref(t) + ': ' + (list.length ? list.length + ' assignee' + (list.length === 1 ? '' : 's') : 'unassigned') + '.');
+      }, function () {});
+    });
+  }
+
+  /* Move to top / bottom of the card's column. Manual order is what makes this visible. */
+  function moveToEdge(t, where) {
+    if (!canEdit()) { toast("You don't have permission to edit issues.", 'err'); return; }
+    var others = S.tasks.filter(function (x) { return x !== t && stageOf(x) === stageOf(t); })
+      .map(function (x) { return Number(x.position) || 0; });
+    var next = where === 'top'
+      ? (others.length ? Math.min.apply(null, others) : 0) - 1
+      : (others.length ? Math.max.apply(null, others) : 0) + 1;
+    S.f.sort = 'manual';
+    S.f.dir = 'asc';
+    savePrefs();
+    updateTask(t, { position: next }).then(function () {
+      toast(ref(t) + ' moved to the ' + (where === 'top' ? 'top' : 'bottom') + ' of its column.');
+    }, function () {});
+  }
+
   function openCardMenu(anchor, t) {
     var cols = columns(sortList(applyState(baseFiltered())));
     var cur = null;
@@ -2623,6 +3120,12 @@
       items.push({ sep: true }, { header: 'Status' });
       STATUSES.forEach(function (s) { items.push({ v: 'stage:' + s.id, label: s.label, checked: stageOf(t) === s.id, disabled: !canEdit() || stageOf(t) === s.id }); });
     }
+    if (canEdit()) {
+      items.push({ sep: true }, { v: 'top', label: 'Move to top' }, { v: 'bottom', label: 'Move to bottom' },
+        { v: 'transfer', label: 'Transfer to others…' });
+      items.push({ sep: true }, { v: t.archivedAt ? 'unarchive' : 'archive', label: t.archivedAt ? 'Restore from archive' : 'Archive' });
+      if (t.projectId) items.push({ v: 'unproject', label: 'Remove from project' });
+    }
     items.push({ sep: true }, { v: 'open', label: 'Open issue' }, { v: 'copy', label: 'Copy link' });
     if (canEdit()) items.push({ v: isClosed(t) ? 'reopen' : 'close', label: isClosed(t) ? 'Reopen issue' : 'Close issue' });
     openMenu(anchor, items, function (v) {
@@ -2633,6 +3136,11 @@
       } else if (v.indexOf('stage:') === 0) moveTo(t, { field: 'stage', value: v.slice(6), label: statusOf(v.slice(6)).label });
       else if (v === 'open') openIssue(t.id);
       else if (v === 'copy') copyLink(t);
+      else if (v === 'top' || v === 'bottom') moveToEdge(t, v);
+      else if (v === 'transfer') openAssigneesDialog(t, anchor);
+      else if (v === 'archive') updateTask(t, { archivedAt: new Date().toISOString() }).then(function () { toast(ref(t) + ' archived. Find archived issues with is:archived.'); }, function () {});
+      else if (v === 'unarchive') updateTask(t, { archivedAt: null }).then(function () { toast(ref(t) + ' restored from the archive.'); }, function () {});
+      else if (v === 'unproject') updateTask(t, { projectId: null, projectCode: '', projectName: '' }).then(function () { toast(ref(t) + ' removed from the project.'); }, function () {});
       else if (v === 'close') moveTo(t, { field: 'stage', value: 'done', label: 'Done' });
       else if (v === 'reopen') moveTo(t, { field: 'stage', value: 'todo', label: 'To Do' });
     }, 'Actions for ' + ref(t));
@@ -3462,7 +3970,7 @@
       if (!b || b.disabled) return;
       var id = b.getAttribute('data-chip');
       if (id === 'assignee') {
-        openPicker(b, { teamId: d.teamId, current: d.assignee && d.assignee.email }, function (p) { d.assignee = p; q('[data-ferr="chips"]').textContent = ''; redraw('assignee'); });
+        openPicker(b, { teamId: d.teamId, projectId: d.projectId, current: d.assignee && d.assignee.email }, function (p) { d.assignee = p; q('[data-ferr="chips"]').textContent = ''; redraw('assignee'); });
       } else if (id === 'label') {
         openListPop(b, {
           title: 'Apply labels to this issue', placeholder: 'Filter labels', multi: true, empty: 'No labels match.',
@@ -3785,12 +4293,18 @@
       (pp.uerr ? '<div class="gh-error" role="alert"><span>Status updates could not be loaded: ' + esc(pp.uerr) + '</span><button type="button" class="gh-btn gh-btn-sm" data-pp="reload">Retry</button></div>' : '') +
       (pp.form ? supdFormHtml(pp.form) : '') + '<div class="gh-su-list">' + list + '</div></section>';
     var teams = (p.contributingTeams || []).map(function (t) { return t.name; }).join(', ');
+    var memberNames = (p.members || []).map(function (m) { return m.name || m.email; }).join(', ');
+    var projTasks = S.tasks.filter(function (t) { return String(t.projectId || '') === String(p.id) && !t.archivedAt; });
+    var membersSec = '<section aria-labelledby="gh-pp-mwh"><div class="gh-pp-sh"><h3 id="gh-pp-mwh">' + svg(P.people, 14) + ' Members &amp; work status</h3>' +
+      (edit ? '<button type="button" class="gh-btn gh-btn-sm" data-pp="editproj">' + svg(P.plus, 13) + ' Manage members</button>' : '') + '</div>' +
+      memberWorkloadHtml(p, projTasks, { inInsight: false }) + '</section>';
     var ts = p.taskStats || {};
     var state = ''; PROJ_STATES.forEach(function (x) { if (x[0] === p.status) state = x[1]; });
     var meta = '<section aria-labelledby="gh-pp-mh"><div class="gh-pp-sh"><h3 id="gh-pp-mh">Details</h3>' +
       (edit ? '<button type="button" class="gh-btn gh-btn-sm" data-pp="editproj">' + svg(P.pencil, 14) + ' Edit project</button>' : '') + '</div><dl class="gh-pp-meta">' +
       '<dt>Code</dt><dd>' + esc(p.projectCode || '—') + '</dd><dt>State</dt><dd>' + esc(state || p.status || '—') + '</dd>' +
       '<dt>Manager</dt><dd>' + esc((S.people[String(p.projectManager || '').toLowerCase()] || p.projectManager) || '—') + '</dd>' +
+      '<dt>Members</dt><dd>' + esc(memberNames || '—') + '</dd>' +
       '<dt>Dates</dt><dd>' + esc(p.startDate ? fmtDue(p.startDate) : '—') + ' → ' + esc(p.targetEndDate ? fmtDue(p.targetEndDate) : '—') + '</dd>' +
       '<dt>Teams</dt><dd>' + esc(teams || '—') + '</dd>' +
       '<dt>Issues</dt><dd>' + esc((ts.total || 0) + ' total · ' + (ts.done || 0) + ' done (' + (ts.completionRate || 0) + '%)') + '</dd>' +
@@ -3802,7 +4316,7 @@
       '<button type="button" class="gh-btn gh-btn-sm" data-pp="archive">' + (p.archivedAt ? 'Restore' : 'Archive') + '</button></div>' : '') +
       (del ? '<div class="gh-dz-row"><div><b>Delete project</b><p>Permanently delete this project, its views, fields, milestones and status updates. Its issues are kept and unlinked.</p></div>' +
       '<button type="button" class="gh-btn gh-btn-sm gh-btn-danger" data-pp="delete">Delete project</button></div>' : '') + '</div></section>' : '';
-    return head + '<div class="gh-pane-scroll"><div class="gh-pp-b">' + desc + readme + '<hr class="gh-pp-div">' + status + meta + danger + '</div></div>';
+    return head + '<div class="gh-pane-scroll"><div class="gh-pp-b">' + desc + readme + '<hr class="gh-pp-div">' + status + membersSec + meta + danger + '</div></div>';
   }
   function supdFormHtml(f) {
     return '<div class="gh-su-form" role="group" aria-labelledby="gh-su-fh"><h4 id="gh-su-fh" class="gh-su-fh">' + (f.id ? 'Edit status update' : 'New status update') + '</h4>' +
@@ -3928,6 +4442,11 @@
       case 'reload': pp.uerr = ''; loadUpdates(); break;
       case 'learn': openHelpPop(b); break;
       case 'editproj': openEditProject(p); break;
+      case 'openissue': var otid = b.getAttribute('data-id'); if (otid) openIssue(otid); break;
+      case 'filtermember':
+        var mem = b.getAttribute('data-email');
+        if (mem) { setFilter({ project: String(p.id), q: 'assignee:' + mem }, { push: true }); closePP(); }
+        break;
       case 'archive': setArchived(p, !p.archivedAt); break;
       case 'delete': openDeleteProject(p); break;
     }
@@ -3981,6 +4500,7 @@
     if (!canCreateProject()) { toast("You don't have permission to create projects.", 'err'); return; }
     closeMenu();
     var teams = [];
+    var members = [];
     S.mde.npreadme = { tab: 'write' };
     var m = openModal('<form class="gh-modal" role="dialog" aria-modal="true" aria-labelledby="gh-np-t" novalidate>' +
       '<div class="gh-modal-h"><h3 id="gh-np-t">Create a new project</h3><button type="button" class="gh-iconbtn" data-x="1" aria-label="Close">' + svg(P.x, 16) + '</button></div>' +
@@ -3993,6 +4513,7 @@
       '<div class="gh-grid2"><div class="gh-field"><label for="gh-np-start">Start date</label><input id="gh-np-start" type="date" class="gh-input"></div>' +
       '<div class="gh-field"><label for="gh-np-target">Target date</label><input id="gh-np-target" type="date" class="gh-input" aria-describedby="gh-np-terr"><div class="gh-ferr" id="gh-np-terr" data-ferr="target"></div></div></div>' +
       '<div class="gh-field"><span class="gh-flabel" id="gh-np-tl">Teams</span><div class="gh-teampick" role="group" aria-labelledby="gh-np-tl" data-ref="teams"></div></div>' +
+      '<div class="gh-field"><span class="gh-flabel" id="gh-np-ml">Project members</span><div class="gh-mpick" role="group" aria-labelledby="gh-np-ml" data-ref="members"></div></div>' +
       '</div><div class="gh-modal-f"><button type="button" class="gh-btn" data-x="1">Cancel</button><button type="submit" class="gh-btn gh-btn-primary" data-ref="npSubmit">Create project</button></div></form>',
       {
         confirmClose: function () { return !!(m.el.querySelector('#gh-np-name').value.trim() || m.el.querySelector('#gh-np-desc').value.trim() || mdeValue('npreadme').trim()); },
@@ -4007,12 +4528,14 @@
       }).join('') : '<span class="gh-muted" style="font-size:12.5px">No teams yet.</span>';
     }
     drawTeams();
+    var mpCtrl = bindProjectMembersPicker(el, members, function () { return teams.slice(); });
     q('[data-ref="teams"]').addEventListener('click', function (e) {
       var b = e.target.closest('[data-team]');
       if (!b) return;
       var id = b.getAttribute('data-team'), i = teams.indexOf(id);
       if (i === -1) teams.push(id); else teams.splice(i, 1);
       b.setAttribute('aria-pressed', i === -1 ? 'true' : 'false');
+      if (mpCtrl) mpCtrl.refresh();
     });
     q('#gh-np-desc').addEventListener('input', function () {
       var n = q('[data-ref="dn"]');
@@ -4032,7 +4555,8 @@
       q('#gh-np-name').setAttribute('aria-invalid', errs.name ? 'true' : 'false');
       if (errs.name || errs.target) { toast(errs.name || errs.target, 'err'); (errs.name ? q('#gh-np-name') : q('#gh-np-target')).focus(); return; }
       var body = { name: name, description: desc.slice(0, 255), readme: mdeValue('npreadme'), status: q('#gh-np-st').value,
-        startDate: start || null, targetEndDate: target || null, contributingTeamIds: teams.map(Number) };
+        startDate: start || null, targetEndDate: target || null, contributingTeamIds: teams.map(Number),
+        memberEmails: members.map(function (x) { return x.email; }) };
       var btn = q('[data-ref="npSubmit"]'), errBox = q('[data-ref="err"]');
       busy = true; btn.disabled = true; btn.textContent = 'Creating…'; errBox.hidden = true;
       var st = S;
@@ -4063,11 +4587,13 @@
     if (!canManageProject(p)) { toast("You don't have permission to edit this project.", 'err'); return; }
     closeMenu();
     var teams = (p.contributingTeamIds || (p.contributingTeams || []).map(function (t) { return t.id; })).map(String);
+    var members = (p.members || []).map(function (m) { return { email: String(m.email || '').toLowerCase(), name: m.name || m.email }; });
     var mgrEditable = canEditProject();
     var people = knownPeople('');
     var init = {
       name: p.name || '', desc: p.description || '', status: p.status || 'active', mgr: String(p.projectManager || ''),
-      start: p.startDate || '', target: p.targetEndDate || '', hours: p.allocatedHours != null ? String(Number(p.allocatedHours) || 0) : '0', teams: teams.slice().sort().join(',')
+      start: p.startDate || '', target: p.targetEndDate || '', hours: p.allocatedHours != null ? String(Number(p.allocatedHours) || 0) : '0', teams: teams.slice().sort().join(','),
+      members: members.map(function (x) { return x.email; }).sort().join(',')
     };
     var m = openModal('<form class="gh-modal" role="dialog" aria-modal="true" aria-labelledby="gh-ep-t" novalidate>' +
       '<div class="gh-modal-h"><h3 id="gh-ep-t">Edit project <span class="gh-muted">' + esc(p.projectCode || '') + '</span></h3><button type="button" class="gh-iconbtn" data-x="1" aria-label="Close">' + svg(P.x, 16) + '</button></div>' +
@@ -4082,6 +4608,7 @@
       '<div class="gh-field"><label for="gh-ep-target">Target date</label><input id="gh-ep-target" type="date" class="gh-input" value="' + esc(init.target) + '" aria-describedby="gh-ep-terr"><div class="gh-ferr" id="gh-ep-terr" data-ferr="target"></div></div></div>' +
       '<div class="gh-field"><label for="gh-ep-hours">Allocated hours</label><input id="gh-ep-hours" type="number" min="0" step="0.5" class="gh-input" style="max-width:180px" value="' + esc(init.hours) + '" aria-describedby="gh-ep-herr"><div class="gh-ferr" id="gh-ep-herr" data-ferr="hours"></div></div>' +
       '<div class="gh-field"><span class="gh-flabel" id="gh-ep-tl">Teams</span><div class="gh-teampick" role="group" aria-labelledby="gh-ep-tl" data-ref="teams"></div></div>' +
+      '<div class="gh-field"><span class="gh-flabel" id="gh-ep-ml">Project members</span><div class="gh-mpick" role="group" aria-labelledby="gh-ep-ml" data-ref="members"></div></div>' +
       '</div><div class="gh-modal-f"><button type="button" class="gh-btn" data-x="1">Cancel</button><button type="submit" class="gh-btn gh-btn-primary" data-ref="epSubmit">Save changes</button></div></form>',
       {
         confirmClose: function () { return changed(); },
@@ -4092,7 +4619,8 @@
     function cur() {
       return { name: q('#gh-ep-name').value.trim(), desc: q('#gh-ep-desc').value.trim(), status: q('#gh-ep-st').value,
                mgr: q('#gh-ep-mgr').value.trim(), start: q('#gh-ep-start').value, target: q('#gh-ep-target').value,
-               hours: q('#gh-ep-hours').value.trim(), teams: teams.slice().sort().join(',') };
+               hours: q('#gh-ep-hours').value.trim(), teams: teams.slice().sort().join(','),
+               members: members.map(function (x) { return x.email; }).sort().join(',') };
     }
     function changed() { var c = cur(); for (var k in init) if (String(c[k]) !== String(init[k])) return true; return false; }
     function drawTeams() {
@@ -4103,12 +4631,14 @@
       }).join('') : '<span class="gh-muted" style="font-size:12.5px">No teams yet.</span>';
     }
     drawTeams();
+    var mpCtrl = bindProjectMembersPicker(el, members, function () { return teams.slice(); });
     q('[data-ref="teams"]').addEventListener('click', function (e) {
       var b = e.target.closest('[data-team]');
       if (!b) return;
       var id = b.getAttribute('data-team'), i = teams.indexOf(id);
       if (i === -1) teams.push(id); else teams.splice(i, 1);
       b.setAttribute('aria-pressed', i === -1 ? 'true' : 'false');
+      if (mpCtrl) mpCtrl.refresh();
     });
     q('#gh-ep-desc').addEventListener('input', function () {
       var n = q('[data-ref="dn"]');
@@ -4130,7 +4660,8 @@
       if (first) { toast(errs.name || errs.mgr || errs.target || errs.hours, 'err'); q(first).focus(); return; }
       if (!changed()) { m.close(); return; }
       var body = { name: c.name, description: c.desc.slice(0, 255), status: c.status, startDate: c.start || null,
-                   targetEndDate: c.target || null, allocatedHours: c.hours === '' ? 0 : Number(c.hours), contributingTeamIds: teams.map(Number) };
+                   targetEndDate: c.target || null, allocatedHours: c.hours === '' ? 0 : Number(c.hours), contributingTeamIds: teams.map(Number),
+                   memberEmails: members.map(function (x) { return x.email; }) };
       if (mgrEditable && c.mgr.toLowerCase() !== init.mgr.toLowerCase()) body.projectManager = c.mgr.toLowerCase();
       var btn = q('[data-ref="epSubmit"]'), errBox = q('[data-ref="err"]');
       busy = true; btn.disabled = true; btn.textContent = 'Saving…'; errBox.hidden = true;
@@ -4431,7 +4962,7 @@
         updateTask(t, { description: dv || '' }).then(function () { toast('Description saved.'); }, function () { if (S.pane === p) { p.editDesc = true; renderPane(); } });
         break;
       case 'assign':
-        openPicker(b, { teamId: t.teamId, current: t.assigneeEmail }, function (person) { updateTask(t, assignPatch(person)).then(null, function () {}); });
+        openPicker(b, { teamId: t.teamId, projectId: t.projectId, current: t.assigneeEmail }, function (person) { updateTask(t, assignPatch(person)).then(null, function () {}); });
         break;
       case 'pcell': editCell(b, t, b.getAttribute('data-cellid')); break;
       case 'editcomment':
@@ -4799,7 +5330,7 @@
     if (!fd || fd.ro) return;
     function upd(patch) { updateTask(t, patch).then(null, function () {}); }
     switch (id) {
-      case 'assignees': openPicker(anchor, { teamId: t.teamId, current: t.assigneeEmail }, function (p) { upd(assignPatch(p)); }); return;
+      case 'assignees': openAssigneesDialog(t, anchor); return;
       case 'reviewers': openPicker(anchor, { current: t.reviewerEmail }, function (p) { upd({ reviewerEmail: p ? p.email : '' }); }); return;
       case 'status':
         openListPop(anchor, { title: 'Status', search: false, items: STATUSES.map(function (s) {
@@ -5208,6 +5739,15 @@
         case 'insights': S.insight = !S.insight; insSave(); renderChrome(); return;
         case 'insrange': S.insRange = Number(a.getAttribute('data-days')) || 30; insSave(); renderInsight(); return;
         case 'insq': insFilter(a.getAttribute('data-key'), a.getAttribute('data-q')); return;
+        case 'insqclear': S.ins.q = ''; renderInsight(); var qi = S.root && S.root.querySelector('[data-ins="q"]'); if (qi) qi.focus(); return;
+        case 'insclear': S.ins = { q: '', stage: '', member: '', priority: '', due: '' }; renderInsight(); return;
+        case 'inspill':
+          var kind = a.getAttribute('data-kind'), val = a.getAttribute('data-val') || '';
+          if (kind === 'all') { S.ins.stage = ''; S.ins.due = ''; }
+          else if (kind === 'stage') S.ins.stage = (S.ins.stage === val ? '' : val);
+          else if (kind === 'due') S.ins.due = (S.ins.due === val ? '' : val);
+          renderInsight();
+          return;
         case 'clearq': S.refs.q.value = ''; setFilter({ q: '' }); S.refs.q.focus(); return;
         case 'clearall': S.refs.q.value = ''; setFilter({ q: '', state: 'all', team: '', project: '' }, { push: true }); return;
         case 'viewmenu': openViewMenu(a); return;
@@ -5217,14 +5757,18 @@
         case 'quickadd': S.quickAdd = a.getAttribute('data-col'); S.quickAddDraft = ''; renderBody(); return;
         case 'cardmenu': if (task) openCardMenu(a, task); return;
         case 'open': if (task) openIssue(task.id); return;
-        case 'assign': if (task) openPicker(a, { teamId: task.teamId, current: task.assigneeEmail }, function (p) { updateTask(task, assignPatch(p)).then(null, function () {}); }); return;
+        case 'assign': if (task) openPicker(a, { teamId: task.teamId, projectId: task.projectId, current: task.assigneeEmail }, function (p) { updateTask(task, assignPatch(p)).then(null, function () {}); }); return;
         case 'more': S.limit += PAGE; renderBody(); return;
+        case 'btab': S.btab = a.getAttribute('data-col'); renderBody(); return;
+        case 'colmore': S.colLimit = S.colLimit || {}; S.colLimit[a.getAttribute('data-col')] = ((S.colLimit[a.getAttribute('data-col')]) || MCOL) + MCOL; renderBody(); return;
+        case 'tprev': S.tpage = Math.max(0, (S.tpage || 0) - 1); renderBody(); return;
+        case 'tnext': S.tpage = (S.tpage || 0) + 1; renderBody(); return;
         case 'bulkclear': S.selected = {}; renderBody(); return;
         case 'bulkclose': runBulk(currentSelection(), function (x) { return isClosed(x) ? null : { stage: 'done' }; }, 'Close'); return;
         case 'bulkdelete': deleteIssues(currentSelection()); return;
         case 'bulkassign':
           var sel = currentSelection();
-          openPicker(a, { teamId: S.f.team || '' }, function (p) { runBulk(sel, function () { return assignPatch(p); }, 'Assign'); });
+          openPicker(a, { teamId: S.f.team || '', projectId: S.f.project || '' }, function (p) { runBulk(sel, function () { return assignPatch(p); }, 'Assign'); });
           return;
       }
     }
@@ -5235,6 +5779,8 @@
     var el = e.target, ref_ = el.getAttribute('data-ref');
     if (ref_ === 'proj') { setFilter({ project: el.value }, { push: true }); return; }
     if (ref_ === 'team') { setFilter({ team: el.value }, { push: true }); return; }
+    var insKey = el.getAttribute('data-ins');
+    if (insKey && insKey !== 'q') { S.ins[insKey] = el.value; renderInsight(); return; }
     var edit = el.getAttribute('data-edit');
     if (edit) {
       var t = findTask(el.getAttribute('data-id'));
@@ -5274,6 +5820,12 @@
       S.refs.qClear.hidden = !v;
       clearTimeout(S.qTimer);
       S.qTimer = setTimeout(function () { if (S && S.root) setFilter({ q: v }); }, 150);
+    } else if (e.target.getAttribute && e.target.getAttribute('data-ins') === 'q') {
+      var iv = e.target.value;
+      var xBtn = S.refs.insight && S.refs.insight.querySelector('[data-act="insqclear"]');
+      if (xBtn) xBtn.hidden = !iv;
+      clearTimeout(S.insTimer);
+      S.insTimer = setTimeout(function () { if (S && S.root) { S.ins.q = iv; renderInsight(); } }, 120);
     } else if (e.target.closest && e.target.closest('.gh-qa')) S.quickAddDraft = e.target.value;
   }
   function onRootKey(e) {
@@ -5440,7 +5992,7 @@
     var projChanged = next.project !== S.f.project, pvChanged = next.pv !== S.f.pv;
     if (!projChanged && pvChanged) stashDraft();
     S.f = next;
-    S.limit = PAGE;
+    S.limit = PAGE; S.tpage = 0; S.colLimit = {};
     if (!projChanged && pvChanged && viewById(S.f.pv)) { var vv = viewById(S.f.pv); var keepF = copy(S.f); applyCfg(S.vdraft[vv.id] || viewCfg(vv)); ['view', 'state', 'q', 'sort', 'dir', 'group', 'tgroup'].forEach(function (k) { S.f[k] = keepF[k]; }); }
     savePrefs();
     if (S.refs.q) S.refs.q.value = S.f.q;
@@ -5532,6 +6084,7 @@
     acClose();
     if (S.ctrl) { try { S.ctrl.abort(); } catch (_) {} }
     clearTimeout(S.qTimer);
+    clearTimeout(S.insTimer);
     S.cleanup.forEach(function (fn) { try { fn(); } catch (_) {} });
     S.modals.slice().forEach(function (m) { try { m.close(); } catch (_) {} });
     S.pp = null;

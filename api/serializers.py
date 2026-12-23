@@ -565,6 +565,8 @@ class InterviewRecordingSerializer(serializers.ModelSerializer):
     """Recording metadata (the list/create shape). The heavy ``recording_data``
     base64 blob is write-only here; the detail view adds it back explicitly."""
     candidateName = serializers.CharField(source='candidate_name')
+    clientUploadId = serializers.UUIDField(source='client_upload_id', required=False,
+                                           allow_null=True, write_only=True)
     candidateEmail = serializers.CharField(source='candidate_email', required=False, allow_blank=True, default='')
     totalScore = serializers.IntegerField(source='total_score', required=False, default=0)
     techScore = serializers.IntegerField(source='tech_score', required=False, default=0)
@@ -580,7 +582,7 @@ class InterviewRecordingSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'candidateName', 'candidateEmail', 'role', 'duration', 'verdict',
             'totalScore', 'techScore', 'commScore', 'integrityScore',
-            'transcript', 'responses', 'recordingData',
+            'transcript', 'responses', 'recordingData', 'clientUploadId',
             'aiEvaluation', 'executiveSummary', 'round2Questions',
         ]
         read_only_fields = ['id']
@@ -612,6 +614,8 @@ class InterviewRecordingSerializer(serializers.ModelSerializer):
                 'integrityScore': instance.integrity_score,
                 'hasVideo': bool(has_video),
                 'hasRecording': bool(has_recording),
+                'videoStatus': 'ready' if has_video else instance.video_status,
+                'videoError': '' if has_video else instance.video_error,
                 'videoUrl': f"/api/interview-recordings/{instance.id}/video" if has_video else None,
                 'thumbnailUrl': f"/api/interview-recordings/{instance.id}/thumbnail" if getattr(instance, 'thumbnail_file', None) else None,
                 'videoSize': getattr(instance, 'video_size', 0) or 0,
@@ -633,6 +637,8 @@ class InterviewRecordingSerializer(serializers.ModelSerializer):
             'integrityScore': instance.integrity_score,
             'hasVideo': bool(has_video),
             'hasRecording': bool(has_recording),
+            'videoStatus': 'ready' if has_video else instance.video_status,
+            'videoError': '' if has_video else instance.video_error,
             'videoUrl': f"/api/interview-recordings/{instance.id}/video" if has_video else None,
             'thumbnailUrl': f"/api/interview-recordings/{instance.id}/thumbnail" if getattr(instance, 'thumbnail_file', None) else None,
             'videoSize': getattr(instance, 'video_size', 0) or 0,
@@ -801,8 +807,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
     employeeId = serializers.CharField(source='employee_id', required=False, allow_blank=True, default='')
     firstName = serializers.CharField(source='first_name', required=False, allow_blank=True, default='')
     lastName = serializers.CharField(source='last_name', required=False, allow_blank=True, default='')
+    altPhone = serializers.CharField(source='alt_phone', required=False, allow_blank=True, default='')
     altEmail = serializers.CharField(source='alt_email', required=False, allow_blank=True, default='')
     bloodGroup = serializers.CharField(source='blood_group', required=False, allow_blank=True, default='')
+    technicalSkills = serializers.CharField(source='technical_skills', required=False, allow_blank=True, default='')
+    educationDegree = serializers.CharField(source='education_degree', required=False, allow_blank=True, default='')
+    experience = serializers.CharField(required=False, allow_blank=True, default='')
     profilePic = serializers.CharField(source='profile_pic', required=False, allow_blank=True, allow_null=True, default='')
     employmentType = serializers.CharField(source='employment_type', required=False, allow_blank=True, default='Full-time')
     annualCtc = serializers.DecimalField(source='annual_ctc', max_digits=14, decimal_places=2, required=False, allow_null=True)
@@ -812,14 +822,15 @@ class UserProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = UserProfile
         fields = [
-            'email', 'employeeId', 'firstName', 'lastName', 'phone', 'altEmail',
-            'bloodGroup', 'department', 'designation', 'manager', 'level',
+            'email', 'employeeId', 'firstName', 'lastName', 'phone', 'altPhone', 'altEmail',
+            'bloodGroup', 'technicalSkills', 'educationDegree', 'experience', 'department', 'designation', 'manager', 'level',
             'employmentType', 'location', 'annualCtc', 'startDate', 'address', 'profilePic',
             'managerEmail',
         ]
         extra_kwargs = {
             'employeeId': {'required': False, 'allow_blank': True, 'default': ''},
             'phone': {'required': False, 'allow_blank': True, 'default': ''},
+            'altPhone': {'required': False, 'allow_blank': True, 'default': ''},
             'department': {'required': False, 'allow_blank': True, 'default': ''},
             'designation': {'required': False, 'allow_blank': True, 'default': ''},
             'manager': {'required': False, 'allow_blank': True, 'default': ''},
@@ -835,8 +846,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'firstName': instance.first_name or '',
             'lastName': instance.last_name or '',
             'phone': instance.phone or '',
+            'altPhone': instance.alt_phone or '',
             'altEmail': instance.alt_email or '',
             'bloodGroup': instance.blood_group or '',
+            'technicalSkills': instance.technical_skills or '',
+            'educationDegree': instance.education_degree or '',
+            'experience': instance.experience or '',
             'department': instance.department or '',
             'designation': instance.designation or '',
             'address': instance.address or '',
@@ -984,6 +999,10 @@ class EmployeeAttendanceSerializer(serializers.ModelSerializer):
                     else:
                         display_late = 0
                         display_status = 'present'
+            # A day closed short of the half-day threshold (attendance_ext/day_status.py)
+            # stays a half-day; the check-in-vs-shift rule above only decides late / present.
+            if instance.status == 'half-day' and instance.check_out:
+                display_status = 'half-day'
 
         return {
             'id': instance.id,
@@ -1126,6 +1145,8 @@ class ProjectSerializer(serializers.ModelSerializer):
     contributingTeamIds = serializers.PrimaryKeyRelatedField(
         source='contributing_teams', many=True, queryset=Team.objects.all(), required=False
     )
+    members = serializers.SerializerMethodField()
+    memberEmails = serializers.SerializerMethodField()
     milestones = ProjectMilestoneSerializer(many=True, read_only=True)
     taskStats = serializers.SerializerMethodField()
     # Markdown, stored raw — the browser escapes before rendering.
@@ -1138,10 +1159,36 @@ class ProjectSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'projectCode', 'name', 'description', 'readme', 'status', 'projectManager',
             'startDate', 'targetEndDate', 'allocatedHours', 'createdBy',
-            'contributingTeams', 'contributingTeamIds', 'milestones', 'taskStats',
+            'contributingTeams', 'contributingTeamIds', 'members', 'memberEmails', 'milestones', 'taskStats',
             'latestStatus', 'archivedAt', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def _people_map(self):
+        pmap = self.context.get('people_map')
+        if pmap is not None:
+            return pmap
+        cached = getattr(self, '_cached_people_map', None)
+        if cached is None:
+            cached = {}
+            for u in AppUser.objects.filter(status='active').only('email', 'full_name'):
+                em = str(u.email or '').strip().lower()
+                if em:
+                    cached[em] = u.full_name or em
+            self._cached_people_map = cached
+        return cached
+
+    def get_members(self, obj):
+        pmap = self._people_map()
+        out = []
+        for m in obj.memberships.all():
+            em = str(m.email or '').strip().lower()
+            if em:
+                out.append({'email': em, 'name': pmap.get(em) or em})
+        return out
+
+    def get_memberEmails(self, obj):
+        return [str(m.email or '').strip().lower() for m in obj.memberships.all() if str(m.email or '').strip()]
 
     def validate_description(self, value):
         # The "Short description" is plain text of at most 255 characters. An
@@ -1222,6 +1269,7 @@ class EmployeeTaskSerializer(serializers.ModelSerializer):
     targetDate = serializers.DateField(source='target_date', required=False, allow_null=True)
     effort = serializers.FloatField(required=False, allow_null=True, min_value=0, max_value=1000000)
     parentId = serializers.IntegerField(source='parent_id', required=False, allow_null=True)
+    archivedAt = serializers.DateTimeField(source='archived_at', required=False, allow_null=True)
 
     class Meta:
         model = EmployeeTask
@@ -1233,7 +1281,7 @@ class EmployeeTaskSerializer(serializers.ModelSerializer):
             'reviewTeamId', 'reviewTeamName', 'reviewerEmail', 'watchers', 'labels', 'issueType', 'commentCount', 'blockedByIds',
             'attachmentFileName', 'attachmentFileMime', 'attachmentFileData',
             'imageFileName', 'imageFileMime', 'imageFileData', 'rejectReason',
-            'startDate', 'targetDate', 'effort', 'parentId',
+            'startDate', 'targetDate', 'effort', 'parentId', 'archivedAt', 'position',
         ]
         read_only_fields = ['id']
         extra_kwargs = {
@@ -1316,6 +1364,14 @@ class EmployeeTaskSerializer(serializers.ModelSerializer):
             'imageFileMime': instance.image_file_mime or '',
             'imageFileData': instance.image_file_data or '',
             'rejectReason': instance.reject_reason or '',
+            # Every assignee, with their name. Rows saved before multi-assignee
+            # have only the primary person, so that is the fallback.
+            'assignees': ([{'email': l.email, 'name': l.name or l.email}
+                           for l in instance.assignee_links.all()]
+                          or ([{'email': instance.assignee_email, 'name': instance.assignee or instance.assignee_email}]
+                              if instance.assignee_email else [])),
+            'archivedAt': instance.archived_at.strftime(DATETIME_FMT) if instance.archived_at else None,
+            'position': instance.position,
             'createdAt': instance.created_at.strftime(DATETIME_FMT) if instance.created_at else None,
             # Project tracking fields (Task Tracker board). These are declared
             # above but were dropped by this hand-written representation, so
