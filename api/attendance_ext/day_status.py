@@ -6,8 +6,7 @@
 A CLOSED day (checked in, and the last session checked out) gets one of
 
     absent    credited minutes <  half_day_minutes
-    half-day  credited minutes <  full day, or a very late arrival
-              (late by more than late_half_day_after_minutes, when that is > 0)
+    half-day  credited minutes <  full day
     late      a full day, but the arrival was later than the grace period
     present   a full day, on time
 
@@ -24,6 +23,8 @@ A CLOSED day (checked in, and the last session checked out) gets one of
   employee; with no profile at all (built-in defaults) the shift's own
   grace_minutes, exactly as check-in judged it before this engine existed.
 * Flexible shifts are never late / early out (no fixed start or end).
+* Arrival time cannot reduce a qualifying full-work day to a half-day; a late
+  full-work day remains late.
 * A day that is still open (a running session, or a check-in with no
   check-out yet) is never classified: classify() returns None and the stored
   status is left as check-in set it. Work-from-home days follow the same
@@ -168,9 +169,6 @@ def classify(att, policy=None, shift=None, leaves=None):
         status, reason = 'absent', f'{_hm(credited)} credited is below the half-day minimum of {_hm(half)}'
     elif credited < full:
         status, reason = 'half-day', f'{_hm(credited)} credited is below a full day of {_hm(full)}'
-    elif very_late:
-        status, reason = 'half-day', (f'arrived {late_by} min after the shift start (more than '
-                                      f'{int(policy.late_half_day_after_minutes)} min counts as a half day)')
     elif late and not late_cov:
         status, reason = 'late', f'arrived {late_by} min after the shift start (grace {grace} min)'
     else:

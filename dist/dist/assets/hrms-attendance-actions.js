@@ -143,6 +143,7 @@
       /* status pills */
       '.haa-scope .haa-pill{flex-shrink:0;font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:999px;text-transform:capitalize;white-space:nowrap;background:rgba(148,163,184,.16);color:var(--text2);}',
       '.haa-scope .haa-pill.pending{background:rgba(247,201,79,.16);color:var(--warn,#f7c94f);}',
+      '.haa-scope .haa-pill.onleave{background:#fae8ff;color:#a21caf;}',
       '.haa-scope .haa-pill.approved,.haa-scope .haa-pill.inoffice,.haa-scope .haa-pill.available{background:rgba(34,211,165,.16);color:var(--success,#22d3a5);}',
       '.haa-scope .haa-pill.rejected,.haa-scope .haa-pill.absent,.haa-scope .haa-pill.busy,.haa-scope .haa-pill.donotdisturb{background:rgba(247,95,79,.16);color:var(--danger,#f75f4f);}',
       /* every break-type status renders as the amber "In Break" pill */
@@ -420,7 +421,8 @@
           '<option value="in office">In Office</option>' +
           '<option value="in break">In Break</option>' +
           '<option value="remote">Remote</option>' +
-          '<option value="absent">Absent</option>' +
+          '<option value="leave">Leave</option>' +
+          '<option value="absent">Not checked in</option>' +
         '</select></span></div>' +
       '<div class="haa-tbl">' +
         '<div class="haa-head"><span>Employee</span><span class="c-status">Status</span><span style="text-align:right">Since</span></div>' +
@@ -740,8 +742,15 @@
     if (!rows.length) { l.innerHTML = '<div class="haa-empty">' + (q ? 'No employee matches your search.' : 'No one matches this filter.') + '</div>'; return; }
     l.innerHTML = rows.map(function (r) {
       var status = String(r.status || 'Absent'), cls = status.toLowerCase().replace(/\s+/g, '');
+      var leaveStatus = String(r.leaveStatus || '').toLowerCase();
+      var approvedLeave = leaveStatus === 'approved';
+      var statusLabel = approvedLeave ? 'Leave' : (status === 'Absent' ? 'Not checked in' : status);
+      var statusClass = approvedLeave ? 'onleave' : (status === 'Absent' ? 'offline' : cls);
+      var leaveNote = leaveStatus === 'pending'
+        ? '<span class="haa-pill pending">Leave pending</span>'
+        : '';
       return '<div class="haa-tr haa-tr-click" data-email="' + esc(r.email || '') + '" data-name="' + esc(r.name || r.email || '') + '"><span class="c-nm">' + avatarHtml(r) + esc(r.name || r.email || '—') + '</span>' +
-        '<span class="c-status"><span class="haa-pill ' + esc(cls) + '">' + esc(status) + '</span></span>' +
+        '<span class="c-status"><span class="haa-pill ' + esc(statusClass) + '">' + esc(statusLabel) + '</span>' + leaveNote + '</span>' +
         '<span class="c-since">' + esc(r.since || '—') + '</span></div>';
     }).join('');
     // Every poll and every filter change replaces these nodes, so the dots are

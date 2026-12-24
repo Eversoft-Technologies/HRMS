@@ -8,7 +8,8 @@ Unlike /api/attendance (which lists stored rows only), every calendar day in
 the range gets a row, so days with no punch are visible too:
 
     present | late | half-day | absent   from the stored attendance row
-    working                              today, checked in, not out yet
+    working                              today, checked in on time, not out yet
+    late                                 today, checked in late, not out yet
     leave                                an approved leave covers the day
     holiday                              a day off on the employee's own calendar
     weekend                              outside the company work week
@@ -33,7 +34,7 @@ from rest_framework.response import Response
 
 from api.models import AttendancePenalty, EmployeeAttendance, LeaveRequest, UserProfile
 from api.permissions import require_perm
-from api.timeutil import local_today
+from api.timeutil import local_now, local_today
 
 MAX_DAYS = 366
 PAGE_SIZES = (10, 20, 50, 100)
@@ -76,6 +77,9 @@ def build_days(email, start, end, today=None):
     leaves = list(LeaveRequest.objects.filter(email__iexact=email, status__iexact='approved',
                                               from_date__lte=end, to_date__gte=start)
                   .only('from_date', 'to_date', 'type'))
+    pending_leaves = list(LeaveRequest.objects.filter(
+        email__iexact=email, status__iexact='pending', from_date__lte=end, to_date__gte=start,
+    ).only('from_date', 'to_date', 'type'))
     try:
         hol = {}
         for h in HolidayResolver().holidays_for(email, start, end):
@@ -94,13 +98,16 @@ def build_days(email, start, end, today=None):
     while d >= start:
         r = rows.get(d)
         leave = next((lv for lv in leaves if lv.from_date <= d <= lv.to_date), None)
+        pending_leave = next((lv for lv in pending_leaves if lv.from_date <= d <= lv.to_date), None)
         item = {'date': d.isoformat(), 'weekday': d.strftime('%a'), 'checkIn': '', 'checkOut': '',
                 'workedMinutes': 0, 'breakMinutes': 0, 'overtimeMinutes': 0, 'lateMinutes': 0,
                 'mode': '', 'geoVerified': False, 'punchIssue': '', 'note': '', 'detail': ''}
         if r is not None:
             status = _norm_status(r.status)
             if d == today and r.check_in and not r.check_out:
-                status = 'working'
+                status = 'late' if _norm_status(r.status) == 'late' or (r.late_minutes or 0) > 0 else 'working'
+            elif leave is not None and not r.check_in:
+                status = 'leave'
             item.update({
                 'checkIn': _hm(r.check_in), 'checkOut': _hm(r.check_out),
                 'workedMinutes': r.worked_minutes or 0, 'breakMinutes': r.break_minutes or 0,
@@ -120,7 +127,8 @@ def build_days(email, start, end, today=None):
         elif d.weekday() not in week:
             status = 'weekend'
         elif d == today:
-            status = 'pending'
+            from api.views import _no_checkin_status
+            status = _no_checkin_status(email, d, local_now())
         else:
             status = 'absent'
         if d in pens:
@@ -129,6 +137,14 @@ def build_days(email, start, end, today=None):
             item['penalty'] = [{'id': p.id, 'kind': p.kind, 'status': p.status, 'days': float(p.days or 0),
                                 'leaveType': p.leave_type or '', 'label': short_label(p)} for p in pens[d]]
             item['detail'] = ' · '.join(x for x in [item['detail']] + labels if x)
+        if leave is not None:
+            item['leaveStatus'] = 'Approved'
+            item['leaveType'] = leave.type or ''
+        if pending_leave is not None:
+            item['leaveStatus'] = 'Pending'
+            item['leaveType'] = pending_leave.type or ''
+            pending_detail = f'{pending_leave.type or "Leave"} request pending'
+            item['detail'] = ' · '.join(x for x in (item['detail'], pending_detail) if x)
         item['status'] = status
         out.append(item)
         d -= timedelta(days=1)

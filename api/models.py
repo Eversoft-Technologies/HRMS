@@ -3294,12 +3294,12 @@ class AttendancePolicyProfile(models.Model):
 
     # Hours & day-status thresholds (worked = active minutes, breaks excluded)
     use_shift_hours = models.BooleanField(default=False)  # full day = shift length - break
-    full_day_minutes = models.PositiveIntegerField(default=480)
-    half_day_minutes = models.PositiveIntegerField(default=270)   # below this = absent
+    full_day_minutes = models.PositiveIntegerField(default=271)   # over 4h30 of worked time = full day
+    half_day_minutes = models.PositiveIntegerField(default=240)   # below 4h = absent
     # Punctuality
     grace_checkin_minutes = models.PositiveIntegerField(default=15)
     grace_early_out_minutes = models.PositiveIntegerField(default=10)
-    late_half_day_after_minutes = models.PositiveIntegerField(default=0)  # 0 = off; later than this = half-day
+    late_half_day_after_minutes = models.PositiveIntegerField(default=0)  # Legacy reporting threshold; does not change day status
     # Penalties
     free_lates_per_month = models.PositiveIntegerField(default=3)
     count_early_outs = models.BooleanField(default=False)
