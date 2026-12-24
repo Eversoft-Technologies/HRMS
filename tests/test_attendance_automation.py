@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 django.setup()
 
 from api import attendance_alerts
-from api.models import (AppUser, EmployeeAttendance, GeoFence, Shift,
-                        ShiftAssignment, WfhRequest)
+from api.models import (AppUser, CompanyDetail, EmployeeAttendance, GeoFence, LeaveRequest, Shift,
+                        ShiftAssignment, UserProfile, WfhRequest)
 from api.timeutil import local_today
 
 OFFICE_LAT, OFFICE_LNG = 17.4485, 78.3908
@@ -36,6 +36,114 @@ class LateSweepTests(TestCase):
         with patch('api.mailer.send_email', return_value={'ok': True}) as sent:
             notified = attendance_alerts.run_late_sweep(now=when)
         return notified, sent
+
+    def test_unpunched_employee_appears_in_today_attendance_and_history(self):
+        client = Client(HTTP_X_USER_EMAIL=self.user.email)
+        before_shift_end = datetime.combine(local_today(), time(14, 0))
+        with patch('api.views.local_now', return_value=before_shift_end), \
+                patch('api.attendance_ext.history.local_now', return_value=before_shift_end):
+            attendance = client.get('/api/attendance', {
+                'email': self.user.email, 'date': local_today().isoformat(),
+            })
+            history = client.get('/api/attendance/history', {
+                'email': self.user.email, 'from': local_today().isoformat(),
+                'to': local_today().isoformat(), 'pageSize': 100,
+            })
+
+        self.assertEqual(attendance.status_code, 200, attendance.content)
+        self.assertEqual(attendance.json()[0]['status'], 'pending')
+        self.assertTrue(attendance.json()[0]['noCheckIn'])
+        self.assertEqual(history.status_code, 200, history.content)
+        self.assertEqual(history.json()['results'][0]['status'], 'pending')
+
+    def test_missing_historical_workday_is_shown_as_absent_without_writing_a_row(self):
+        from api.team_hub import work_days
+        work_date = local_today() - timedelta(days=1)
+        while work_date.weekday() not in work_days():
+            work_date -= timedelta(days=1)
+        UserProfile.objects.create(email=self.user.email, start_date=work_date)
+        client = Client(HTTP_X_USER_EMAIL=self.user.email)
+
+        response = client.get('/api/attendance', {
+            'email': self.user.email, 'from': work_date.isoformat(), 'to': work_date.isoformat(),
+        })
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(len(response.json()), 1)
+        self.assertEqual((response.json()[0]['date'], response.json()[0]['status']),
+                         (work_date.isoformat(), 'absent'))
+        self.assertTrue(response.json()[0]['noCheckIn'])
+        self.assertFalse(EmployeeAttendance.objects.filter(email=self.user.email, date=work_date).exists())
+
+    def test_missing_weekoff_is_not_synthesized(self):
+        CompanyDetail.objects.create(work_week=['Mon', 'Tue', 'Wed', 'Thu', 'Fri'])
+        off_date = local_today() - timedelta(days=1)
+        while off_date.weekday() < 5:
+            off_date -= timedelta(days=1)
+        UserProfile.objects.create(email=self.user.email, start_date=off_date)
+        client = Client(HTTP_X_USER_EMAIL=self.user.email)
+
+        response = client.get('/api/attendance', {
+            'email': self.user.email, 'from': off_date.isoformat(), 'to': off_date.isoformat(),
+        })
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json(), [])
+
+    def test_pending_leave_is_visible_but_does_not_hide_the_missing_check_in(self):
+        LeaveRequest.objects.create(
+            email=self.user.email, type='Casual Leave',
+            from_date=local_today(), to_date=local_today(), status='Pending',
+        )
+        client = Client(HTTP_X_USER_EMAIL=self.user.email)
+        now = datetime.combine(local_today(), time(14, 0))
+        with patch('api.views.local_now', return_value=now), \
+                patch('api.attendance_ext.history.local_now', return_value=now):
+            attendance = client.get('/api/attendance', {
+                'email': self.user.email, 'date': local_today().isoformat(),
+            })
+            history = client.get('/api/attendance/history', {
+                'email': self.user.email, 'from': local_today().isoformat(),
+                'to': local_today().isoformat(), 'pageSize': 100,
+            })
+
+        self.assertEqual(attendance.status_code, 200, attendance.content)
+        attendance_row = attendance.json()[0]
+        self.assertEqual(attendance_row['status'], 'pending')
+        self.assertEqual((attendance_row['leaveStatus'], attendance_row['leaveType']),
+                         ('Pending', 'Casual Leave'))
+        self.assertEqual(history.status_code, 200, history.content)
+        history_row = history.json()['results'][0]
+        self.assertEqual(history_row['status'], 'pending')
+        self.assertEqual((history_row['leaveStatus'], history_row['leaveType']),
+                         ('Pending', 'Casual Leave'))
+        self.assertIn('request pending', history_row['detail'])
+
+    def test_approved_leave_is_shown_as_leave_in_today_and_history(self):
+        LeaveRequest.objects.create(
+            email=self.user.email, type='Annual Leave',
+            from_date=local_today(), to_date=local_today(), status='Approved',
+        )
+        client = Client(HTTP_X_USER_EMAIL=self.user.email)
+        now = datetime.combine(local_today(), time(14, 0))
+        with patch('api.views.local_now', return_value=now), \
+                patch('api.attendance_ext.history.local_now', return_value=now):
+            attendance = client.get('/api/attendance', {
+                'email': self.user.email, 'date': local_today().isoformat(),
+            })
+        history = client.get('/api/attendance/history', {
+            'email': self.user.email, 'from': local_today().isoformat(),
+            'to': local_today().isoformat(), 'pageSize': 100,
+        })
+
+        self.assertEqual(attendance.status_code, 200, attendance.content)
+        attendance_row = attendance.json()[0]
+        self.assertEqual((attendance_row['status'], attendance_row['leaveStatus'],
+                          attendance_row['leaveType']), ('leave', 'Approved', 'Annual Leave'))
+        self.assertEqual(history.status_code, 200, history.content)
+        history_row = history.json()['results'][0]
+        self.assertEqual((history_row['status'], history_row['leaveStatus'], history_row['leaveType']),
+                         ('leave', 'Approved', 'Annual Leave'))
 
     def test_nobody_is_late_before_the_grace_period_ends(self):
         notified, sent = self._sweep(9, 10)          # 09:00 + 15 min grace

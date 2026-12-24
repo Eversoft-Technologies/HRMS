@@ -704,7 +704,7 @@ def decide_one(request, caller, kind, pk, action, note=''):
 # presence
 # ---------------------------------------------------------------------------
 BUCKETS = (('office', 'In office'), ('remote', 'WFH / remote'), ('break', 'On break / away'),
-           ('leave', 'On leave'), ('notin', 'Not checked in yet'), ('out', 'Checked out'),
+           ('leave', 'Leave'), ('notin', 'Not checked in yet'), ('out', 'Checked out'),
            ('holiday', 'Holiday'), ('off', 'Off (non-working day)'))
 
 
