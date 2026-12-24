@@ -1,6 +1,7 @@
 from django.urls import include, path
 
 from . import ai_settings
+from . import bench_kpi
 from . import tickets, timesheets, org_tree, project_views
 from . import team_hub
 from . import stt_settings
@@ -311,6 +312,7 @@ urlpatterns = [
     path('submissions/<int:pk>/review-file', views.submission_review_file),
 
     # Recruit module — Bench Sales — Bench Submissions
+    path('recruit/bench-kpis', bench_kpi.bench_kpis),
     path('recruit/bench-submissions', views.bench_submissions),
     path('recruit/bench-submissions/<int:pk>', views.bench_submission_detail),
 

@@ -7815,6 +7815,8 @@ def _task_event(request, task, text):
 @require_perm({'GET': 'employee.view', 'POST': 'task.create'}, or_self=True)
 def tasks(request):
     if request.method == 'GET':
+        from .task_submissions import submit_done_tasks
+        submit_done_tasks()
         qs = (EmployeeTask.objects.all()
               .select_related('team', 'project', 'milestone', 'review_team', 'parent')
               .prefetch_related('blocked_by', 'assignee_links')
@@ -8062,6 +8064,8 @@ def _sync_task_assignees(obj, entries):
 @require_perm({'GET': 'employee.view', 'POST': 'employee.create'}, or_self=True)
 def submissions(request):
     if request.method == 'GET':
+        from .task_submissions import submit_done_tasks
+        submit_done_tasks()          # tasks closed 24h ago are filed here first
         qs = WorkSubmission.objects.all()
         # Reviewers see the whole queue; everyone else sees only what they filed
         # themselves. Scoped here rather than in the UI so an Employee cannot

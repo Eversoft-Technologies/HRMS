@@ -33,7 +33,7 @@ GRANTS = {
     'HR Executive': ['task.create'],
     'Manager': ['task.create', 'attendance.policy.view'],
     'Team Lead': ['task.create', 'project.view', 'project.edit'],
-    'Employee': ['task.create'],
+    'Employee': [],
     'IT Admin': ['attendance.network.manage'],
 }
 

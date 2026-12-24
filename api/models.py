@@ -695,6 +695,8 @@ class EmployeeTask(models.Model):
                                related_name='sub_issues')
     # Stamped when the stage becomes done, cleared when it leaves done (save()).
     closed_at = models.DateTimeField(null=True, blank=True)
+    # Set once, when 24 hours after closing the task was filed in Work Submissions (api/task_submissions.py).
+    work_submitted_at = models.DateTimeField(null=True, blank=True)
     created_by = models.CharField(max_length=255, default='', blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
