@@ -355,6 +355,9 @@
       '.ob-row .k{color:var(--muted,#8a9bb8);font-size:12px;flex:0 0 auto;min-width:160px}',
       '.ob-row:hover .k{color:var(--text,#e6edf7)}',
       '.ob-row .v{font-weight:600;text-align:right;word-break:break-word;flex:1 1 auto;min-width:0}',
+      '.ob-row.status-left{gap:12px}',
+      '.ob-row.status-left .k{flex:0 1 42%;min-width:0}',
+      '.ob-row.status-left .v{flex:1 1 58%}',
       '@media (max-width:640px){.ob-row .k{min-width:110px}}',
       '.ob-act{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}',
       '.ob-chk{display:flex;align-items:center;gap:9px;padding:9px 0;font-size:13px;cursor:pointer}',
@@ -1544,7 +1547,7 @@
     }
     function statusRows(list) {
       return list.map(function (r) {
-        return '<div class="ob-row status-left"><span class="v">' + r[1] + '</span><span class="k">' + r[0] + '</span></div>';
+        return '<div class="ob-row status-left"><span class="k">' + r[0] + '</span><span class="v">' + r[1] + '</span></div>';
       }).join('');
     }
 
