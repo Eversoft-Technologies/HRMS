@@ -83,7 +83,7 @@ class TeamSnapshotTests(TestCase):
         rows = {r['email']: r for r in self._get()}
         self.assertEqual(rows['user0@example.com']['status'], 'In Office')     # night shift still running
         self.assertEqual(rows['user100@example.com']['status'], 'In Office')   # checked in today
-        self.assertEqual(rows['user399@example.com']['status'], 'Offline')     # nobody home
+        self.assertEqual(rows['user399@example.com']['status'], 'Absent')      # no check-in today
         order = [r['status'] for r in self._get()]
         self.assertEqual(order, sorted(order, key=lambda s: {'In Office': 0, 'Remote': 1, 'In Break': 2, 'Offline': 3, 'Absent': 4}.get(s, 9)))
 
@@ -93,7 +93,7 @@ class TeamSnapshotTests(TestCase):
         EmployeeAttendance.objects.filter(email='user0@example.com').update(
             shift_id=Shift.objects.get(name='Day').id)
         today = local_now().date()
-        for hour, expected in ((0, 'In Office'), (2, 'In Office'), (7, 'Offline')):   # window opens 05:00
+        for hour, expected in ((0, 'In Office'), (2, 'In Office'), (7, 'Absent')):   # window opens 05:00
             views._team_snapshot_reset()
             with patch('api.views.local_now', return_value=datetime.combine(today, datetime.min.time()) + timedelta(hours=hour)):
                 rows = {r['email']: r for r in self._get()}
@@ -101,7 +101,7 @@ class TeamSnapshotTests(TestCase):
 
     def test_a_change_shows_up_within_a_second_not_a_poll_interval(self):
         before = {r['email']: r['status'] for r in self._get()}
-        self.assertEqual(before['user399@example.com'], 'Offline')
+        self.assertEqual(before['user399@example.com'], 'Absent')
         now = local_now()
         att = EmployeeAttendance.objects.create(email='user399@example.com', date=now.date(),
                                                 check_in=now, shift_id=Shift.objects.get(name='Day').id)
