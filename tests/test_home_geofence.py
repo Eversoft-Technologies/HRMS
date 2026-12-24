@@ -363,3 +363,51 @@ class HomeRegistrationTests(TestCase):
         self.assertEqual(self._review(office.id, 'Approved').status_code, 404)
         office.refresh_from_db()
         self.assertEqual(office.status, '')
+
+
+class RemoteArrangementCheckInTests(TestCase):
+    """A fully remote work arrangement makes the day remote without a WFH request:
+    the check-in is verified against the approved home, not the office."""
+
+    def setUp(self):
+        from datetime import timedelta
+        from api.models import WorkArrangement
+        self.client = Client()
+        self.email = 'remote.worker@example.com'
+        AppUser.objects.create(email=self.email, status='active', role='employee')
+        GeoFence.objects.create(name='HQ', latitude=OFFICE_LAT,
+                                longitude=OFFICE_LNG, radius_meters=200)
+        GeoFence.objects.create(name='Home', latitude=HOME_LAT, longitude=HOME_LNG,
+                                radius_meters=150, owner_email=self.email,
+                                status=GeoFence.APPROVED)
+        WorkArrangement.objects.create(email=self.email, arrangement=WorkArrangement.REMOTE,
+                                       effective_from=local_today() - timedelta(days=30))
+
+    def _check_in(self, **extra):
+        payload = {'email': self.email, 'employee': 'Remote Worker'}
+        payload.update(extra)
+        return self.client.post('/api/attendance/check-in', data=payload,
+                                content_type='application/json',
+                                HTTP_X_USER_EMAIL=self.email)
+
+    def _row(self):
+        return EmployeeAttendance.objects.filter(email=self.email, date=local_today()).first()
+
+    def test_remote_arrangement_checks_in_against_the_home_fence(self):
+        resp = self._check_in(latitude=HOME_LAT, longitude=HOME_LNG, accuracy=15)
+        self.assertIn(resp.status_code, (200, 201), resp.content)
+        row = self._row()
+        self.assertTrue(row.is_wfh)
+        self.assertTrue(row.geo_verified)
+
+    def test_remote_arrangement_away_from_home_asks_for_a_reason(self):
+        resp = self._check_in(latitude=FAR_LAT, longitude=FAR_LNG, accuracy=10)
+        self.assertEqual(resp.status_code, 422)
+        self.assertEqual(resp.json().get('code'), 'LOCATION_REASON_REQUIRED')
+        self.assertFalse(self._row().geo_verified)
+
+    def test_no_arrangement_and_no_request_stays_an_office_check_in(self):
+        from api.models import WorkArrangement
+        WorkArrangement.objects.filter(email=self.email).delete()
+        self._check_in(latitude=HOME_LAT, longitude=HOME_LNG, accuracy=15)
+        self.assertFalse(bool(self._row().is_wfh))

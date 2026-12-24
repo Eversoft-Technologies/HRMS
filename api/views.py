@@ -4490,6 +4490,14 @@ def _attendance_check_in(request, body):
         # Note this only PERMITS a claim the employee made; it never marks
         # someone WFH who did not ask, which would skip the fence for every
         # admin sitting at their desk.
+    else:
+        # A fully remote work arrangement for this day is a remote day, so the
+        # check-in is verified against the employee's approved home fence. The
+        # employee is not asked to tick a box, and an admin at a desk (no such
+        # arrangement) still gets the office fence.
+        arr = arrangement_for(email, now.date())
+        if arr is not None and arr.arrangement == WorkArrangement.REMOTE:
+            is_wfh = True
     obj.is_wfh = is_wfh
 
     # GPS / Geofence verification
