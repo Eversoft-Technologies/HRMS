@@ -2866,7 +2866,8 @@ PROFILE_STATS_DAYS = 30
 # Body keys the profile editor may send, split by who may change them. Personal
 # details are self-service (or employee.edit); employment details are HR-only.
 PROFILE_PERSONAL_FIELDS = (
-    'firstName', 'lastName', 'phone', 'altEmail', 'bloodGroup', 'address', 'profilePic',
+    'firstName', 'lastName', 'phone', 'altPhone', 'altEmail', 'bloodGroup',
+    'technicalSkills', 'educationDegree', 'experience', 'address', 'profilePic',
 )
 PROFILE_EMPLOYMENT_FIELDS = (
     'employeeId', 'department', 'designation', 'manager', 'managerEmail', 'level',
@@ -3209,8 +3210,12 @@ def employee_profile(request, key):
         'email': email,
         'employeeId': employee_id,
         'phone': profile.phone if profile else '',
+        'altPhone': profile.alt_phone if profile else '',
         'altEmail': profile.alt_email if profile else '',
         'bloodGroup': profile.blood_group if profile else '',
+        'technicalSkills': profile.technical_skills if profile else '',
+        'educationDegree': profile.education_degree if profile else '',
+        'experience': profile.experience if profile else '',
         'address': (profile.address if profile else '') or '',
         'profilePic': (profile.profile_pic if profile else '') or (user.profile_pic if user else '') or '',
         'accountStatus': (user.status or 'active') if user else 'none',
@@ -8298,11 +8303,31 @@ def submission_detail(request, pk):
 
 
 # --- Bench Submissions (Recruit > Bench Sales > Bench Submissions) ---------
+def _bench_submission_scope(request, queryset):
+    """Keep recruiter submissions private to their creator; HR and admins see all."""
+    from .permissions import _is_super_admin
+
+    _, caller_email, user = check_perm(request, 'recruitment.view')
+    role = getattr(user, 'role_ref', None)
+    role_name = (getattr(role, 'name', '') or '').strip().lower()
+    legacy_role = (getattr(user, 'role', '') or '').strip().lower()
+    can_view_all = (
+        _is_super_admin(user)
+        or role_name in {'hr', 'hr manager'}
+        or (not getattr(user, 'role_ref_id', None) and legacy_role == 'hr')
+    )
+    if not can_view_all:
+        if not caller_email:
+            return queryset.none()
+        queryset = queryset.filter(created_by__iexact=caller_email)
+    return regions.scope(queryset, request)
+
+
 @api_view(['GET', 'POST'])
 @require_perm({'GET': 'recruitment.view', 'POST': 'recruitment.create'})
 def bench_submissions(request):
     if request.method == 'GET':
-        qs = regions.scope(BenchSubmission.objects.all(), request)
+        qs = _bench_submission_scope(request, BenchSubmission.objects.all())
         status_filter = request.query_params.get('status')
         search = request.query_params.get('search')
         if status_filter:
@@ -8336,7 +8361,7 @@ def bench_submissions(request):
 @require_perm({'GET': 'recruitment.view', 'PATCH': 'recruitment.edit',
                'PUT': 'recruitment.edit', 'DELETE': 'recruitment.delete'})
 def bench_submission_detail(request, pk):
-    obj = regions.scope(BenchSubmission.objects.filter(pk=pk), request).first()
+    obj = _bench_submission_scope(request, BenchSubmission.objects.filter(pk=pk)).first()
     if not obj:
         return err('Submission not found', 404)
     if request.method == 'GET':
@@ -8344,7 +8369,10 @@ def bench_submission_detail(request, pk):
     if request.method == 'DELETE':
         obj.delete()
         return Response({'ok': True})
-    serializer = BenchSubmissionSerializer(obj, data=request.data, partial=True)
+    body = dict(request.data or {})
+    body.pop('createdBy', None)
+    body.pop('created_by', None)
+    serializer = BenchSubmissionSerializer(obj, data=body, partial=True)
     if not serializer.is_valid():
         return serializer_err(serializer)
     inst = serializer.save()
@@ -9543,7 +9571,7 @@ def dashboard_stats(request):
     pending_actions = [
         {'label': f"{pending_leaves} leave request{'s' if pending_leaves != 1 else ''}", 'color': 'blue', 'path': '/employees/leave#leave-requests', 'count': pending_leaves},
         {'label': f"{pending_wfh} WFH request{'s' if pending_wfh != 1 else ''}", 'color': 'purple', 'path': '/employees/checkin#hrms-att-wfh', 'count': pending_wfh},
-        {'label': f"{pending_corrections} attendance correction{'s' if pending_corrections != 1 else ''}", 'color': 'orange', 'path': '/employees/attendance', 'count': pending_corrections},
+        {'label': f"{pending_corrections} attendance correction{'s' if pending_corrections != 1 else ''}", 'color': 'orange', 'path': '/employees/checkin?regularizations=1#hrms-att-regz', 'count': pending_corrections},
         {'label': f"{pending_submissions} work deliverable{'s' if pending_submissions != 1 else ''}", 'color': 'green', 'path': '/employees/submissions#submission-queue', 'count': pending_submissions},
         {'label': f"{active_jobs_count} active job post{'s' if active_jobs_count != 1 else ''}", 'color': 'cyan', 'path': '/recruit/job-board#active-jobs', 'count': active_jobs_count},
     ]
@@ -9654,7 +9682,7 @@ def dashboard_stats(request):
         pending_actions = [
             {'label': _pl(pending_leaves, 'leave request'), 'color': 'blue', 'path': '/employees/leave#leave-requests', 'count': pending_leaves},
             {'label': _pl(pending_wfh, 'WFH request'), 'color': 'purple', 'path': '/employees/checkin#hrms-att-wfh', 'count': pending_wfh},
-            {'label': _pl(pending_corrections, 'attendance correction'), 'color': 'orange', 'path': '/employees/attendance', 'count': pending_corrections},
+            {'label': _pl(pending_corrections, 'attendance correction'), 'color': 'orange', 'path': '/employees/checkin?regularizations=1#hrms-att-regz', 'count': pending_corrections},
             {'label': _pl(pending_submissions, 'work deliverable'), 'color': 'green', 'path': '/employees/submissions#submission-queue', 'count': pending_submissions},
             {'label': _pl(0, 'active job post'), 'color': 'cyan', 'path': '/recruit/job-board#active-jobs', 'count': 0},
         ]

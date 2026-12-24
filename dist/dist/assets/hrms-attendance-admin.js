@@ -3621,6 +3621,7 @@
   /* ── open / close ────────────────────────────────────────────────────── */
   /* tab is optional: notifications deep-link straight to e.g. 'reviews'. */
   function open(tab) {
+    if (!canAccessAttendanceSettings()) return;
     if (tab === 'geofence' || tab === 'departure' || tab === 'networks') tab = 'network';
     if (typeof tab === 'string' && tab) state.tab = tab;
     if (document.getElementById(OVERLAY_ID)) { render(); return; }
@@ -3672,10 +3673,21 @@
     try { return !!(window.__hrmsPerms && window.__hrmsPerms()); } catch (_) { return false; }
   }
 
+  function canAccessAttendanceSettings() {
+    if (!permsConfirmed()) return false;
+    try {
+      var role = localStorage.getItem('hrms_role_name') || '';
+      return role === 'Super Admin' || role === 'HR Manager' || role === 'HR Executive' || role =='Manager';
+    } catch (_) {
+      return false;
+    }
+  }
+
   function mount() {
     var existing = document.getElementById(BTN_ID);
-    if (!onAttendancePage() || !permsConfirmed() || !can('attendance.edit')) {
+    if (!onAttendancePage() || !canAccessAttendanceSettings()) {
       if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+      close();
       return;
     }
     if (existing) {

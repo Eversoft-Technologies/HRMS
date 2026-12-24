@@ -36,7 +36,7 @@
   var BACK = 'hrz-back';
   var S = {
     data: null, queue: [], fetchedAt: 0, busy: null, mounts: [], qAll: false,
-    showAll: false, msg: '', msgKind: '', proof: '', autoDone: false, err: ''
+    showAll: false, pg: { iss: 0, req: 0, que: 0 }, msg: '', msgKind: '', proof: '', autoDone: false, err: ''
   };
   var REASONS = [
     ['client_meeting', 'Client meeting'], ['forgot_badge', 'Forgot ID badge'], ['network_issue', 'Network issue'],
@@ -142,6 +142,8 @@
       P + ' .hrz-row.approved{border-left-color:var(--success);}',
       P + ' .hrz-row.rejected{border-left-color:var(--danger);}',
       P + ' .hrz-row.queue{border-left-color:var(--accent);}',
+      '#hrms-att-regz.hrz-review-highlight,' + P + '.hrz-review-highlight{animation:hrz-review-highlight 2.5s ease-out;scroll-margin-top:16px;}',
+      '@keyframes hrz-review-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}',
       P + ' .hrz-main{flex:1 1 240px;min-width:0;}',
       P + ' .hrz-what{font-size:13px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px;flex-wrap:wrap;}',
       P + ' .hrz-msg2{font-size:12px;color:var(--text2);margin-top:2px;word-break:break-word;}',
@@ -152,6 +154,9 @@
       P + ' .hrz-note{background:var(--bg2);border:1px solid var(--border2);border-radius:7px;color:var(--text);font:inherit;font-size:11.5px;padding:5px 8px;width:150px;max-width:100%;box-sizing:border-box;}',
       P + ' .hrz-note::placeholder{color:var(--text3);}',
       P + ' .hrz-empty{font-size:12px;color:var(--text2);padding:9px 12px;border:1px dashed var(--border2);border-radius:10px;}',
+      P + ' .hrz-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:11.5px;color:var(--text2);}',
+      P + ' .hrz-pgb{display:inline-flex;align-items:center;gap:8px;}',
+      P + ' .hrz-pgb .hrz-btn[disabled]{opacity:.45;cursor:default;}',
       P + ' .hrz-more{background:none;border:none;padding:0;font:inherit;font-size:11.5px;font-weight:600;color:var(--accent);cursor:pointer;}',
       P + ' .hrz-status{font-size:12px;font-weight:600;min-height:16px;margin-top:8px;}',
       '.hrz-status.ok,' + B + ' .hrz-status.ok{color:var(--success);}',
@@ -241,10 +246,25 @@
     return '<span class="hrz-quota' + (left <= 0 ? ' out' : '') + '" title="Missed-punch requests filed for days of ' + esc(q.month) +
       ' (rejected ones do not count)">' + left + ' of ' + q.limit + ' left · ' + esc(q.month) + '</span>';
   }
+  // Phones: long lists are paged (5 per page) with Prev / Next; desktop keeps the full list.
+  var MPG = 5;
+  function isMob() { return window.matchMedia && window.matchMedia('(max-width: 768px)').matches; }
+  function paged(list, k) {
+    if (!isMob() || list.length <= MPG) return { rows: list, off: 0, pager: '' };
+    var pages = Math.ceil(list.length / MPG), cur = Math.min(S.pg[k] || 0, pages - 1), off = cur * MPG;
+    S.pg[k] = cur;
+    return { rows: list.slice(off, off + MPG), off: off, pager:
+      '<div class="hrz-pager"><span>' + (off + 1) + '–' + Math.min(off + MPG, list.length) + ' of ' + list.length + '</span>' +
+      '<span class="hrz-pgb"><button type="button" class="hrz-btn alt" data-hrz="pg" data-k="' + k + '" data-d="-1"' + (cur === 0 ? ' disabled' : '') + '>Prev</button>' +
+      '<b>' + (cur + 1) + ' / ' + pages + '</b>' +
+      '<button type="button" class="hrz-btn alt" data-hrz="pg" data-k="' + k + '" data-d="1"' + (cur >= pages - 1 ? ' disabled' : '') + '>Next</button></span></div>' };
+  }
   function issuesHtml() {
     var mine = issues(), block = !!(S.data && S.data.policy && S.data.policy.blockAfterDeadline);
     if (!mine.length) return '';
-    return '<div class="hrz-sec"><div class="hrz-h">Needs your attention</div>' + mine.map(function (i, idx) {
+    var pi = paged(mine, 'iss');
+    return '<div class="hrz-sec"><div class="hrz-h">Needs your attention</div>' + pi.rows.map(function (i, ix) {
+      var idx = pi.off + ix;
       var left = secsLeft(i), over = left != null && left < 0;
       var act = i.pendingId ? pill('Pending')
         : (over && block ? '<span class="hrz-pill overdue">Deadline passed — contact HR</span>'
@@ -255,7 +275,7 @@
         '<div class="hrz-meta"><span class="hrz-due' + (over ? ' overdue' : '') + '" data-left="' + idx + '">' + esc(fmtLeft(left)) + '</span>' +
           (i.regularizeByLabel ? ' · regularize by ' + esc(i.regularizeByLabel) : '') + '</div>' +
         '</div><div class="hrz-acts">' + act + '</div></div>';
-    }).join('') + '</div>';
+    }).join('') + pi.pager + '</div>';
   }
   function requestsHtml() {
     var rows = requests();
@@ -263,7 +283,7 @@
     if (!rows.length) {
       body = '<div class="hrz-empty">No missed-punch requests yet. Use <b>Missed punch / Regularize</b> if you forgot to check in or out.</div>';
     } else {
-      var shown = S.showAll ? rows : rows.slice(0, 4);
+      var pr = paged(rows, 'req'), mob = isMob(), shown = mob ? pr.rows : (S.showAll ? rows : rows.slice(0, 4));
       body = shown.map(function (r) {
         var st = String(r.status || 'Pending').toLowerCase(), times = timesText(r);
         return '<div class="hrz-row ' + esc(st) + '"><div class="hrz-main">' +
@@ -274,7 +294,7 @@
           ((r.reviewer || r.reviewerNote) ? '<div class="hrz-meta">' + (r.reviewer ? esc((r.status || '') + ' by ' + r.reviewer) : '') +
             (r.reviewerNote ? (r.reviewer ? ' — ' : '') + '“' + esc(r.reviewerNote) + '”' : '') + '</div>' : '') +
           '</div><div class="hrz-acts">' + pill(r.status) + '</div></div>';
-      }).join('') + (rows.length > 4 ? '<button type="button" class="hrz-more" data-hrz="more">' +
+      }).join('') + (mob ? pr.pager : '') + (!mob && rows.length > 4 ? '<button type="button" class="hrz-more" data-hrz="more">' +
         (S.showAll ? 'Show fewer' : 'Show all ' + rows.length) + '</button>' : '');
     }
     return '<div class="hrz-sec"><div class="hrz-h">My requests</div>' + body + '</div>';
@@ -284,7 +304,8 @@
     var q = S.queue;
     var chips = '<span class="hrz-chips"><button type="button" class="hrz-chip' + (S.qAll ? '' : ' on') + '" data-hrz="qpend">Pending</button>' +
       '<button type="button" class="hrz-chip' + (S.qAll ? ' on' : '') + '" data-hrz="qall">All</button></span>';
-    var body = q.length ? q.map(function (r) {
+    var pq = paged(q, 'que');
+    var body = q.length ? pq.rows.map(function (r) {
       var cur = [];
       if (r.currentCheckIn) cur.push('recorded in ' + t12(timeOf(r.currentCheckIn)));
       if (r.currentCheckOut) cur.push('out ' + t12(timeOf(r.currentCheckOut)));
@@ -300,14 +321,14 @@
         '<div class="hrz-msg2">' + esc(kindText(r)) + ' · ' + esc(fmtDate(r.date)) + (times ? ' · ' + esc(times) : '') + '</div>' +
         '<div class="hrz-meta">' + esc(reasonText(r) || '— no reason —') + (cur.length ? ' · ' + esc(cur.join(', ')) : '') + '</div>' +
         '</div><div class="hrz-acts">' + acts + '</div></div>';
-    }).join('') : '<div class="hrz-empty">' + (S.qAll ? 'Nothing here yet.' : 'Nothing waiting for your approval.') + '</div>';
+    }).join('') + pq.pager : '<div class="hrz-empty">' + (S.qAll ? 'Nothing here yet.' : 'Nothing waiting for your approval.') + '</div>';
     return '<div class="hrz-sec" data-hrz-queue="1"><div class="hrz-h">' + (S.qAll ? 'Team requests' : 'Awaiting your approval') + chips + '</div>' + body + '</div>';
   }
 
   function renderOne(el, force) {
     var key = JSON.stringify([S.data && S.data.issues && S.data.issues.map(function (i) { return [i.id, i.issue, i.pendingId]; }),
       requests().map(function (r) { return [r.id, r.status, r.reviewerNote]; }), S.queue.map(function (r) { return [r.id, r.status]; }),
-      S.data && S.data.quota, S.qAll, S.showAll, S.msg, S.err, !!S.data]);
+      S.data && S.data.quota, S.qAll, S.showAll, S.pg.iss, S.pg.req, S.pg.que, isMob(), S.msg, S.err, !!S.data]);
     var focused = document.activeElement;
     if (!force && el.__key === key) { tick(el); return; }
     // Never wipe a note the reviewer is typing — re-render on their next action.
@@ -342,7 +363,8 @@
     if (a === 'new') open({});
     else if (a === 'fix') open({ date: b.getAttribute('data-date') });
     else if (a === 'more') { S.showAll = !S.showAll; renderAll(); }
-    else if (a === 'qpend' || a === 'qall') { S.qAll = a === 'qall'; load(true); }
+    else if (a === 'pg') { var k = b.getAttribute('data-k'); S.pg[k] = Math.max(0, (S.pg[k] || 0) + (+b.getAttribute('data-d'))); renderAll(); }
+    else if (a === 'qpend' || a === 'qall') { S.qAll = a === 'qall'; S.pg.que = 0; load(true); }
     else if (a === 'proof') viewProof(id);
     else if (a === 'approve' || a === 'reject') decide(id, a, b);
   }
@@ -653,15 +675,18 @@
   }
 
   /* Notification links: ?regularize=YYYY-MM-DD opens that day's form once;
-     ?regularizations=1 / ?regularize-overdue= scroll the panel into view. */
+     ?regularizations=1 / ?regularize-overdue= highlights the panel. */
   function autoOpen() {
     if (S.autoDone || !S.mounts.length) return;
     var m = /[?&]regularize=(\d{4}-\d{2}-\d{2})/.exec(location.search);
     if (m) { S.autoDone = true; open({ date: m[1] }); return; }
     if (/[?&](regularizations?|regularize-overdue)=/.test(location.search)) {
       S.autoDone = true;
-      var q = S.mounts[0].querySelector('[data-hrz-queue]') || S.mounts[0];
+      var q = document.getElementById('hrms-att-regz') || S.mounts[0];
       if (q.scrollIntoView) q.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      q.classList.remove('hrz-review-highlight');
+      void q.offsetWidth;
+      q.classList.add('hrz-review-highlight');
     }
   }
 

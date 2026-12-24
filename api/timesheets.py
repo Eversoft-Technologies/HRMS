@@ -21,11 +21,11 @@ import logging
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import (AppUser, AttendanceAuditLog, EmployeeAttendance, EmployeeTask,
+from .models import (AppUser, AttendanceAuditLog, EmployeeAttendance, EmployeeTask, Project,
                      TimesheetEntry, TimesheetWeek)
 from .permissions import _get_caller, _is_super_admin, _user_has_perm
 from .timeutil import local_now, local_today
@@ -264,7 +264,7 @@ def _clean_entry(data, email, exclude_id=None, current=None):
     if tkey or current is None:
         tid = data.get(tkey) if tkey else None
         if tid in (None, '', 0, '0'):
-            out['task_id'], out['task_title'] = None, ''
+            return None, _err('task is required.')
         else:
             try:
                 task = EmployeeTask.objects.filter(pk=int(tid)).first()
@@ -272,7 +272,13 @@ def _clean_entry(data, email, exclude_id=None, current=None):
                 task = None
             if not task:
                 return None, _err('That task was not found.')
+            assigned = (task.assignee_email.strip().lower() == email
+                        or task.assignee_links.filter(email__iexact=email).exists())
+            if not assigned and not (current is not None and current.task_id == task.id):
+                return None, _err('Select a task assigned to you.')
             out['task_id'], out['task_title'] = task.id, task.title[:255]
+    if not out.get('task_id', current.task_id if current else None):
+        return None, _err('task is required.')
 
     day_total = TimesheetEntry.objects.filter(email=email, date=d).exclude(pk=exclude_id) \
         .aggregate(t=Sum('hours'))['t'] or Decimal('0')
@@ -378,8 +384,12 @@ def week(request):
             projects.append(p)
         if len(projects) >= 30:
             break
+    available_projects = list(Project.objects.filter(archived_at__isnull=True)
+                              .order_by('name').values_list('name', flat=True))
     tasks = [{'id': t.id, 'title': t.title} for t in
-             EmployeeTask.objects.filter(assignee_email__iexact=email).exclude(stage='done').order_by('-id')[:100]]
+             EmployeeTask.objects.filter(
+                 Q(assignee_email__iexact=email) | Q(assignee_links__email__iexact=email)
+             ).distinct().order_by('-id')]
 
     return Response({
         'id': wk.id if wk else None,
@@ -397,6 +407,7 @@ def week(request):
         'decidedAt': _fmt_dt(wk.decided_at) if wk else None,
         'decisionNote': wk.decision_note if wk else '',
         'projects': projects,
+        'availableProjects': available_projects,
         'tasks': tasks,
         'me': {
             'email': caller,

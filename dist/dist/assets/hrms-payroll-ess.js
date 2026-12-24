@@ -172,7 +172,9 @@
       '.pess-net{font-size:20px;font-weight:800}.pess-net.pos{color:var(--success)}.pess-net.neg{color:var(--danger)}',
       'html[data-theme="light"] .pess-overlay{background:rgba(15,23,42,.35)}',
       '@media (hover:none){.pess-card:hover,.pess-loan:hover{transform:none;box-shadow:0 2px 8px rgba(0,0,0,.15);border-color:var(--border2)}.pess-kpi:hover{box-shadow:0 2px 8px rgba(0,0,0,.15);border-color:var(--border2)}.pess-tab:hover{color:var(--text3);background:none;box-shadow:none;transform:none}.pess-tab.on:hover{color:var(--accent)}}',
-      '@media (max-width:600px){.pess-card{padding:13px 12px}.pess-total{font-size:23px}.pess-table{font-size:12px}.pess-table td,.pess-table th{padding:7px 6px}}'
+      '@media (max-width:600px){.pess-card{padding:13px 12px}.pess-total{font-size:23px}.pess-table{font-size:12px}.pess-table td,.pess-table th{padding:7px 6px}}',
+      '.pess-only-sm,.pess-dl-s{display:none}.pess-mt-wrap,.pess-xrow{display:none}.pess-mtr{cursor:pointer}.pess-kvm{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)}.pess-kvm span:first-child{color:var(--text3)}.pess-kvm span:last-child{text-align:right}',
+      '@media (max-width:768px){.pess-lcards{display:none}.pess-mt-wrap{display:block}.pess-xrow.open{display:table-row}.pess-xrow td{background:var(--bg3)}.pess-hm{display:none}.pess-only-sm{display:block}.pess-only-sm.pess-actrow{display:flex}.pess-dl-f{display:none}.pess-dl-s{display:inline}.pess-tabs{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent);padding-right:24px}.pess-table{min-width:0!important}.pess-table th,.pess-table td{padding:7px 4px}.pess-table{font-size:11.5px}.pess-actcol{flex-direction:column;align-items:stretch;gap:4px}.pess-actcol .pess-btn{padding:4px 6px;font-size:11px}.pess-actrow{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.pess-actrow .pess-btn{padding:4px 8px;font-size:11px}.pess-kpi{padding:10px 12px}.pess-kpi b{font-size:16px;word-break:normal;overflow-wrap:anywhere}.pess-kpi span{font-size:10px;letter-spacing:.5px}}'
     ].join('\n');
     var st = document.createElement('style');
     st.id = STYLE_ID;
@@ -363,11 +365,12 @@
       if (!live()) return;
       var pw = d.password || {};
       var rows = (d.payslips || []).map(function (p) {
-        return '<tr><td><b>' + esc(monthLabel(p.period)) + '</b><div class="pess-muted pess-small">' + esc(fmtDate(p.periodStart)) + ' – ' + esc(fmtDate(p.periodEnd)) + '</div></td>' +
-          '<td class="r">' + esc(money(p.grossEarnings)) + '</td><td class="r">' + esc(money(p.totalDeductions)) + '</td>' +
+        return '<tr><td><b>' + esc(monthLabel(p.period)) + '</b><div class="pess-muted pess-small pess-hm">' + esc(fmtDate(p.periodStart)) + ' – ' + esc(fmtDate(p.periodEnd)) + '</div>' +
+          '<div class="pess-muted pess-small pess-only-sm">Gross ' + esc(money(p.grossEarnings)) + '<br>Deductions ' + esc(money(p.totalDeductions)) + '</div></td>' +
+          '<td class="r pess-hm">' + esc(money(p.grossEarnings)) + '</td><td class="r pess-hm">' + esc(money(p.totalDeductions)) + '</td>' +
           '<td class="r"><b>' + esc(money(p.netPay)) + '</b></td><td>' + statusBadge(p.status) + '</td>' +
-          '<td class="pess-small">' + (p.emailedAt ? 'Emailed ' + esc(fmtDate(p.emailedAt)) : '<span class="pess-muted">Not emailed</span>') + '</td>' +
-          '<td class="r"><button class="pess-btn" data-dl="' + p.id + '" data-name="Payslip_' + esc(p.period) + '.pdf">Download PDF</button></td></tr>';
+          '<td class="pess-small pess-hm">' + (p.emailedAt ? 'Emailed ' + esc(fmtDate(p.emailedAt)) : '<span class="pess-muted">Not emailed</span>') + '</td>' +
+          '<td class="r"><button class="pess-btn" data-dl="' + p.id + '" data-name="Payslip_' + esc(p.period) + '.pdf"><span class="pess-dl-f">Download PDF</span><span class="pess-dl-s">PDF</span></button></td></tr>';
       }).join('');
       body.innerHTML =
         '<div class="pess-info" style="margin-bottom:14px"><b>Your payslip PDFs are password protected.</b> ' +
@@ -375,8 +378,9 @@
           'Your date of birth or PAN is not on record yet, so a protected PDF cannot be created. Please ask HR to update your details.') +
         ' The password is never sent by email.</div>' +
         '<div class="pess-card"><h3>Payslips</h3><div data-pess="msg"></div>' +
-        (rows ? '<div class="pess-table-wrap"><table class="pess-table"><thead><tr><th>Month</th><th class="r">Gross</th><th class="r">Deductions</th><th class="r">Net pay</th><th>Status</th><th>Email</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        (rows ? '<div class="pess-table-wrap"><table class="pess-table" data-mpg="payslips"><thead><tr><th>Month</th><th class="r pess-hm">Gross</th><th class="r pess-hm">Deductions</th><th class="r">Net pay</th><th>Status</th><th class="pess-hm">Email</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
           : '<div class="pess-empty">No payslips have been released to you yet.</div>') + '</div>';
+      if (window.HRMSMPager) window.HRMSMPager.apply(body);
       body.querySelectorAll('[data-dl]').forEach(function (b) {
         b.addEventListener('click', function () {
           setBusy(b, true);
@@ -402,12 +406,15 @@
       }).join(' · ');
       var rows = (d.claims || []).map(function (c) {
         var flags = (c.overCap ? ' ' + badge('Over cap', 'warn') : '') + (c.taxable ? ' ' + badge('Taxable', 'muted') : '');
-        return '<tr><td>' + esc(fmtDate(c.expenseDate)) + '</td><td>' + esc(c.categoryLabel) + flags +
-          '<div class="pess-muted pess-small">' + esc(c.description) + '</div></td>' +
+        return '<tr><td class="pess-hm">' + esc(fmtDate(c.expenseDate)) + '</td><td>' + esc(c.categoryLabel) + flags +
+          '<div class="pess-muted pess-small pess-only-sm">' + esc(fmtDate(c.expenseDate)) + '</div>' +
+          '<div class="pess-muted pess-small">' + esc(c.description) + '</div>' +
+          '<div class="pess-only-sm pess-actrow">' + (c.hasReceipt ? '<button class="pess-btn" data-rc="' + c.id + '">Receipt</button>' : '') +
+          (c.status === 'submitted' ? '<button class="pess-btn pess-dng" data-wd="' + c.id + '">Withdraw</button>' : '') + '</div></td>' +
           '<td class="r">' + esc(money(c.amount, c.currency)) + '</td><td>' + statusBadge(c.status) +
           (c.decisionNote ? '<div class="pess-muted pess-small">' + esc(c.decisionNote) + '</div>' : '') +
           (c.paidRunId ? '<div class="pess-muted pess-small">Paid with payroll</div>' : '') + '</td>' +
-          '<td class="r"><div class="pess-row" style="justify-content:flex-end">' +
+          '<td class="r pess-hm"><div class="pess-row pess-actcol" style="justify-content:flex-end">' +
           (c.hasReceipt ? '<button class="pess-btn" data-rc="' + c.id + '">Receipt</button>' : '') +
           (c.status === 'submitted' ? '<button class="pess-btn pess-dng" data-wd="' + c.id + '">Withdraw</button>' : '') +
           '</div></td></tr>';
@@ -427,8 +434,9 @@
         '<b>Reimbursements</b>. Monthly caps apply per category; anything above a cap is still reimbursed but treated as taxable.' +
         (capText ? '<div class="pess-hint" style="margin-top:8px">Caps: ' + capText + '</div>' : '') + '</div></div></div>' +
         '<div class="pess-card"><h3>My claims</h3>' +
-        (rows ? '<div class="pess-table-wrap"><table class="pess-table"><thead><tr><th>Date</th><th>Claim</th><th class="r">Amount</th><th>Status</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        (rows ? '<div class="pess-table-wrap"><table class="pess-table" data-mpg="expenses"><thead><tr><th class="pess-hm">Date</th><th>Claim</th><th class="r">Amount</th><th>Status</th><th class="pess-hm"></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
           : '<div class="pess-empty">No claims yet.</div>') + '</div>';
+      if (window.HRMSMPager) window.HRMSMPager.apply(body);
       var btn = q(body, '[data-pess="submit"]');
       btn.addEventListener('click', function () {
         var msg = q(body, '[data-pess="msg"]');
@@ -476,12 +484,34 @@
   }
   function scheduleTable(l) {
     var rows = (l.schedule || []).map(function (s) {
-      return '<tr><td>' + s.seq + '</td><td>' + esc(monthLabel(s.period)) + '</td><td class="r">' + esc(money(s.principal)) + '</td>' +
-        '<td class="r">' + esc(money(s.interest)) + '</td><td class="r"><b>' + esc(money(s.amount)) + '</b></td><td>' + statusBadge(s.status) + '</td></tr>';
+      return '<tr><td class="pess-hm">' + s.seq + '</td><td>' + esc(monthLabel(s.period)) + '</td><td class="r pess-hm">' + esc(money(s.principal)) + '</td>' +
+        '<td class="r pess-hm">' + esc(money(s.interest)) + '</td><td class="r"><b>' + esc(money(s.amount)) + '</b></td><td>' + statusBadge(s.status) + '</td></tr>';
     }).join('');
-    return rows ? '<div class="pess-table-wrap"><table class="pess-table"><thead><tr><th>#</th><th>Month</th><th class="r">Principal</th><th class="r">Interest</th><th class="r">EMI</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+    return rows ? '<div class="pess-table-wrap"><table class="pess-table"><thead><tr><th class="pess-hm">#</th><th>Month</th><th class="r pess-hm">Principal</th><th class="r pess-hm">Interest</th><th class="r">EMI</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
       : '<div class="pess-muted pess-small">The repayment schedule is created when the amount is disbursed.</div>';
   }
+  /* Phones: loans and advances as a table; tap a row for the details. */
+  function loansTable(list) {
+    return '<div class="pess-mt-wrap"><div class="pess-table-wrap"><table class="pess-table" data-mpg="loans"><thead><tr><th>Loan</th><th>Status</th></tr></thead><tbody>' +
+      (list || []).map(function (l) {
+        var kv = function (k, v) { return v ? '<div class="pess-kvm"><span>' + esc(k) + '</span><span>' + v + '</span></div>' : ''; };
+        return '<tr class="pess-mtr"><td><b>' + esc(l.kind === 'advance' ? 'Salary advance' : 'Loan') + ' · ' + esc(money(l.principal)) + '</b>' +
+          '<div class="pess-muted pess-small">' + esc(l.tenureMonths) + ' mo · EMI ' + esc(money(l.emi)) + '</div></td><td>' + statusBadge(l.status) + '</td></tr>' +
+          '<tr data-xrow class="pess-xrow"><td colspan="2">' +
+          kv('Requested', esc(fmtDate(l.createdAt))) + kv('Interest', esc(l.interestRate) + '% p.a.') +
+          ((l.status === 'active' || l.status === 'closed') ? kv('Outstanding', esc(money(l.outstanding))) : '') +
+          kv('Reason', esc(l.reason || '')) + kv('Note', esc(l.decisionNote || '')) +
+          '<div class="pess-small" style="margin:8px 0 4px"><b>Repayment schedule</b></div>' + scheduleTable(l) +
+          (l.status === 'requested' ? '<div class="pess-row" style="margin-top:10px"><button class="pess-btn pess-dng" data-lw="' + l.id + '">Withdraw request</button></div>' : '') +
+          '</td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var tr = e.target.closest ? e.target.closest('tr.pess-mtr') : null;
+    if (!tr || e.target.closest('button')) return;
+    var nx = tr.nextElementSibling;
+    if (nx && nx.hasAttribute('data-xrow')) nx.classList.toggle('open');
+  });
   function loanCard(l, actionsHtml) {
     var total = Number(l.principal) || 0;
     var paidPct = total > 0 ? Math.max(0, Math.min(100, (total - Number(l.outstanding || 0)) / total * 100)) : 0;
@@ -524,9 +554,10 @@
         '× monthly net pay, repaid within ' + esc(adv.maxTenure) + ' month(s) interest-free; a loan up to ' + esc(lim.policy ? lim.policy.max_loan_multiple_of_gross : 6) +
         '× monthly gross over at most ' + esc(ln.maxTenure) + ' months. Requests are approved by Payroll / HR. EMIs are deducted from salary from the month after ' +
         'disbursement and never take your net pay below zero — any shortfall moves to the next month.</div></div></div>' +
-        '<div class="pess-card"><h3>My loans & advances</h3>' + ((d.loans || []).length ? (d.loans || []).map(function (l) {
+        '<div class="pess-card"><h3>My loans & advances</h3>' + ((d.loans || []).length ? '<div class="pess-lcards">' + (d.loans || []).map(function (l) {
           return loanCard(l, l.status === 'requested' ? '<button class="pess-btn pess-dng" data-lw="' + l.id + '">Withdraw request</button>' : '');
-        }).join('') : '<div class="pess-empty">No loans or advances.</div>') + '</div>';
+        }).join('') + '</div>' + loansTable(d.loans) : '<div class="pess-empty">No loans or advances.</div>') + '</div>';
+      if (window.HRMSMPager) window.HRMSMPager.apply(body);
       function refreshHint() {
         var kind = val(body, '[data-f="kind"]');
         var spec = kind === 'loan' ? ln : adv;

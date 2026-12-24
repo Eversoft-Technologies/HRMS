@@ -604,7 +604,8 @@
   }
 
   function start() {
-    document.addEventListener('click', handleClick, true);
+    // Restore this listener to re-enable the employee-detail popup from interview rows.
+    // document.addEventListener('click', handleClick, true);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

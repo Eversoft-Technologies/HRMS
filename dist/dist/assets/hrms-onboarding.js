@@ -314,6 +314,10 @@
       '.ob-badge.err{background:rgba(239,68,68,.15);color:#ef4444}',
       '.ob-badge.neutral{background:var(--bg3,#1c2433);color:var(--muted,#8a9bb8)}',
       '.ob-work-auth-wrap .ob-wa-badge-cell{text-align:center!important;vertical-align:middle}',
+      /* centred data columns: heading and values share one centre line */
+      '.ob-table th.ob-c,.ob-table td.ob-c{text-align:center!important;vertical-align:middle}',
+      '.ob-table td.ob-c .ob-empty-val{margin:0 auto}',
+      '.ob-table td.ob-c .ob-prog{justify-content:center}',
       '.ob-work-auth-wrap .ob-badge{display:inline-flex;align-items:center;justify-content:center;width:132px;height:24px;padding:0 6px;box-sizing:border-box;line-height:1}',
       /* pagination */
       '.ob-pg{display:flex;align-items:center;gap:10px;padding:12px 2px;font-size:12px;color:var(--muted,#8a9bb8)}',
@@ -1047,6 +1051,9 @@
     ['progress', 'Progress'],
   ];
   var ALL_COLS = DEFAULT_COLS.concat(OPTIONAL_COLS);
+  // Identity / free-text columns stay left-aligned; every other column is
+  // centred under its heading (see .ob-c).
+  var GRID_LEFT = { candidateCode: 1, name: 1, email: 1, address: 1 };
   var COLS = DEFAULT_COLS;                        // legacy alias (kept inert)
   var LS_COLS = 'hrms_ob_candidate_columns_v1';   // {key,on}[] in display order
 
@@ -1177,7 +1184,7 @@
     } else {
       body = pageRows.map(function (r) {
         return '<tr data-id="' + r.id + '">' + cols.map(function (c) {
-          return '<td>' + cell(r, c.key) + '</td>';
+          return '<td' + (GRID_LEFT[c.key] ? '' : ' class="ob-c"') + '>' + cell(r, c.key) + '</td>';
         }).join('') +
         '<td class="ob-actions">' + rowActions(r) + '</td></tr>';
       }).join('');
@@ -1185,7 +1192,7 @@
 
     var head = cols.map(function (c) {
       var arrow = state.sortKey === c.key ? (state.sortDir === 1 ? ' ▲' : ' ▼') : '';
-      return '<th data-sort="' + c.key + '">' + esc(colLabel(c.key)) + arrow + '</th>';
+      return '<th data-sort="' + c.key + '"' + (GRID_LEFT[c.key] ? '' : ' class="ob-c"') + '>' + esc(colLabel(c.key)) + arrow + '</th>';
     }).join('') + '<th>Actions</th>';
 
     return '<div class="ob-h">' +
@@ -1463,16 +1470,28 @@
 
   function viewStage() {
     var spec = STAGE_PAGES[state.page];
-    var rows = stageRows(spec);
+    var allRows = stageRows(spec);
+    // Paginate (same pager as the Candidates grid / Dashboard directory).
+    var total = allRows.length;
+    var pages = Math.max(1, Math.ceil(total / state.pageSize));
+    if (state.pg > pages) state.pg = pages;
+    var start = (state.pg - 1) * state.pageSize;
+    var rows = allRows.slice(start, start + state.pageSize);
+    var from = total ? start + 1 : 0;
+    var to = Math.min(start + state.pageSize, total);
 
     if (state.stageErr) {
       return '<div class="ob-wrap"><div class="ob-empty"><div class="big">🔒</div>' +
              esc(state.stageErr) + '</div></div>';
     }
 
-    var head = spec.cols.map(function (c) {
+    /* Every column after the identity columns (Candidate, plus Email on Work
+       Authorization) is centred, heading and cells alike, so each value sits
+       exactly under the middle of its heading. */
+    var leftCols = state.page === '/work-auth' ? 2 : 1;
+    var head = spec.cols.map(function (c, i) {
       var arrow = state.sortKey === c[0] ? (state.sortDir === 1 ? ' ▲' : ' ▼') : '';
-      return '<th data-sort="' + c[0] + '">' + c[1] + arrow + '</th>';
+      return '<th data-sort="' + c[0] + '"' + (i >= leftCols ? ' class="ob-c"' : '') + '>' + c[1] + arrow + '</th>';
     }).join('');
 
     var body;
@@ -1486,12 +1505,12 @@
              '</div></td></tr>';
     } else {
       body = rows.map(function (r) {
-        return '<tr data-id="' + r.candidateId + '">' + spec.cols.map(function (c) {
+        return '<tr data-id="' + r.candidateId + '">' + spec.cols.map(function (c, i) {
           var val = c[2] ? c[2](r) : r[c[0]];
           if (val == null || val === '' || val === '—' || val === '-') val = '<span class="ob-empty-val">-</span>';
           else if (!c[2]) val = esc(val);
-          var badgeCell = state.page === '/work-auth' && c[2] ? ' class="ob-wa-badge-cell"' : '';
-          return '<td' + badgeCell + '>' + val + '</td>';
+          var cls = (i >= leftCols ? 'ob-c' : '') + (state.page === '/work-auth' && c[2] ? ' ob-wa-badge-cell' : '');
+          return '<td' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + '>' + val + '</td>';
         }).join('') + '</tr>';
       }).join('');
     }
@@ -1502,7 +1521,18 @@
       '</div>' +
       '<div class="ob-wrap' + (state.page === '/work-auth' ? ' ob-work-auth-wrap' : '') + '"><table class="ob-table"><thead><tr>' + head + '</tr></thead><tbody>' +
       body + '</tbody></table></div>' +
-      '<div class="ob-pg"><span>' + rows.length + ' row(s)</span></div>';
+      '<div class="hrms-dir-pagination hrms-pg-split">' +
+        '<div class="hrms-pg-count">Showing ' + from + '\u2013' + to + ' of ' + total + ' records</div>' +
+        '<div class="hrms-dir-pagination-controls">' +
+          '<label class="hrms-dir-page-size"><select id="ob-psize" aria-label="Rows per page">' +
+            PAGE_SIZES.map(function (n) {
+              return '<option value="' + n + '"' + (state.pageSize === n ? ' selected' : '') + '>' + n + ' / page</option>';
+            }).join('') + '</select></label>' +
+          '<button type="button" class="hrms-dir-page-btn" id="ob-prev" aria-label="Previous page"' + (state.pg <= 1 ? ' disabled' : '') + '>Prev</button>' +
+          '<span class="hrms-dir-page-current" aria-current="page">' + state.pg + '</span>' +
+          '<button type="button" class="hrms-dir-page-btn" id="ob-next" aria-label="Next page"' + (state.pg >= pages ? ' disabled' : '') + '>Next</button>' +
+        '</div>' +
+      '</div>';
   }
 
   /* ── page: settings ───────────────────────────────────────────────────── */
@@ -1510,6 +1540,11 @@
     function rows(list) {
       return list.map(function (r) {
         return '<div class="ob-row"><span class="k">' + r[0] + '</span><span class="v">' + r[1] + '</span></div>';
+      }).join('');
+    }
+    function statusRows(list) {
+      return list.map(function (r) {
+        return '<div class="ob-row status-left"><span class="v">' + r[1] + '</span><span class="k">' + r[0] + '</span></div>';
       }).join('');
     }
 
@@ -1593,7 +1628,7 @@
             ? '<button class="ob-btn primary" id="ob-wat-edit" style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;font-size:12px;font-weight:700">✏️ Edit Types</button>'
             : '') +
         '</div>' +
-        rows(sections.map(function (s) {
+        statusRows(sections.map(function (s) {
           var n = (s.fields || []).length;
           return [esc(s.id), n ? n + ' field(s)' : 'no extra fields'];
         }));
@@ -1608,10 +1643,10 @@
 
     return '<div class="ob-grid2 ob-settings-grid">' + cfPanel + '</div>' +
       '<div class="ob-grid2 ob-settings-grid">' +
-      '<div class="ob-panel"><h3>Workflow Stages</h3>' + rows(STAGES.map(function (s, i) {
+      '<div class="ob-panel"><h3>Workflow Stages</h3>' + statusRows(STAGES.map(function (s, i) {
         return [(i + 1) + '. ' + s[1], badge(s[0], 'neutral')];
       })) + '</div>' +
-      '<div class="ob-panel"><h3>Document Rules</h3>' + rows([
+      '<div class="ob-panel"><h3>Document Rules</h3>' + statusRows([
         ['Mandatory', badge('SSN', 'err') + ' ' + badge('Driver License OR State ID', 'err')],
         ['Optional', badge('Visa', 'neutral') + ' ' + badge('I-94', 'neutral')],
         ['Allowed types', 'PDF, Word (DOC/DOCX), PNG, JPG'],
@@ -1620,7 +1655,7 @@
       ]) + '</div>' +
       '<div class="ob-panel" id="ob-wat-panel"><h3>Work Authorization Types</h3>' +
         '<div class="ob-skel" style="height:40px"></div></div>' +
-      '<div class="ob-panel"><h3>Your Permissions</h3>' + rows([
+      '<div class="ob-panel"><h3>Your Permissions</h3>' + statusRows([
         ['View', can('onboarding.view') ? badge('Yes', 'ok') : badge('No', 'err')],
         ['Create / Edit', can('onboarding.create') ? badge('Yes', 'ok') : badge('No', 'err')],
         ['Verify documents', can('onboarding.verify') ? badge('Yes', 'ok') : badge('No', 'err')],

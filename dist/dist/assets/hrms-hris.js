@@ -290,6 +290,9 @@
       '.hp-field input, .hp-field select, .hp-field textarea { background: var(--bg3, #f8fafc); border: 1px solid var(--border2, #e5e7eb); color: var(--text, #0f172a); padding: 8px 11px; border-radius: 8px; font: inherit; font-size: 13px; outline: none; }',
       '.hp-field input:focus, .hp-field select:focus, .hp-field textarea:focus { border-color: var(--accent, #4f8ef7); }',
       '.hp-field input:disabled, .hp-field select:disabled, .hp-field textarea:disabled { opacity: .55; cursor: not-allowed; }',
+      '#' + ID.modal + ' [data-hp="skills-picker"] .hlp-box, #' + ID.modal + ' [data-hp="skills-picker"] .hlp-box.open { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }',
+      '#' + ID.modal + ' [data-hp="skills-picker"] .hlp-search { transition: border-color .16s ease, box-shadow .16s ease; }',
+      '#' + ID.modal + ' [data-hp="skills-picker"] .hlp-search:hover:not(:disabled):not(:focus) { border-color: color-mix(in srgb, var(--accent, #4f8ef7) 55%, var(--border2, #c1c3c5)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4f8ef7) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent, #4f8ef7) 28%, transparent); }',
       '.hp-mf { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--border2, #e5e7eb); }',
       /* toast */
       '#' + ID.toast + ' { position: fixed; bottom: 24px; right: 24px; background: #065f46; color: #fff; padding: 12px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.3); z-index: 100001; }',
@@ -470,18 +473,28 @@
       R + ' .hp-tab .hp-ic{color:var(--text3,#64748b);}',
       R + ' .hp-tab.on .hp-ic{color:var(--accent,#4f8ef7);}',
       /* overview cards */
-      R + ' .hp-ov{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:18px;}',
+      R + ' .hp-ov{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;margin-bottom:18px;}',
       R + ' .hp-ov .hp-card{padding:0;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.06);}',
+      R + ' .hp-ov .hp-card-personal,' + R + ' .hp-ov .hp-card-education{grid-column:span 3;}',
+      R + ' .hp-ov .hp-card-employment,' + R + ' .hp-ov .hp-card-account,' + R + ' .hp-ov .hp-card-today{grid-column:span 2;}',
       R + ' .hp-ov .hp-ch{margin:0;padding:15px 18px;border-bottom:1px solid var(--border2,#e5e7eb);background:var(--bg3,#f8fafc);font-size:15px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--text,#0f172a);}',
-      R + ' .hp-ch-t{display:inline-flex;align-items:center;gap:10px;}',
+      R + ' .hp-ch-t{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;}',
       R + ' .hp-ch-t .hp-ic{color:var(--accent,#4f8ef7);}',
-      R + ' .hp-ch .hp-chlink{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--accent,#4f8ef7);cursor:pointer;text-decoration:none;}',
-      R + ' .hp-cb{padding:8px 18px 14px;}',
+      R + ' .hp-ch .hp-chlink{display:inline-flex;align-items:center;gap:5px;margin-left:8px;flex-shrink:0;font-size:13px;font-weight:600;color:var(--accent,#4f8ef7);cursor:pointer;text-decoration:none;}',
+      R + ' .hp-cb{padding:8px 12px 14px;}',
       R + ' .hp-ov .hp-card{transition:border-color .25s ease,box-shadow .25s ease;}',
       R + ' .hp-ov .hp-card:hover{border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.12),0 6px 16px rgba(59,130,246,.14);}',
       R + ' .hp-ov .hp-card:hover .hp-ch{background:#EFF6FF;}',
-      R + ' .hp-ov .hp-row{grid-template-columns:minmax(110px,40%) 1fr;padding:9px 10px;margin:0 -10px;font-size:13px;border-left:3px solid transparent;transition:background-color .2s ease,border-color .2s ease;}',
+      R + ' .hp-ov .hp-row{grid-template-columns:minmax(100px,36%) minmax(0,1fr);padding:9px 10px;margin:0 -10px;font-size:13px;border-left:3px solid transparent;transition:background-color .2s ease,border-color .2s ease;}',
+      R + ' .hp-ov .hp-row .hp-v{min-width:0;font-size:12px;white-space:normal;word-break:normal;overflow-wrap:anywhere;}',
+      R + ' .hp-ov .hp-row.hp-row-wrap .hp-v{overflow-wrap:break-word;}',
       R + ' .hp-ov .hp-row:hover{background:#EFF6FF;border-left-color:#3B82F6;border-bottom-color:#3B82F6;}',
+      R + ' .hp-ov .hp-card-today{display:flex;flex-direction:column;}',
+      R + ' .hp-ov .hp-card-today .hp-cb{display:flex;flex:1;flex-direction:column;}',
+      R + ' .hp-ov .hp-card-today .hp-today-empty{flex:1;}',
+      R + ' .hp-ov .hp-card-today .hp-ch{padding:11px 10px;font-size:13px;}',
+      R + ' .hp-ov .hp-card-today .hp-ch-t{gap:6px;}',
+      R + ' .hp-ov .hp-card-today .hp-chlink{margin-left:4px;gap:3px;font-size:11px;}',
       R + ' .hp-stack-payroll .hp-card{transition:border-color .2s ease;}',
       R + ' .hp-stack-payroll .hp-card:hover{border-color:#2563EB;}',
       R + ' .hp-card-documents{transition:border-color .2s ease;}',
@@ -494,8 +507,8 @@
       R + ' .hp-stack-access .hp-card:hover{border-color:#2563EB;}',
       R + ' .hp-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--success,#16a34a);margin-right:7px;vertical-align:middle;}',
       R + ' .hp-dot.off{background:var(--danger,#dc2626);}',
-      R + ' .hp-today-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:26px 10px;color:var(--text2,#475569);font-size:14px;}',
-      R + ' .hp-today-art{width:120px;height:100px;}',
+      R + ' .hp-today-empty{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;padding:12px 8px;color:var(--text2,#475569);font-size:12px;}',
+      R + ' .hp-today-art{width:56px;height:48px;flex:0 0 auto;}',
       /* team & reporting */
       R + ' .hp-org{padding:0;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.06);}',
       R + ' .hp-org .hp-ch{margin:0;padding:16px 20px;font-size:17px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--text,#0f172a);}',
@@ -545,10 +558,13 @@
       R + ' .hp-kid .hp-node{width:100%;}',
       R + ' .hp-more{justify-content:center;color:var(--accent,#4f8ef7);font-weight:700;font-size:13px;min-height:78px;}',
       R + ' .hp-org-empty{color:var(--text3,#64748b);font-size:13px;padding:18px 0 4px;}',
-      '@media (max-width:1280px){' + R + ' .hp-ov{grid-template-columns:repeat(2,minmax(0,1fr));}}',
+      '@media (max-width:1280px){' + R + ' .hp-ov{grid-template-columns:repeat(2,minmax(0,1fr));}' +
+        R + ' .hp-ov .hp-card-personal,' + R + ' .hp-ov .hp-card-education,' + R + ' .hp-ov .hp-card-employment,' +
+        R + ' .hp-ov .hp-card-account,' + R + ' .hp-ov .hp-card-today{grid-column:auto;}}',
       '@media (max-width:900px){' + R + ' .hp-org-body{grid-template-columns:1fr;}' + R + ' .hp-kids{flex-wrap:wrap;}' +
         R + ' .hp-kid::before,' + R + ' .hp-kid::after,' + R + ' .hp-kid .hp-kdot{display:none;}' + R + ' .hp-kid{min-width:200px;}}',
-      '@media (max-width:640px){' + R + ' .hp-ov{grid-template-columns:1fr;}' + R + ' .hp-who h2{font-size:24px;}' + R + ' .hp-av{width:72px;height:72px;font-size:24px;}' +
+      '@media (max-width:640px){' + R + ' .hp-ov{grid-template-columns:1fr;}' + R + ' .hp-ov .hp-row .hp-v{white-space:normal;}' +
+        R + ' .hp-who h2{font-size:24px;}' + R + ' .hp-av{width:72px;height:72px;font-size:24px;}' +
         R + ' .hp-head{flex-direction:column;align-items:flex-start;gap:12px;}' + R + ' .hp-who{min-width:0;width:100%;}' +
         R + ' .hp-sub a{word-break:break-all;}' + R + ' .hp-actions{width:100%;}' + R + ' .hp-actions .hp-edit{flex:1;justify-content:center;}' +
         R + ' .hp-kid{min-width:0;flex-basis:100%;max-width:none;}' +
@@ -639,7 +655,7 @@
   }
 
   /* ── Overview ───────────────────────────────────────────────────────────── */
-  function row(label, valueHtml) { return '<div class="hp-row"><span class="hp-k">' + esc(label) + '</span><span class="hp-v">' + valueHtml + '</span></div>'; }
+  function row(label, valueHtml, wrapValue) { return '<div class="hp-row' + (wrapValue ? ' hp-row-wrap' : '') + '"><span class="hp-k">' + esc(label) + '</span><span class="hp-v">' + valueHtml + '</span></div>'; }
   function personLink(c) {
     if (!c) return '<i class="hp-dash">—</i>';
     var inner = esc(c.name || c.email);
@@ -661,27 +677,30 @@
   function overviewHtml(d) {
     var p = d.person || {}, em = d.employment || {}, a = d.account, org = d.org || {}, t = d.today, sec = d.sections || {};
     var html = '<div class="hp-ov">';
-    html += '<div class="hp-card">' + cardHead('user', 'Personal Details', sec.canEditPersonal ? editLink() : '') + '<div class="hp-cb">' +
+    html += '<div class="hp-card hp-card-personal">' + cardHead('user', 'Personal Details', sec.canEditPersonal ? editLink() : '') + '<div class="hp-cb">' +
       row('Email', '<a class="hp-link" href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>') +
-      row('Phone', dash(p.phone)) + row('Alternate email', dash(p.altEmail)) +
-      row('Blood group', dash(p.bloodGroup)) + row('Address', dash(p.address)) + '</div></div>';
-    html += '<div class="hp-card">' + cardHead('brief', 'Employment', sec.canEditEmployment ? editLink() : '') + '<div class="hp-cb">' +
+      row('Phone', dash(p.phone)) + row('Alternate mobile', dash(p.altPhone)) + row('Alternate email', dash(p.altEmail)) +
+      row('Blood group', dash(p.bloodGroup)) + row('Address', dash(p.address), true) + '</div></div>';
+    html += '<div class="hp-card hp-card-education">' + cardHead('user', 'Education Details', sec.canEditPersonal ? editLink() : '') + '<div class="hp-cb">' +
+      row('Technical skills', dash(p.technicalSkills)) + row('Degree', dash(p.educationDegree)) +
+      row('Experience', dash(p.experience)) + '</div></div>';
+    html += '<div class="hp-card hp-card-employment">' + cardHead('brief', 'Employment', sec.canEditEmployment ? editLink() : '') + '<div class="hp-cb">' +
       row('Employee ID', dash(p.employeeId)) + row('Department', dash(em.department)) + row('Designation', dash(em.designation)) +
       row('Level', dash(em.level)) + row('Type', dash(em.employmentType)) + row('Location', dash(em.location)) +
       row('Start date', dash(fmtDate(em.startDate))) +
       row('Manager', org.manager ? personLink(org.manager) + (org.manager.unlinked ? ' <span class="badge orange" title="Typed name, not linked to an employee record">unlinked</span>' : '') : dash(em.manager)) +
       (sec.payroll ? row('Annual CTC', em.annualCtc ? money(em.annualCtc) : dash('')) : '') + '</div></div>';
     if (a) {
-      html += '<div class="hp-card">' + cardHead('shield', 'Account & Access') + '<div class="hp-cb">' +
+      html += '<div class="hp-card hp-card-account">' + cardHead('shield', 'Account & Access') + '<div class="hp-cb">' +
         row('Role', dash(a.role)) +
         row('Status', '<span class="hp-dot' + (a.status === 'active' ? '' : ' off') + '"></span>' + esc(a.status ? a.status.charAt(0).toUpperCase() + a.status.slice(1) : '—')) +
         row('Sign-in', dash(a.authProvider)) + row('Company', dash(a.company)) + row('Created', dash(fmtDate(a.createdAt))) + '</div></div>';
     } else {
-      html += '<div class="hp-card">' + cardHead('shield', 'Account & Access') + '<div class="hp-cb"><div class="hp-empty" style="padding:18px 0">' +
+      html += '<div class="hp-card hp-card-account">' + cardHead('shield', 'Account & Access') + '<div class="hp-cb"><div class="hp-empty" style="padding:18px 0">' +
         (p.accountStatus === 'none' ? 'No login account yet. Activating this person from Onboarding, or adding them in Settings &rsaquo; User Access, creates one.' : 'Account details are visible to HR and admins.') +
         '</div></div></div>';
     }
-    html += '<div class="hp-card">' + cardHead('cal', 'Today', sec.attendance ? '<a class="hp-chlink" data-act="tab" data-tab="checkin">Check-in details ' + icon('arrow', 14) + '</a>' : '') + '<div class="hp-cb">' +
+    html += '<div class="hp-card hp-card-today">' + cardHead('cal', 'Today', sec.attendance ? '<a class="hp-chlink" data-act="tab" data-tab="checkin">Check-in details ' + icon('arrow', 14) + '</a>' : '') + '<div class="hp-cb">' +
       (t ? row('Status', '<span class="hp-dot' + (t.status === 'absent' ? ' off' : '') + '"></span>' + esc(t.status || '') + (t.isWfh ? ' · WFH' : '')) +
            row('Check in', dash(t.checkIn)) + row('Check out', dash(t.checkOut))
          : '<div class="hp-today-empty">' + TODAY_ART + '<span>No attendance record for today.</span></div>') + '</div></div>';
@@ -1067,6 +1086,7 @@
 
   /* ── Edit modal ─────────────────────────────────────────────────────────── */
   var LEVELS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8'];
+  var DEGREE_OPTIONS = ['Diploma', 'B.Tech', 'B.E.', 'B.Arch', 'B.Sc.', 'BCA', 'B.Com', 'BA', 'BBA', 'B.Pharm', 'MBBS', 'LLB', 'M.Tech', 'M.E.', 'M.Sc.', 'MCA', 'M.Com', 'MA', 'MBA', 'M.Pharm', 'MD/MS', 'PhD', 'Other'];
   var EMP_TYPES = ['Full-time', 'Part-time', 'Contract', 'Intern', 'Consultant'];
 
   function closeModal() { var m = document.getElementById(ID.modal); if (m) m.remove(); state.saving = false; state.editPic = undefined; }
@@ -1106,7 +1126,9 @@
       } else if (opts.options) {
         var list = opts.options.slice();
         if (value && list.indexOf(value) === -1) list.unshift(value);
-        inner = '<select name="' + name + '"' + dis + '>' + list.map(function (o) { return '<option value="' + esc(o) + '"' + (o === value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+        inner = '<select name="' + name + '"' + dis + '>' +
+          (opts.placeholder ? '<option value=""' + (!value ? ' selected' : '') + '>' + esc(opts.placeholder) + '</option>' : '') +
+          list.map(function (o) { return '<option value="' + esc(o) + '"' + (o === value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
       } else {
         inner = '<input type="' + (opts.type || 'text') + '" name="' + name + '" value="' + esc(value) + '"' + dis + (opts.step ? ' step="' + opts.step + '"' : '') + '>';
       }
@@ -1126,8 +1148,14 @@
           field('firstName', 'First name', p.firstName || '', { disabled: !canP }) +
           field('lastName', 'Last name', p.lastName || '', { disabled: !canP }) +
           field('phone', 'Phone', p.phone || '', { disabled: !canP }) +
+          field('altPhone', 'Alternate mobile number', p.altPhone || '', { type: 'tel', disabled: !canP }) +
           field('altEmail', 'Alternate email', p.altEmail || '', { type: 'email', disabled: !canP }) +
           field('bloodGroup', 'Blood group', p.bloodGroup || '', { disabled: !canP }) +
+          field('educationDegree', 'Degree', p.educationDegree || '', { options: DEGREE_OPTIONS, placeholder: 'Select degree', disabled: !canP }) +
+          field('experience', 'Experience', p.experience || '', { disabled: !canP }) +
+          '<div class="hp-field wide"><label>Technical skills</label>' +
+            '<input type="hidden" name="technicalSkills" data-hp="skills-value" value="' + esc(p.technicalSkills || '') + '">' +
+            '<div data-hp="skills-picker"></div></div>' +
           field('address', 'Address', p.address || '', { type: 'textarea', wide: true, disabled: !canP }) +
         '</div></div>' +
         (d.isSelf ? '<div class="hp-ws-s" style="padding:10px 12px;border:1px dashed var(--border2,#e5e7eb);border-radius:8px;color:var(--text2,#475569);font-size:12.5px">' +
@@ -1151,6 +1179,26 @@
     '</div></div>';
     document.body.insertAdjacentHTML('beforeend', html);
     var modal = document.getElementById(ID.modal);
+    var skillsValue = modal.querySelector('[data-hp="skills-value"]');
+    var skillsPicker = modal.querySelector('[data-hp="skills-picker"]');
+    if (skillsValue && skillsPicker) {
+      if (!canP) {
+        skillsPicker.textContent = skillsValue.value || 'No skills selected';
+        skillsValue.disabled = true;
+      } else if (window.HRMSLocations && window.HRMSTechnologies) {
+        window.HRMSLocations.mount(skillsPicker, {
+          options: window.HRMSTechnologies.options(),
+          values: skillsValue.value,
+          input: skillsValue,
+          placeholder: 'Search and select technical skills…',
+          allowCustom: true,
+          noun: 'skill'
+        });
+      } else {
+        skillsPicker.textContent = 'The skills selector is unavailable. Reload the page to edit technical skills.';
+        skillsValue.disabled = true;
+      }
+    }
     var picInput = modal.querySelector('[data-m="pic-file"]');
     if (picInput) picInput.addEventListener('change', function () {
       readPhoto(picInput.files && picInput.files[0], function (url) {
@@ -1219,8 +1267,9 @@
     if (state.saving) return;
     var d = state.data, p = d.person || {}, em = d.employment || {};
     var orig = Object.assign({}, em, {
-      firstName: p.firstName, lastName: p.lastName, phone: p.phone, altEmail: p.altEmail,
-      bloodGroup: p.bloodGroup, address: p.address, employeeId: p.employeeId
+      firstName: p.firstName, lastName: p.lastName, phone: p.phone, altPhone: p.altPhone, altEmail: p.altEmail,
+      bloodGroup: p.bloodGroup, technicalSkills: p.technicalSkills, educationDegree: p.educationDegree, experience: p.experience,
+      address: p.address, employeeId: p.employeeId
     });
     var body = {};
     modal.querySelectorAll('[name]').forEach(function (inp) {

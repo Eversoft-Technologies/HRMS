@@ -127,6 +127,8 @@
       '.as-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
       '.as-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}',
       '@media (max-width:640px){.as-grid2,.as-grid3{grid-template-columns:1fr}.as-drawer{padding:16px}.as-kpi b{font-size:18px}}',
+      '.as-mt-wrap,.as-xrow{display:none}.as-mtr{cursor:pointer}',
+      '@media (max-width:768px){.as-cards{display:none!important}.as-mt-wrap{display:block}.as-xrow.open{display:table-row}.as-xrow td{background:var(--bg3)}.as-table.as-mt{min-width:0!important}.as-table.as-sm{min-width:0!important}.as-table.as-sm th,.as-table.as-sm td{padding:8px 3px!important;font-size:11px!important;letter-spacing:.2px}}',
       '.as-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}',
       '.as-pick{border:1px solid var(--border2);border-radius:8px;max-height:200px;overflow:auto;margin-top:6px}',
       '.as-pick button{display:block;width:100%;text-align:left;background:none;border:none;border-bottom:1px solid var(--border);padding:8px 10px;color:var(--text);cursor:pointer;font-family:inherit;font-size:12.5px}',
@@ -455,6 +457,28 @@
 
   function kv(label, v) { return v === null || v === undefined || v === '' ? '' : '<div class="as-kv"><span>' + esc(label) + '</span><span>' + v + '</span></div>'; }
 
+  /* Phones: the same assets as a table (tap a row for the details and buttons). */
+  function myAssetsTable(held) {
+    return '<div class="as-mt-wrap"><div class="as-wrap"><table class="as-table as-mt" data-mpg="myassets"><thead><tr><th>Asset</th><th>Status</th></tr></thead><tbody>' +
+      held.map(function (r) {
+        var a = r.asset;
+        return '<tr class="as-mtr"><td><b>' + esc(a.label) + '</b><div class="as-muted as-small">' + esc(a.assetTag) + ' · ' + esc(catLabelMine(a.category)) + '</div></td>' +
+          '<td>' + (r.acknowledgedAt ? badge('Received', 'as-c-success') : badge('Confirm', 'as-c-warn')) + '</td></tr>' +
+          '<tr data-xrow class="as-xrow"><td colspan="2">' +
+          kv('Make / model', esc([a.make, a.model].filter(Boolean).join(' '))) + kv('Serial number', esc(a.serialNumber)) +
+          kv('Issued', esc(fmtDate(r.assignedAt))) + kv('Due back', r.expectedReturn ? esc(fmtDate(r.expectedReturn)) : '') +
+          kv(a.category === 'license' ? 'Licence expiry' : 'Warranty until', esc(fmtDate(a.category === 'license' ? a.licenseExpiry : a.warrantyUntil) === '—' ? '' : fmtDate(a.category === 'license' ? a.licenseExpiry : a.warrantyUntil))) +
+          '<div class="as-foot">' + (r.acknowledgedAt ? '' : '<button class="btn-primary btn-sm" data-ack="' + r.id + '">I received it</button>') +
+          '<button class="as-btn" data-rep="' + r.id + '" data-label="' + esc(a.label + ' (' + a.assetTag + ')') + '">Report an issue</button></div></td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var tr = e.target.closest ? e.target.closest('tr.as-mtr') : null;
+    if (!tr || e.target.closest('button')) return;
+    var nx = tr.nextElementSibling;
+    if (nx && nx.hasAttribute('data-xrow')) nx.classList.toggle('open');
+  });
+
   function renderDrawer(panel, a) {
     var mg = canManage(), lic = a.category === 'license';
     var canAssign = mg && (lic ? (a.status === 'in_stock' || a.status === 'assigned') && a.seatsUsed < (a.licenseSeats || 1) : a.status === 'in_stock');
@@ -718,12 +742,13 @@
             kv(a.category === 'license' ? 'Licence expiry' : 'Warranty until', esc(fmtDate(a.category === 'license' ? a.licenseExpiry : a.warrantyUntil) === '—' ? '' : fmtDate(a.category === 'license' ? a.licenseExpiry : a.warrantyUntil))) + '</div>' +
             '<div class="as-foot">' + (r.acknowledgedAt ? '' : '<button class="btn-primary btn-sm" data-ack="' + r.id + '">I received it</button>') +
             '<button class="as-btn" data-rep="' + r.id + '" data-label="' + esc(a.label + ' (' + a.assetTag + ')') + '">Report an issue</button></div></div>';
-        }).join('') + '</div>' : '<div class="card as-empty">No assets are issued to you right now.</div>') +
-        (past.length ? '<div class="card" style="padding:16px;margin-top:16px"><h3 style="margin:0 0 10px;font-size:14px">Returned in the last year</h3><div class="as-wrap"><table class="as-table"><thead><tr><th>Asset</th><th>Issued</th><th>Closed</th><th>Status</th></tr></thead><tbody>' +
+        }).join('') + '</div>' + myAssetsTable(held) : '<div class="card as-empty">No assets are issued to you right now.</div>') +
+        (past.length ? '<div class="card" style="padding:16px;margin-top:16px"><h3 style="margin:0 0 10px;font-size:14px">Returned in the last year</h3><div class="as-wrap"><table class="as-table as-sm" data-mpg="assetspast"><thead><tr><th>Asset</th><th>Issued</th><th>Closed</th><th>Status</th></tr></thead><tbody>' +
           past.map(function (r) {
             return '<tr><td><b>' + esc(r.asset.label) + '</b> <span class="as-tag">' + esc(r.asset.assetTag) + '</span></td><td>' + esc(fmtDate(r.assignedAt)) + '</td><td>' + esc(fmtDate(r.returnedAt)) + '</td><td>' + statusBadge(r.status) +
               (r.recoveryAmount ? ' <span class="as-muted as-small">recovery ' + esc(money(r.recoveryAmount)) + '</span>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div></div>' : '') + '</div>';
+      if (window.HRMSMPager) window.HRMSMPager.apply(root);
       root.querySelectorAll('[data-ack]').forEach(function (b) {
         b.addEventListener('click', function () {
           setBusy(b, true);
