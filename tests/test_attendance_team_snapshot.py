@@ -87,6 +87,19 @@ class TeamSnapshotTests(TestCase):
         order = [r['status'] for r in self._get()]
         self.assertEqual(order, sorted(order, key=lambda s: {'In Office': 0, 'Remote': 1, 'In Break': 2, 'Offline': 3, 'Absent': 4}.get(s, 9)))
 
+    def test_latest_checkout_event_marks_employee_offline_when_attendance_row_is_stale(self):
+        now = local_now()
+        AttendanceEvent.objects.create(
+            email='user100@example.com', employee_name='User 100', date=now.date(),
+            event='check-out', location='HQ', at=now,
+        )
+        views._team_snapshot_reset()
+
+        rows = {r['email']: r for r in self._get()}
+
+        self.assertEqual(rows['user100@example.com']['status'], 'Offline')
+        self.assertEqual(rows['user100@example.com']['since'], now.strftime('%I:%M %p'))
+
     def test_yesterdays_day_shift_session_keeps_running_until_the_next_window_opens(self):
         # Nothing checks anyone out by itself: a day-shift session left open
         # past midnight is still "In Office" (overtime keeps counting) …

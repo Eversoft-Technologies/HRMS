@@ -6578,6 +6578,9 @@ def _team_status(event, att):
     WFH / remote day reads Remote whatever the check-in event said, unless the
     person has since switched back to the office. Checked-out or no-show
     employees are Absent."""
+    if (event is not None and event.event in CHECKOUT_EVENTS
+            and (att is None or not att.check_in or event.at >= att.check_in)):
+        return 'Offline', event.at
     if att is None or not att.check_in:
         return 'Absent', None
     if not _is_checked_in(att):
