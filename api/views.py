@@ -3792,7 +3792,7 @@ def attendance(request):
         for i, r in enumerate(rows):
             if not r.check_in and not r.check_out:
                 data[i]['noCheckIn'] = True
-                if (data[i].get('status') or '') in ('present', 'late', ''):
+                if r.date != today and (data[i].get('status') or '') in ('present', 'late', ''):
                     data[i]['status'] = 'absent'
         # Such a row has no name (it is only filled in by a successful check-in):
         # show the person's name rather than their email.
@@ -3872,7 +3872,14 @@ def attendance(request):
 
         shift_by_email = {}
         if synth_start <= today <= synth_end and today.weekday() in working_days:
-            shift_by_email = _shift_starts(user_emails, today)
+            shift_emails = set(user_emails)
+            shift_emails.update(norm_email(row.email) for row in rows if row.date == today)
+            shift_by_email = _shift_starts(shift_emails, today)
+            for i, row in enumerate(rows):
+                if row.date == today and not row.check_in and not row.check_out and data[i].get('status') != 'leave':
+                    data[i]['status'] = _no_checkin_status_for_shift(
+                        shift_by_email.get(norm_email(row.email)), today, now,
+                    )
         for user in users:
             user_email = norm_email(user.email)
             if not user_email:
@@ -6576,8 +6583,11 @@ def _team_status(event, att):
     explicit presence choice (STATUS picker / break) wins; otherwise we fall
     back to the location implied by the latest activity event. An approved
     WFH / remote day reads Remote whatever the check-in event said, unless the
-    person has since switched back to the office. Checked-out or no-show
-    employees are Absent."""
+    person has since switched back to the office. A checkout event closes the
+    session even if the attendance row has not yet reflected its checkout."""
+    if (event is not None and event.event in ('check-out', 'auto-checkout-departure')
+            and (att is None or not att.check_in or event.at >= att.check_in)):
+        return 'Offline', event.at
     if att is None or not att.check_in:
         return 'Absent', None
     if not _is_checked_in(att):
