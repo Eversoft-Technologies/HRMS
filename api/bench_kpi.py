@@ -357,7 +357,7 @@ def bench_kpis(request):
             'experience': _ordered(exp_c, exp_labels),
             'benchAge': _ordered(bench_c, bench_labels),
             'regions': [{'name': k, 'count': v} for k, v in region_c.most_common()],
-            'weekday': [{'name': day_names[i], 'count': weekdays.get(i, 0)} for i in range(5)],  # Mon-Fri only
+            'weekday': [{'name': day_names[i], 'count': weekdays.get(i, 0)} for i in range(7)],
         },
         'trend': trend,
         'monthly': monthly,

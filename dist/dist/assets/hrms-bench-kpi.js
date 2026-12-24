@@ -814,6 +814,7 @@
       barChart('bkpi-ch-vendors', ch.vendors || [], { horizontal: true, label: 'Submissions' });
       barChart('bkpi-ch-tech', ch.technologies || [], { horizontal: true, label: 'Submissions' });
       rateBar('bkpi-ch-techwin', ch.techWinRate || [], '#a855f7');
+      barChart('bkpi-ch-rate', ch.rateBuckets || [], { label: 'Submissions', colorOf: function () { return '#06b6d4'; } });
       doughnut('bkpi-ch-work', ch.workTypes || []);
       barChart('bkpi-ch-avgrate', (ch.avgRateByWork || []).map(function (r) { return { name: r.name, count: r.avg }; }),
         { label: 'Avg $/hr', colorOf: function () { return '#ec4899'; } });
@@ -1091,7 +1092,10 @@
         chartBox('bkpi-ch-techwin', 'Placement Rate by Technology', 'Which skills get placed, not just submitted') +
         chartBox('bkpi-ch-work', 'Work Type') +
       '</div>' +
-      chartBox('bkpi-ch-avgrate', 'Average Rate by Work Type', 'Average quoted $/hr');
+      '<div class="kpi-two">' +
+        chartBox('bkpi-ch-rate', 'Hourly Rate Distribution', 'Submissions by quoted $/hr') +
+        chartBox('bkpi-ch-avgrate', 'Average Rate by Work Type', 'Average quoted $/hr') +
+      '</div>';
   }
 
   function renderRoster(d) {
