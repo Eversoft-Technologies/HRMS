@@ -389,10 +389,12 @@ class UserProfile(models.Model):
     first_name = models.CharField(max_length=120, default='', blank=True)
     last_name = models.CharField(max_length=120, default='', blank=True)
     phone = models.CharField(max_length=40, default='', blank=True)
+    alt_phone = models.CharField(max_length=40, default='', blank=True)
     alt_email = models.CharField(max_length=255, default='', blank=True)
     blood_group = models.CharField(max_length=10, default='', blank=True)
     technical_skills = models.TextField(default='', blank=True)
     education_degree = models.TextField(default='', blank=True)
+    experience = models.CharField(max_length=80, default='', blank=True)
     department = models.CharField(max_length=120, default='', blank=True)
     designation = models.CharField(max_length=120, default='', blank=True)
     manager = models.CharField(max_length=255, default='', blank=True)
@@ -3296,12 +3298,12 @@ class AttendancePolicyProfile(models.Model):
 
     # Hours & day-status thresholds (worked = active minutes, breaks excluded)
     use_shift_hours = models.BooleanField(default=False)  # full day = shift length - break
-    full_day_minutes = models.PositiveIntegerField(default=480)
-    half_day_minutes = models.PositiveIntegerField(default=270)   # below this = absent
+    full_day_minutes = models.PositiveIntegerField(default=271)   # over 4h30 of worked time = full day
+    half_day_minutes = models.PositiveIntegerField(default=240)   # below 4h = absent
     # Punctuality
     grace_checkin_minutes = models.PositiveIntegerField(default=15)
     grace_early_out_minutes = models.PositiveIntegerField(default=10)
-    late_half_day_after_minutes = models.PositiveIntegerField(default=0)  # 0 = off; later than this = half-day
+    late_half_day_after_minutes = models.PositiveIntegerField(default=0)  # Legacy reporting threshold; does not change day status
     # Penalties
     free_lates_per_month = models.PositiveIntegerField(default=3)
     count_early_outs = models.BooleanField(default=False)

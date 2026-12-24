@@ -43,6 +43,14 @@ class LiveHistoryTests(TestCase):
         self.assertEqual((a['workedMinutes'], a['breakMinutes'], a['overtimeMinutes']), (300, 0, 0))
         self.assertTrue(a['live'])
 
+    def test_open_late_session_stays_labeled_late_in_attendance_history(self):
+        self.open_row('late@x.com', datetime.combine(TODAY, time(9, 30)), late_minutes=30)
+        r = Client(HTTP_X_USER_EMAIL='hr@x.com').get('/api/attendance/history', {
+            'email': 'late@x.com', 'from': TODAY.isoformat(), 'to': TODAY.isoformat(),
+        })
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()['results'][0]['status'], 'late')
+
     def test_finished_break_is_taken_off_and_counted(self):
         ci = datetime.combine(TODAY, time(9, 0))
         self.open_row('b@x.com', ci, break_minutes=30)

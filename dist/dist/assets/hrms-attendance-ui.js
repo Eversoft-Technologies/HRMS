@@ -5,7 +5,7 @@
  * one file (merged from the former hrms-attendance-monitoring.js and
  * hrms-attendance-presence-chart.js — same page, same anchor-by-heading-text
  * technique, so they live together now). Two independent, self-guarded IIFEs
- * below, unchanged in behavior from their original separate files:
+ * below:
  *
  *   1. Attendance Monitoring — Requires Attention, Attendance History,
  *      Attendance % & Rates, Leave Analytics, Today's Attendance, and the
@@ -14,8 +14,8 @@
  *      same Attendance History UI, scoped to that employee.
  *
  *   2. Live Team Presence bar chart — turns the "Live Team Presence" status
- *      counts into an animated bar chart, reading the counts straight off
- *      what React already rendered (no separate API call).
+ *      counts into an animated chart using the shared team-presence snapshot,
+ *      so each person is counted in exactly one category.
  *
  * The page itself is rendered by the pre-built React bundle
  * (dist/dist/assets/index-*.js); its source is not in this repository, so —
@@ -74,18 +74,38 @@
   function todayStr() { return ymd(new Date()); }
   /* The same status options as the employee profile's Attendance History chips. */
   var STATUS_OPTS = [['present', 'Present'], ['late', 'Late'], ['half-day', 'Half-day'], ['absent', 'Absent'],
+                     ['pending', 'Not checked in'], ['leave', 'Leave'],
                      ['working', 'Working'], ['weekend', 'Weekly off']];
-  var STATUS_LABEL = { 'present': 'Present', 'late': 'Late', 'half-day': 'Half-day', 'absent': 'Absent', 'working': 'Working', 'weekend': 'Weekly off' };
-  // A record's status as the user reads it: checked in today and not out yet = Working;
-  // a weekend day with no check-in = Weekly off; otherwise the stored status.
-  function effStatus(r) {
+  var STATUS_LABEL = { 'present': 'Present', 'late': 'Late', 'half-day': 'Half-day', 'absent': 'Absent',
+                       'pending': 'Not checked in', 'leave': 'Leave',
+                       'working': 'Present', 'weekend': 'Weekly off' };
+  // Attendance history reflects the recorded outcome; today's live card uses
+  // Working internally for an active, on-time check-in and displays it as Present.
+  function recordStatus(r) {
     var st = String((r && r.status) || '').toLowerCase().replace(/^half[\s_]?day$/, 'half-day');
     var d = r && r.date ? new Date(r.date + 'T00:00:00') : null;
-    if (r && r.checkInTime && !r.checkOutTime && r.date === todayStr()) return 'working';
     if (d && (d.getDay() === 0 || d.getDay() === 6) && !(r && r.checkInTime) && (!st || st === 'absent')) return 'weekend';
     return st || 'present';
   }
-  function statusLabel(r) { var k = effStatus(r); return STATUS_LABEL[k] || (r && r.status) || '--'; }
+  function isActivelyWorking(r) {
+    return !!(r && r.checkInTime && !r.checkOutTime && r.date === todayStr());
+  }
+  function effStatus(r) {
+    var st = String((r && r.status) || '').toLowerCase();
+    if (isActivelyWorking(r)) {
+      return st === 'late' || Number(r.lateMinutes) > 0 ? 'late' : 'working';
+    }
+    return recordStatus(r);
+  }
+  function isPresentOrLate(r, live) {
+    var st = live ? effStatus(r) : recordStatus(r);
+    return st === 'working' || st === 'present' || st === 'late';
+  }
+  function statusLabel(r, live) {
+    var k = live ? effStatus(r) : recordStatus(r);
+    if (k === 'leave') return 'Leave';
+    return STATUS_LABEL[k] || (r && r.status) || '--';
+  }
   function statusSelectHtml(cur) {
     return '<select class="hram-status"><option value="all">All statuses</option>' +
       STATUS_OPTS.map(function (o) { return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
@@ -382,7 +402,8 @@
 
     function filtered() {
       return rows.filter(function (r) {
-        if (statusFilter !== 'all' && effStatus(r) !== statusFilter) return false;
+        if (statusFilter === 'working' && !isPresentOrLate(r, false)) return false;
+        if (statusFilter !== 'all' && statusFilter !== 'working' && recordStatus(r) !== statusFilter) return false;
         if (search) {
           var q = search.toLowerCase();
           // Search matches employee, email, status, location and date — not
@@ -454,8 +475,9 @@
                 '</div></td>' +
                 '<td>' + esc(r.date) + '</td><td>' + dayShort(r.date) + '</td>' +
                 '<td>' + esc(fmtTime(r.checkInTime)) + '</td>' + pendingCells(r) +
-                '<td class="hram-status-cell"><span class="hram-status-badge ' + esc((r.status || '').toLowerCase()) + '">' + esc(r.status || '--') + '</span></td>' +
-                '<td>' + (r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')) + '</td>' +
+                '<td class="hram-status-cell"><span class="hram-status-badge ' + esc(recordStatus(r)) + '">' + esc(statusLabel(r)) + '</span>' +
+                  (r.leaveStatus === 'Pending' ? '<br><span class="hram-muted">Leave pending</span>' : '') + '</td>' +
+                '<td>' + (r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')) + '</td><td>' + esc(r.detail || '') + '</td>' +
                 '</tr>';
             }).join('') +
             '</tbody></table></div>' +
@@ -641,10 +663,11 @@
 
     function filtered() {
       return rows.filter(function (r) {
-        if (statusFilter !== 'all' && (r.status || '').toLowerCase() !== statusFilter) return false;
+        if (statusFilter === 'working' && !isPresentOrLate(r, true)) return false;
+        if (statusFilter !== 'all' && statusFilter !== 'working' && effStatus(r) !== statusFilter) return false;
         if (search) {
           var q = search.toLowerCase();
-          var hay = [r.employee, r.email, r.status].filter(Boolean).join(' ').toLowerCase();
+          var hay = [r.employee, r.email, r.status, statusLabel(r, true)].filter(Boolean).join(' ').toLowerCase();
           if (hay.indexOf(q) === -1) return false;
         }
         return true;
@@ -681,7 +704,8 @@
                 '<span class="hram-ta-email">' + esc(r.email || '--') + '</span>' +
               '</div>' +
               '<div class="hram-ta-meta">' +
-                '<span class="hram-status-badge ' + esc((r.status || '').toLowerCase()) + '">' + esc(r.status || '--') + '</span>' +
+                '<span class="hram-status-badge ' + esc(effStatus(r)) + '">' + esc(statusLabel(r, true)) + '</span>' +
+                (r.leaveStatus === 'Pending' ? '<span class="hram-muted">Leave pending</span>' : '') +
                 '<span class="hram-muted">' + esc(r.checkInTime || '--') + ' → ' + esc(r.checkOutTime || '--') + '</span>' +
               '</div>' +
               '</div>';
@@ -705,7 +729,10 @@
       '<select class="hram-ta-status">' +
         '<option value="all">All statuses</option>' +
         '<option value="present">Present</option>' +
+        '<option value="working">Working</option>' +
         '<option value="late">Late</option>' +
+        '<option value="pending">Not checked in</option>' +
+        '<option value="leave">Leave</option>' +
         '<option value="absent">Absent</option>' +
       '</select>';
     controls.querySelector('.hram-ta-search').addEventListener('input', function (e) { search = e.target.value; page = 0; renderBody(); });
@@ -1026,7 +1053,9 @@
       '.hram-status-badge{display:inline-block;padding:3px 8px;border-radius:4px;font-weight:600;font-size:10px;text-transform:capitalize;background:var(--bg3,#f3f4f6);color:var(--text2,#374151)}' +
       '.hram-status-badge.late{background:#fef3c7;color:#92400e}' +
       '.hram-status-badge.present{background:#dcfce7;color:#166534}' +
+      '.hram-status-badge.working{background:#dcfce7;color:#166534}' +
       '.hram-status-badge.absent{background:#fee2e2;color:#991b1b}' +
+      '.hram-status-badge.leave{background:#fae8ff;color:#a21caf}' +
       '.hram-table td.hram-status-cell{text-align:center;vertical-align:middle}' +
       '.hram-status-cell{text-align:center!important;line-height:52px!important;overflow:hidden!important}' +
       '.hram-status-cell .hram-status-badge{display:inline-flex;align-items:center;justify-content:center;width:84px;height:24px;padding:0 6px;font-size:11px;box-sizing:border-box;line-height:24px;vertical-align:middle}' +
@@ -1143,7 +1172,8 @@
 
     function filtered() {
       return rows.filter(function (r) {
-        if (statusFilter !== 'all' && effStatus(r) !== statusFilter) return false;
+        if (statusFilter === 'working' && !isPresentOrLate(r, false)) return false;
+        if (statusFilter !== 'all' && statusFilter !== 'working' && recordStatus(r) !== statusFilter) return false;
         return true;
       });
     }
@@ -1195,13 +1225,13 @@
           (!list.length ? '<div class="hram-empty">No attendance records for this range.</div>' :
             '<div class="hram-table-wrap"><table class="hram-table hram-tc"><thead><tr>' +
               '<th>Date</th><th>Day</th><th>Check In</th><th>Check Out</th><th>Working</th>' +
-              '<th>Break</th><th>OT</th><th class="hram-th-status">Status</th><th>Mode</th>' +
+              '<th>Break</th><th>OT</th><th class="hram-th-status">Status</th><th>Mode</th><th>Details</th>' +
             '</tr></thead><tbody>' +
             list.slice(hp.start(list), hp.start(list) + histSize).map(function (r) {
               return '<tr>' +
                 '<td class="hram-strong">' + esc(r.date) + '</td><td>' + dayShort(r.date) + '</td>' +
                 '<td>' + esc(fmtTime(r.checkInTime)) + '</td>' + pendingCells(r) +
-                '<td class="hram-status-cell"><span class="hram-status-badge ' + esc(effStatus(r)) + '">' + esc(statusLabel(r)) + '</span></td>' +
+                '<td class="hram-status-cell"><span class="hram-status-badge ' + esc(recordStatus(r)) + '">' + esc(statusLabel(r)) + '</span></td>' +
                 '<td>' + (r.noCheckIn ? '--' : (r.isWfh ? 'WFH' : 'Office')) + '</td>' +
                 '</tr>';
             }).join('') +
@@ -1227,9 +1257,26 @@
 
     function load() {
       loaded = false; render();
-      api('/api/attendance?email=' + encodeURIComponent(email) + '&from=' + rangeFrom() + '&to=' + rangeTo())
+      api('/api/attendance/history?email=' + encodeURIComponent(email) + '&from=' + rangeFrom() +
+          '&to=' + rangeTo() + '&pageSize=100')
         .then(function (data) {
-          rows = (Array.isArray(data) ? data : []).sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
+          rows = (data && Array.isArray(data.results) ? data.results : []).map(function (r) {
+            return {
+              date: r.date,
+              checkInTime: r.checkIn || '',
+              checkOutTime: r.checkOut || '',
+              workedMinutes: r.workedMinutes || 0,
+              breakMinutes: r.breakMinutes || 0,
+              overtimeMinutes: r.overtimeMinutes || 0,
+              lateMinutes: r.lateMinutes || 0,
+              isWfh: r.mode === 'wfh',
+              status: r.status,
+              noCheckIn: !r.checkIn,
+              leaveStatus: r.leaveStatus || '',
+              leaveType: r.leaveType || '',
+              detail: r.detail || '',
+            };
+          }).sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
           loaded = true; render();
         })
         .catch(function (e) { console.error('[hrms-attendance-ui]', e); rows = []; loaded = true; render(); });
@@ -1323,10 +1370,8 @@
  *    Attendance, Monthly Summary, the personal "My Attendance" view) is
  *    left completely alone — see part 1 above for that.
  *
- *    We deliberately do NOT fetch the counts from an API: the exact endpoint
- *    backing this bundled page is unknown (its source is lost), and reading
- *    the numbers React already rendered guarantees the chart can never
- *    disagree with the rest of the page.
+ *    All five counts come from the shared team-presence snapshot so each
+ *    employee is represented in one category only.
  * ==========================================================================*/
 (function () {
   'use strict';
@@ -1338,7 +1383,8 @@
     'In Office': 'var(--success,#16a34a)',
     'Remote': 'var(--accent,#2563eb)',
     'On Break': 'var(--warn,#d97706)',
-    'Absent': 'var(--danger,#dc2626)'
+    'Absent': 'var(--danger,#dc2626)',
+    'Leave': '#a21caf'
   };
   var CHART_ID = 'hrms-presence-chart';
   var HIDDEN_FLAG = 'hrmsPresenceOrigHidden';
@@ -1373,10 +1419,9 @@
     return out;
   }
 
-  /* Read the 4 status counts straight off the rendered DOM: walk the card's
-     leaf elements in document order, and for each label leaf take the first
-     following leaf (before the next label) whose text is a bare integer —
-     that's the count pill next to it, regardless of what markup wraps it. */
+  /* Read the rendered status rows and their DOM references. The snapshot
+     supplies the authoritative counts; these references let renderChart hide
+     the original rows after replacing them. */
   function extractRows(card) {
     var ls = leaves(card);
     var hits = [];
@@ -1421,33 +1466,21 @@
   }
 
   /* ── chart markup ─────────────────────────────────────────────────────── */
-  /* Plain HTML/CSS bars, not SVG: each column below holds its value, its bar,
-     and its own label chip as one vertical flex stack, so the three pieces
-     are guaranteed to line up under each other — no coordinate math, no
-     separate label row to keep in sync with separately-positioned bars. */
   function buildChart(rows) {
-    var TRACK_H = 140; // px — fixed track height every bar grows within
-    // Fixed scale steps (100, 250, 500 ...) so a bar reflects the real number: 8 stays short, and the scale only grows once a count outgrows it.
+    var TRACK_H = 140;
     var peak = Math.max.apply(null, rows.map(function (r) { return r.count; }).concat([1]));
-    var steps = [100, 250, 500, 1000, 2500, 5000, 10000], total = steps[steps.length - 1];
-    for (var si = 0; si < steps.length; si++) { if (peak <= steps[si]) { total = steps[si]; break; } }
+    var maxBarPct = 90;
 
-    // Final position is baked directly into the initial markup — no
-    // animate-in step. A deferred "start at 0, grow after insertion" pass was
-    // tried and, in this app's actual environment, left the bar's computed
-    // height permanently desynced from its own inline style after the JS
-    // mutation (reproducible only in that exact context, not in isolation).
-    // Correct-and-static beats an animation that silently fails.
     var cols = rows.map(function (r) {
       var color = COLORS[r.label] || 'var(--accent,#2563eb)';
-      var barPct = Math.round((r.count / total) * 1000) / 10; // share of the whole team — same rule on phone and desktop
+      var barPct = Math.round((r.count / peak) * maxBarPct * 10) / 10;
       return (
         '<div class="hrms-pc-col" style="--n:' + barPct + '">' +
           '<div class="hrms-pc-val">' + r.count + '</div>' +
           '<div class="hrms-pc-track">' +
-            '<div class="hrms-pc-fill" style="background:' + color + ';bottom:0;height:' + barPct + '%;min-height:6px;--pct:' + barPct + '%;--share:' + (Math.round((r.count / total) * 1000) / 10) + '%" title="' + r.label + ': ' + r.count + '"></div>' +
+            '<div class="hrms-pc-fill" style="background:' + color + ';bottom:0;height:' + barPct + '%;min-height:6px" title="' + r.label + ': ' + r.count + '"></div>' +
           '</div>' +
-          '<span class="hrms-pc-chip"><i class="hrms-pc-chip-dot" style="background:' + color + '"></i>' + r.label + '</span>' +
+          '<span class="hrms-pc-chip"><i class="hrms-pc-chip-dot" style="background:' + color + '"></i><span class="hrms-pc-chip-label">' + r.label + '</span></span>' +
         '</div>'
       );
     }).join('');
@@ -1459,16 +1492,17 @@
         '.hrms-pc-card{display:flex;flex-direction:column}' +
         '.hrms-pc-card>:not(.card-title):not(#' + CHART_ID + '){display:none!important}' +
         '#' + CHART_ID + '{padding:10px 4px 2px;flex:1 1 auto;display:flex;flex-direction:column;}' +
-        '#' + CHART_ID + ' .hrms-pc-bars{flex:1 1 auto;display:flex;align-items:stretch;gap:18px;}' +
+        '#' + CHART_ID + ' .hrms-pc-bars{flex:1 1 auto;display:flex;align-items:stretch;gap:12px;}' +
         '#' + CHART_ID + ' .hrms-pc-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;}' +
         '#' + CHART_ID + ' .hrms-pc-val{font-family:var(--font-d,inherit);font-weight:700;font-size:16px;color:var(--text,#111827);line-height:1;}' +
         '#' + CHART_ID + ' .hrms-pc-track{position:relative;width:100%;max-width:56px;flex:1 1 auto;min-height:' + TRACK_H + 'px;}' +
         '#' + CHART_ID + ' .hrms-pc-fill{position:absolute;left:0;width:100%;border-radius:8px 8px 3px 3px;box-shadow:0 3px 8px rgba(0,0,0,.12);}' +
         '#' + CHART_ID + ' .hrms-pc-fill:hover{filter:brightness(1.08);}' +
-        '#' + CHART_ID + ' .hrms-pc-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border-radius:999px;background:var(--bg3,rgba(0,0,0,.04));border:1px solid var(--border2,rgba(0,0,0,.08));font-size:11px;font-weight:600;color:var(--text2,#374151);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
+        '#' + CHART_ID + ' .hrms-pc-chip{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:100%;box-sizing:border-box;padding:4px 4px;border-radius:999px;background:var(--bg3,rgba(0,0,0,.04));border:1px solid var(--border2,rgba(0,0,0,.08));font-size:10px;font-weight:600;color:var(--text2,#374151);white-space:nowrap;overflow:hidden;}' +
+        '#' + CHART_ID + ' .hrms-pc-chip-label{min-width:0;overflow:hidden;text-overflow:ellipsis;}' +
         '#' + CHART_ID + ' .hrms-pc-chip-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0;}' +
         '@media(min-width:641px){' +
-          '#' + CHART_ID + ' .hrms-pc-bars{align-items:stretch;gap:22px;padding:0 6px;}' +
+          '#' + CHART_ID + ' .hrms-pc-bars{align-items:stretch;gap:14px;padding:0 6px;}' +
           '#' + CHART_ID + ' .hrms-pc-col{position:relative;justify-content:flex-end;gap:10px;}' +
           '#' + CHART_ID + ' .hrms-pc-track{flex:1 1 auto;min-height:190px;max-width:64px;}' +
           '#' + CHART_ID + ' .hrms-pc-val{position:absolute;left:0;right:0;text-align:center;bottom:calc(36px + max(6px, (100% - 36px) * var(--n) / 100) + 8px);}' +
@@ -1478,41 +1512,88 @@
     return host;
   }
 
-  /* ── mount / refresh ──────────────────────────────────────────────────── */
-  function tick() {
-    var card = presenceCard();
-    if (!card) return;
+  function fetchTeamRows() {
+    if (window.__hrmsTeamRows) return window.__hrmsTeamRows('soft');
+    return fetch('/api/attendance/team').then(function (response) {
+      if (!response.ok) throw new Error('Team presence request failed (' + response.status + ')');
+      return response.json();
+    });
+  }
 
-    var rows = extractRows(card);
+  function renderChart(card, rows) {
     var existingChart = document.getElementById(CHART_ID);
-
-    if (!rows) {
-      // Couldn't confidently read the counts this pass (e.g. mid re-render) —
-      // leave whatever is currently on screen alone rather than guess.
-      return;
-    }
 
     var signature = rows.map(function (r) { return r.label + ':' + r.count; }).join('|');
     if (existingChart && existingChart.dataset.sig === signature && card.contains(existingChart)) {
       return; // nothing changed, and our chart is still in place
     }
 
+    if (existingChart && existingChart.parentNode) existingChart.parentNode.removeChild(existingChart);
+    var chart = buildChart(rows);
+    chart.dataset.sig = signature;
+    card.appendChild(chart);
+    card.classList.add('hrms-pc-card');
+
     // Hide each row individually (its own label+pill container) rather than
     // hunting for one wrapper shared by all 4 — the rows aren't guaranteed to
     // share a container distinct from the card itself.
     rows.forEach(function (r) {
+      if (!r.labelEl || !r.countEl) return;
       var rowEl = commonAncestor(card, r.labelEl, r.countEl);
       if (rowEl && rowEl !== card) {
         rowEl.style.display = 'none';
         rowEl.dataset[HIDDEN_FLAG] = '1';
       }
     });
+  }
 
-    if (existingChart && existingChart.parentNode) existingChart.parentNode.removeChild(existingChart);
-    var chart = buildChart(rows);
-    chart.dataset.sig = signature;
-    card.classList.add('hrms-pc-card');
-    card.appendChild(chart);
+  /* ── mount / refresh ──────────────────────────────────────────────────── */
+  function tick() {
+    var card = presenceCard();
+    if (!card) return;
+    var baseRows = extractRows(card);
+    if (!baseRows) return;
+
+    // Draw a temporary chart while the shared team-presence request loads.
+    var existingChart = document.getElementById(CHART_ID);
+    if (!existingChart || !card.contains(existingChart)) {
+      renderChart(card, baseRows.map(function (row) {
+        return {
+          label: row.label,
+          count: 0,
+          labelEl: row.labelEl,
+          countEl: row.countEl
+        };
+      }).concat([{ label: 'Leave', count: 0 }]));
+    }
+
+    fetchTeamRows().then(function (teamRows) {
+      var currentCard = presenceCard();
+      if (!currentCard || !Array.isArray(teamRows)) return;
+      var rows = extractRows(currentCard);
+      if (!rows) return;
+      var counts = { 'In Office': 0, 'Remote': 0, 'On Break': 0, 'Absent': 0, 'Leave': 0 };
+      teamRows.forEach(function (row) {
+        var status = String(row.status || '').toLowerCase().replace(/[\s_-]+/g, '');
+        if (status === 'leave' || status === 'onleave') counts.Leave += 1;
+        else if (status === 'absent') counts.Absent += 1;
+        else if (status === 'remote') counts.Remote += 1;
+        else if (status === 'inbreak' || status === 'onbreak' || status === 'away') counts['On Break'] += 1;
+        else counts['In Office'] += 1;
+      });
+      rows = rows.map(function (row) {
+        return {
+          label: row.label,
+          count: counts[row.label],
+          labelEl: row.labelEl,
+          countEl: row.countEl
+        };
+      });
+      rows.push({ label: 'Leave', count: counts.Leave });
+      renderChart(currentCard, rows);
+    }).catch(function (error) {
+      console.warn('[hrms-presence-chart] Could not load leave count.', error);
+    });
   }
 
   function start() {

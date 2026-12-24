@@ -62,6 +62,7 @@ python manage.py migrate --fake-initial   # adopts existing tables, no data loss
 
 # 5. Run
 python manage.py runserver 0.0.0.0:8000
+r 0.0.0.0:8000
 ```
 
 Open http://localhost:8000 — the React app and the API are both served there.
