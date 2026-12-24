@@ -120,8 +120,8 @@ class Base(TestCase):
 class ResolutionTests(Base):
     def test_builtin_when_there_is_no_profile(self):
         p = pol.resolve('emp@x.com')
-        self.assertEqual((p.source, p.profile_id, p.full_day_minutes, p.penalty_leave_types),
-                         ('builtin', None, 480, ['Casual Leave']))
+        self.assertEqual((p.source, p.profile_id, p.full_day_minutes, p.half_day_minutes, p.penalty_leave_types),
+                         ('builtin', None, 271, 240, ['Casual Leave']))
 
     def test_precedence_assignment_department_location_default(self):
         default = self.profile('Default', is_default=True)
@@ -153,9 +153,30 @@ class ResolutionTests(Base):
 
 class ThresholdTests(Base):
     def test_hours_decide_absent_half_day_and_present(self):
-        self.assertEqual(self.work(D, (9, 0), (12, 0)).status, 'absent')                 # 3h < 4h30
-        self.assertEqual(self.work(D + timedelta(days=1), (9, 0), (15, 0)).status, 'half-day')   # 6h < 8h
-        self.assertEqual(self.work(D + timedelta(days=2), (9, 0), (17, 30)).status, 'present')   # 8h30
+        self.assertEqual(self.work(D, (9, 0), (12, 59)).status, 'absent')                 # below 4h
+        self.assertEqual(self.work(D + timedelta(days=1), (9, 0), (13, 0)).status, 'half-day')
+        self.assertEqual(self.work(D + timedelta(days=2), (9, 0), (13, 30)).status, 'half-day')
+        self.assertEqual(self.work(D + timedelta(days=3), (9, 0), (13, 31)).status, 'present')
+        self.assertEqual(self.work(D + timedelta(days=4), (9, 0), (16, 0)).status, 'present')  # 7h
+
+    def test_break_time_does_not_change_the_worked_time_threshold(self):
+        att = self.closed_day(D, (9, 0), (18, 0), break_minutes=300)
+        att.worked_minutes = 270
+        att.save(update_fields=['worked_minutes'])
+        self.assertEqual(ds.classify(att).status, 'half-day')
+
+        att.worked_minutes = 271
+        att.save(update_fields=['worked_minutes'])
+        self.assertEqual(ds.classify(att).status, 'present')
+
+    def test_attendance_history_returns_present_above_full_day_threshold(self):
+        day = D + timedelta(days=4)
+        att = self.work(day, (9, 0), (16, 0))
+        response = self.c['emp@x.com'].get('/api/attendance/history', {
+            'email': 'emp@x.com', 'from': day.isoformat(), 'to': day.isoformat(),
+        })
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['results'][0]['status'], 'present')
 
     def test_open_day_is_not_classified(self):
         self.check_in(dt(D, 9, 0))
@@ -168,9 +189,9 @@ class ThresholdTests(Base):
         att = self.work(D + timedelta(days=1), (9, 20), (17, 30))
         self.assertEqual((att.status, att.late_minutes), ('present', 0))                 # profile grace 30
 
-    def test_very_late_arrival_is_a_half_day(self):
+    def test_very_late_arrival_with_full_worked_time_is_late_not_half_day(self):
         self.profile('Strict', is_default=True, late_half_day_after_minutes=60)
-        self.assertEqual(self.work(D, (10, 30), (19, 0)).status, 'half-day')             # 90 min late, 8h30 worked
+        self.assertEqual(self.work(D, (10, 30), (19, 0)).status, 'late')                 # 90 min late, 8h30 worked
         self.assertEqual(self.work(D + timedelta(days=1), (9, 45), (18, 0)).status, 'late')
 
     def test_use_shift_hours(self):
@@ -186,7 +207,7 @@ class ThresholdTests(Base):
         r = ds.classify(self.closed_day(D, (9, 0), (16, 0)))
         self.assertEqual((r.status, r.worked, r.credited, r.early_out, r.early_covered), ('present', 420, 540, False, True))
         ShortLeaveRequest.objects.update(status='Rejected')
-        self.assertEqual(ds.classify(self.row()).status, 'half-day')
+        self.assertEqual(ds.classify(self.row()).status, 'present')
 
     def test_late_in_short_leave_suppresses_late(self):
         ShortLeaveRequest.objects.create(email='emp@x.com', date=D, kind='late_in', from_time=time(9, 0),
@@ -196,7 +217,7 @@ class ThresholdTests(Base):
 
     def test_wfh_day_follows_the_same_thresholds(self):
         att = self.closed_day(D, (9, 0), (13, 0), is_wfh=True)
-        self.assertEqual(ds.classify(att).status, 'absent')
+        self.assertEqual(ds.classify(att).status, 'half-day')
 
     def test_reopening_a_short_day_makes_it_provisional_again(self):
         self.work(D, (9, 0), (12, 0))
@@ -213,7 +234,7 @@ class PayrollTests(Base):
         self.work(D, (9, 0), (17, 30))                                      # present
         self.work(D + timedelta(days=1), (9, 0), (17, 30))                  # present
         self.work(D + timedelta(days=2), (9, 30), (18, 0))                  # late (full day)
-        self.work(D + timedelta(days=3), (9, 0), (15, 0))                   # half-day
+        self.work(D + timedelta(days=3), (9, 0), (13, 15))                  # half-day
         self.work(D + timedelta(days=4), (9, 0), (11, 0))                   # absent
         rows = {r['email']: r for r in PayrollService.step_fetch_attendance(D, D + timedelta(days=4))}
         r = rows['emp@x.com']

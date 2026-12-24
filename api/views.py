@@ -3781,6 +3781,8 @@ def attendance(request):
         qs = qs.filter(date__lte=to)
     rows = list(qs)
     data = EmployeeAttendanceSerializer(rows, many=True).data
+    today = local_today()
+    now = local_now()
     if rows:
         _apply_live_figures(rows, data)
         # A row that never got a check-in or a check-out is a day nobody worked —
@@ -3788,9 +3790,10 @@ def attendance(request):
         # were stored as "present"). Say so instead of showing Present; leave
         # leave / holiday / half-day rows alone.
         for i, r in enumerate(rows):
-            if not r.check_in and not r.check_out and (data[i].get('status') or '') in ('present', 'late', 'absent', ''):
-                data[i]['status'] = 'absent'
+            if not r.check_in and not r.check_out:
                 data[i]['noCheckIn'] = True
+                if (data[i].get('status') or '') in ('present', 'late', ''):
+                    data[i]['status'] = 'absent'
         # Such a row has no name (it is only filled in by a successful check-in):
         # show the person's name rather than their email.
         nameless = {r.email for r in rows if not (r.employee_name or '').strip()}
@@ -3815,6 +3818,96 @@ def attendance(request):
                     'requestedCheckOutTime': c.requested_check_out.strftime('%H:%M'),
                     **fig,
                 }
+    synth_start = exact or frm or today
+    synth_end = min(exact or to or today, today)
+    if synth_start <= synth_end:
+        existing = {(norm_email(r.email), r.date) for r in rows}
+        users = list(AppUser.objects.filter(status__iexact='active').only(
+            'email', 'full_name', 'created_at',
+        ))
+        if email:
+            users = [user for user in users if norm_email(user.email) == email]
+        user_emails = [norm_email(user.email) for user in users if user.email]
+        profile_start = {
+            norm_email(profile_email): start_date
+            for profile_email, start_date in UserProfile.objects.filter(
+                email__in=user_emails, start_date__isnull=False,
+            ).values_list('email', 'start_date')
+        }
+
+        from .attendance_ext.holidays import HolidayResolver
+        from .team_hub import _shift_starts, work_days
+        holidays = HolidayResolver().preload_locations()
+        working_days = work_days()
+        holiday_dates = {
+            user_email: holidays.holiday_dates(user_email, synth_start, synth_end)
+            for user_email in user_emails
+        }
+        leave_by_email, wfh_by_email = {}, {}
+        for leave in LeaveRequest.objects.filter(
+                (Q(status__iexact='pending') | Q(status__iexact='approved')),
+                from_date__lte=synth_end, to_date__gte=synth_start,
+        ).only('email', 'type', 'status', 'from_date', 'to_date').order_by('-created_at'):
+            leave_by_email.setdefault(norm_email(leave.email), []).append(leave)
+        for request in WfhRequest.objects.filter(
+                status__iexact='approved', from_date__lte=synth_end, to_date__gte=synth_start,
+        ).only('email', 'from_date', 'to_date'):
+            wfh_by_email.setdefault(norm_email(request.email), []).append(request)
+
+        for i, row in enumerate(rows):
+            user_email = norm_email(row.email)
+            day_leaves = leave_by_email.get(user_email, ())
+            approved_leave = next((leave for leave in day_leaves
+                                   if leave.status.lower() == 'approved'
+                                   and leave.from_date <= row.date <= leave.to_date), None)
+            pending_leave = next((leave for leave in day_leaves
+                                  if leave.status.lower() == 'pending'
+                                  and leave.from_date <= row.date <= leave.to_date), None)
+            leave = approved_leave or pending_leave
+            if leave is not None:
+                data[i]['leaveStatus'] = leave.status.title()
+                data[i]['leaveType'] = leave.type or ''
+                if approved_leave and not row.check_in and not row.check_out:
+                    data[i]['status'] = 'leave'
+
+        shift_by_email = {}
+        if synth_start <= today <= synth_end and today.weekday() in working_days:
+            shift_by_email = _shift_starts(user_emails, today)
+        for user in users:
+            user_email = norm_email(user.email)
+            if not user_email:
+                continue
+            employment_start = profile_start.get(user_email) or user.created_at.date()
+            day_leaves = leave_by_email.get(user_email, ())
+            day_wfh = wfh_by_email.get(user_email, ())
+            for work_date in (synth_start + timedelta(days=offset)
+                              for offset in range((synth_end - synth_start).days + 1)):
+                if (work_date < employment_start or work_date.weekday() not in working_days
+                        or work_date in holiday_dates.get(user_email, ())
+                        or (user_email, work_date) in existing
+                        or any(req.from_date <= work_date <= req.to_date for req in day_wfh)):
+                    continue
+                approved_leave = next((leave for leave in day_leaves
+                                       if leave.status.lower() == 'approved'
+                                       and leave.from_date <= work_date <= leave.to_date), None)
+                pending_leave = next((leave for leave in day_leaves
+                                      if leave.status.lower() == 'pending'
+                                      and leave.from_date <= work_date <= leave.to_date), None)
+                status = (
+                    'leave' if approved_leave else
+                    _no_checkin_status_for_shift(shift_by_email.get(user_email), today, now)
+                    if work_date == today else 'absent'
+                )
+                missing = EmployeeAttendance(
+                    email=user_email, employee_name=user.full_name or '', date=work_date, status=status,
+                )
+                item = EmployeeAttendanceSerializer(missing).data
+                item['noCheckIn'] = True
+                if approved_leave or pending_leave:
+                    leave = approved_leave or pending_leave
+                    item['leaveStatus'] = leave.status.title()
+                    item['leaveType'] = leave.type or ''
+                data.append(item)
     return Response(data)
 
 
@@ -4036,6 +4129,25 @@ def _shift_end_dt(shift, work_date):
     if _crosses_midnight(shift):
         end += timedelta(days=1)
     return end
+
+
+def _no_checkin_status(email, work_date, now):
+    """Keep an unpunched work day distinguishable from an absence until shift end."""
+    from .team_hub import _shift_starts
+
+    shift = _shift_starts([norm_email(email)], work_date).get(norm_email(email))
+    return _no_checkin_status_for_shift(shift, work_date, now)
+
+
+def _no_checkin_status_for_shift(shift, work_date, now):
+    """Resolve the current no-check-in state using an already-loaded shift."""
+    from django.utils import timezone
+
+    if not shift or shift.is_flexible:
+        return 'pending'
+    if timezone.is_aware(now):
+        now = timezone.localtime(now).replace(tzinfo=None)
+    return 'pending' if now < _shift_end_dt(shift, work_date) else 'absent'
 
 
 def _work_date_for(email, now):
@@ -4495,6 +4607,14 @@ def _attendance_check_in(request, body):
         # Note this only PERMITS a claim the employee made; it never marks
         # someone WFH who did not ask, which would skip the fence for every
         # admin sitting at their desk.
+    else:
+        # A fully remote work arrangement for this day is a remote day, so the
+        # check-in is verified against the employee's approved home fence. The
+        # employee is not asked to tick a box, and an admin at a desk (no such
+        # arrangement) still gets the office fence.
+        arr = arrangement_for(email, now.date())
+        if arr is not None and arr.arrangement == WorkArrangement.REMOTE:
+            is_wfh = True
     obj.is_wfh = is_wfh
 
     # GPS / Geofence verification
@@ -6459,7 +6579,7 @@ def _team_status(event, att):
     person has since switched back to the office. Checked-out or no-show
     employees are Absent."""
     if att is None or not att.check_in:
-        return 'Offline', None          # not checked in today (live panel shows Offline, not Absent)
+        return 'Absent', None
     if not _is_checked_in(att):
         # Checked in earlier and has since checked out: they worked today, so
         # they are not 'Absent' — they are done for the day, shown as Offline.
@@ -6524,7 +6644,7 @@ def _team_snapshot_mark_dirty(**_kwargs):
 
 # Any save/delete of an attendance row or event means the picture changed.
 from django.db.models.signals import post_delete as _post_delete, post_save as _post_save  # noqa: E402
-for _model in (EmployeeAttendance, AttendanceEvent):
+for _model in (EmployeeAttendance, AttendanceEvent, LeaveRequest):
     _post_save.connect(_team_snapshot_mark_dirty, sender=_model, dispatch_uid='team_snapshot_save_' + _model.__name__)
     _post_delete.connect(_team_snapshot_mark_dirty, sender=_model, dispatch_uid='team_snapshot_delete_' + _model.__name__)
 
@@ -6560,6 +6680,19 @@ def _build_team_rows():
     today = local_now().date()
 
     today_att = {a.email: a for a in EmployeeAttendance.objects.filter(date=today)}
+    approved_leave_by_email, pending_leave_by_email = {}, {}
+    for leave in (LeaveRequest.objects.filter(
+            Q(status__iexact='pending') | Q(status__iexact='approved'),
+            from_date__lte=today, to_date__gte=today,
+    ).only('email', 'type', 'status').order_by('-created_at')):
+        target = approved_leave_by_email if leave.status.lower() == 'approved' else pending_leave_by_email
+        target.setdefault(norm_email(leave.email), leave.type or '')
+    leave_by_email = {
+        email: ('Pending', leave_type) for email, leave_type in pending_leave_by_email.items()
+    }
+    leave_by_email.update({
+        email: ('Approved', leave_type) for email, leave_type in approved_leave_by_email.items()
+    })
     # After midnight a night shift's open session is still yesterday's row. Which
     # of those count is decided from one shared lookup of the night shifts, not a
     # query per person (that was ~3 queries for each person still checked in).
@@ -6599,17 +6732,22 @@ def _build_team_rows():
             att = today_att.get(email)
             roster.append((email, event_name.get(email) or (att.employee_name if att else '')))
 
-    priority = {'In Office': 0, 'Remote': 1, 'In Break': 2, 'Offline': 3, 'Absent': 4}
+    priority = {'In Office': 0, 'Remote': 1, 'In Break': 2, 'Offline': 3, 'On Leave': 4, 'Absent': 5}
     rows = []
     for email, name in roster:
         att = today_att.get(email)
         status, since_dt = _team_status(latest_event.get(email), att)
+        leave_status, leave_type = leave_by_email.get(norm_email(email), ('', ''))
+        if leave_status in ('Approved', 'Pending'):
+            status, since_dt = 'On Leave', None
         display = (name or event_name.get(email)
                    or (att.employee_name if att else '') or email.split('@')[0])
         rows.append({
             'email': email,
             'name': display,
             'status': status,
+            'leaveStatus': leave_status,
+            'leaveType': leave_type,
             # The person's own status (chat header, avatar dots).
             'presence': _personal_status(att),
             'since': since_dt.strftime('%I:%M %p') if since_dt else '—',
