@@ -8,7 +8,7 @@ from unittest.mock import patch
 from django.test import Client, TestCase
 
 from api import views
-from api.models import AppUser, EmployeeAttendance, LeaveRequest, Shift, ShiftAssignment
+from api.models import AppUser, AttendanceEvent, EmployeeAttendance, LeaveRequest, Shift, ShiftAssignment
 
 DAY = date(2026, 11, 2)
 
@@ -63,6 +63,17 @@ class TeamPresenceStatusTests(TestCase):
             me.post('/api/attendance/presence', {'email': 'me@example.com', 'label': 'Available'},
                     content_type='application/json')
         self.assertEqual(self.team()['me@example.com']['presence'], 'Available')
+
+    def test_checkout_event_keeps_employee_out_of_office_even_if_attendance_row_is_stale(self):
+        self.person('checked-out@example.com', check_in=datetime(2026, 11, 2, 9, 0))
+        AttendanceEvent.objects.create(
+            email='checked-out@example.com', date=DAY, event='check-out',
+            location='Office', at=datetime(2026, 11, 2, 10, 22),
+        )
+
+        row = self.team(datetime(2026, 11, 2, 15, 8))['checked-out@example.com']
+
+        self.assertEqual((row['status'], row['since']), ('Offline', '10:22 AM'))
 
     def test_night_shift_after_midnight_is_not_offline(self):
         night = Shift.objects.create(name='Night', start_time=time(18, 0), end_time=time(2, 30), is_night_shift=True)

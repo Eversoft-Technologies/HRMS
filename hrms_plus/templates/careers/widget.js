@@ -172,7 +172,7 @@
       var F = {};
       F.fullName = field(form, 'ev-name', 'Full name', el('input', { autocomplete: 'name', maxlength: '200' }), true);
       F.email = field(form, 'ev-email', 'Email', el('input', { type: 'email', autocomplete: 'email', maxlength: '254' }), true);
-      F.phone = field(form, 'ev-phone', 'Phone', el('input', { type: 'tel', autocomplete: 'tel', maxlength: '40' }), false);
+      F.phone = field(form, 'ev-phone', 'Phone', el('input', { type: 'tel', autocomplete: 'tel', maxlength: '40' }), true);
       F.linkedinUrl = field(form, 'ev-li', 'LinkedIn profile', el('input', { type: 'url', maxlength: '300', placeholder: 'https://' }), false);
       F.resume = field(form, 'ev-resume', 'Resume (PDF or DOCX, up to ' + maxMb + ' MB)', el('input', { type: 'file', accept: '.pdf,.docx', 'class': 'in' }), true);
       var Q = [];
@@ -275,6 +275,8 @@
         var val = function (k) { return F[k].input.value.trim(); };
         if (val('fullName').length < 2) errs.fullName = 'Please enter your full name.';
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val('email'))) errs.email = 'Please enter a valid email address.';
+        if (!val('phone')) errs.phone = 'Please enter your phone number.';
+        else if (!/^[0-9+()\-. ]{5,40}$/.test(val('phone'))) errs.phone = 'Please enter a valid phone number.';
         var file = F.resume.input.files && F.resume.input.files[0];
         if (!file) errs.resume = 'Please attach your resume.';
         else if (!/\.(pdf|docx)$/i.test(file.name)) errs.resume = 'Only PDF or DOCX resumes are accepted.';
