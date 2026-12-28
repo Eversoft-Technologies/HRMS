@@ -353,11 +353,36 @@
   }
 
   /* ── open / close ─────────────────────────────────────────────────────── */
-  function open() {
+  /* The open dashboard's view (tab + filters) is kept for this browser tab, so a page
+     refresh brings back exactly what was on screen. A fresh open instead starts on
+     Org View (My View when the person has no org access) and the Overview tab. */
+  var VIEW_KEY = 'hrms_recruit_kpi_view';
+  var VIEW_FIELDS = ['tab', 'scope', 'range', 'from', 'to', 'role', 'dept', 'interviewer', 'interview_type', 'status', 'outcome', 'source', 'verdict', 'job_type'];
+  function saveView() {
+    try {
+      var v = { path: window.location.pathname + window.location.hash };
+      VIEW_FIELDS.forEach(function (k) { v[k] = state[k] || ''; });
+      sessionStorage.setItem(VIEW_KEY, JSON.stringify(v));
+    } catch (_) {}
+  }
+  function restoreView() {
+    try {
+      var v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null');
+      if (!v || v.path !== window.location.pathname + window.location.hash) return false;
+      VIEW_FIELDS.forEach(function (k) { if (typeof v[k] === 'string') state[k] = v[k]; });
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function open(restoring) {
     if (document.getElementById(OVERLAY_ID)) return;
-    // Always open on Overview. `state` outlives the overlay, so without this the
-    // tab chosen last time (Pipeline, Resume Scoring, Trends ...) came back.
-    state.tab = 'overview';
+    // Fresh open: Overview tab on Org View. `state` outlives the overlay, so without this
+    // the tab or scope chosen last time came back.
+    if (restoring !== true) {
+      state.tab = 'overview';
+      state.scope = canOrg() ? 'all' : 'me';
+      if (state.scope === 'me') { state.interviewer = ''; state.dept = ''; }
+    }
     state.lastRenderedTab = null;
     state.openPath = window.location.pathname + window.location.hash;
     var currentHistoryState = history.state;
@@ -408,6 +433,7 @@
     clearInterval(state.timer);
     try {
       sessionStorage.removeItem(OPEN_KEY);
+      sessionStorage.removeItem(VIEW_KEY);
     } catch (error) {
       console.warn('[Recruit KPI] Could not clear saved dashboard state:', error);
     }
@@ -426,6 +452,7 @@
     state.historyToken = null;
     state.openPath = null;
     state.data = null;
+    state.cfSel = {};                 // chart Filter choices start over next time it is opened
     state.lastRenderedTab = null;
   }
 
@@ -878,6 +905,7 @@
   }
 
   function loadAndRender() {
+    saveView();
     if (state.tab === 'funnel') { loadFunnel(); return; }
     var refreshLbl = document.getElementById('kpi-refresh-lbl');
     if (refreshLbl) {
@@ -1079,11 +1107,15 @@
       (function (wrap) {
         var canvas = wrap.querySelector('canvas');
         var title = wrap.querySelector('.kpi-section-title');
-        if (!canvas || !title || wrap.querySelector('.kpi-cf-btn')) return;
+        if (!canvas || !title) return;
         var chart = state.charts.find(function (c) { return c.canvas && c.canvas.id === canvas.id; });
         if (!chart || !chart.data || !(chart.data.labels || []).length) return;
+        // Every refresh hands the chart fresh data: put the person's choice back on it.
+        reapplyChartFilter(chart);
+        if (wrap.querySelector('.kpi-cf-btn')) return;
         var btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'kpi-cf-btn'; btn.innerHTML = '&#9662; Filter';
+        if (state.cfSel && state.cfSel[canvas.id] != null) btn.classList.add('on');
         wrap.appendChild(btn);
         btn.addEventListener('click', function (e) { e.stopPropagation(); openChartFilter(btn, chart); });
       })(wraps[w]);
@@ -1094,22 +1126,47 @@
      a phone (where a swipe or tap is not a mouse press) it stayed floating over
      the dashboard while the page scrolled underneath it. */
   var chartFilterOff = null;   // removes the listeners of the open menu
+  var chartFilterTimer = null; // pending auto-close after a choice
   function closeChartFilter() {
     var p = document.getElementById('kpi-cf-pop');
     if (p) p.remove();
     if (chartFilterOff) { chartFilterOff(); chartFilterOff = null; }
   }
-  function toggleChartLabel(chart, i, show) {
-    if (!chart._origData) chart._origData = chart.data.datasets.map(function (ds) { return ds.data.slice(); });
-    if (!chart._hidden) chart._hidden = {};
-    chart._hidden[i] = !show;
-    chart.data.datasets.forEach(function (ds, di) { ds.data = chart._origData[di].map(function (v, idx) { return chart._hidden[idx] ? null : v; }); });
-    chart.update();
+  // Show only label k (-1 = every label) in ONE redraw. The chart is told to finish any animation
+  // that is still running first, then repainted at once: an animated redraw on top of a running
+  // animation could leave a chart half drawn or empty.
+  function applyChartSelection(chart, k) {
+    var ds = chart.data.datasets;
+    var labels = (chart.data && chart.data.labels) || [];
+    var replaced = !chart._origData || !chart._cfData || ds.some(function (d, di) { return d.data !== chart._cfData[di]; });
+    if (replaced) chart._origData = ds.map(function (d) { return d.data.slice(); });
+    chart._hidden = {};
+    labels.forEach(function (lb, i) { chart._hidden[i] = k !== -1 && i !== k; });
+    ds.forEach(function (d, di) { d.data = chart._origData[di].map(function (v, i) { return chart._hidden[i] ? null : v; }); });
+    chart._cfData = ds.map(function (d) { return d.data; });
+    chart.stop();
+    chart.update('none');
+  }
+  /* The chosen category is remembered by name per chart (state.cfSel). The 60-second refresh,
+     a scope change or a tab switch all replace the chart's data or the chart itself, which used
+     to bring every hidden bar back; this puts the choice back on whatever the chart now holds. */
+  function reapplyChartFilter(chart) {
+    var sel = state.cfSel && state.cfSel[chart.canvas.id];
+    if (sel == null) return;
+    var idx = ((chart.data && chart.data.labels) || []).indexOf(sel);
+    if (idx < 0) return;                                   // that category is gone from the data
+    applyChartSelection(chart, idx);
   }
   function openChartFilter(btn, chart) {
-    if (document.getElementById('kpi-cf-pop')) { closeChartFilter(); return; }
+    clearTimeout(chartFilterTimer);                // a pending auto-close must not shut this new menu
+    var openPop = document.getElementById('kpi-cf-pop');
+    if (openPop) {                                 // same Filter again closes it; another chart's opens its own
+      var same = openPop.getAttribute('data-owner') === chart.canvas.id;
+      closeChartFilter();
+      if (same) return;
+    }
     var labels = (chart.data && chart.data.labels) || [];
-    var pop = document.createElement('div'); pop.id = 'kpi-cf-pop'; pop.className = 'kpi-cf-pop';
+    var pop = document.createElement('div'); pop.id = 'kpi-cf-pop'; pop.className = 'kpi-cf-pop'; pop.setAttribute('data-owner', chart.canvas.id);
     // Single-select: one radio per label plus "All". Picking a label shows only
     // that bar; "All" (the default) shows every bar again.
     var selected = -1;
@@ -1128,10 +1185,12 @@
       rb.addEventListener('change', function () {
         if (!rb.checked) return;
         var k = +rb.getAttribute('data-i');
-        labels.forEach(function (lb, i) { toggleChartLabel(chart, i, k === -1 || i === k); });
+        applyChartSelection(chart, k);
+        if (!state.cfSel) state.cfSel = {};
+        if (k === -1) delete state.cfSel[chart.canvas.id]; else state.cfSel[chart.canvas.id] = labels[k];
         btn.classList.toggle('on', k !== -1);
         // a choice was made: put the menu away (a beat later, so the tick shows)
-        setTimeout(closeChartFilter, 160);
+        chartFilterTimer = setTimeout(closeChartFilter, 160);
       });
     });
     // Close on a press / tap anywhere else, on any scroll, on a resize or
@@ -2434,7 +2493,8 @@
   function tryMount() {
     var path = window.location.pathname + window.location.hash;
     if (document.getElementById(OVERLAY_ID) && state.openPath !== path) close();
-    var onRecruit = /recruit|job|interview/i.test(path);
+    // Bench Sales / Work Submissions live under /recruit/ but have their own KPI Dashboard (hrms-bench-kpi.js).
+    var onRecruit = /recruit|job|interview/i.test(path) && !/\/recruit\/bench-/i.test(path);
     if (onRecruit) {
       injectButton();
     } else {
@@ -2448,7 +2508,7 @@
     try {
       var savedOpenPath = sessionStorage.getItem(OPEN_KEY);
       var currentPath = window.location.pathname + window.location.hash;
-      if (savedOpenPath && savedOpenPath === currentPath) open();
+      if (savedOpenPath && savedOpenPath === currentPath) { var back = restoreView(); open(back); }
       else if (savedOpenPath) sessionStorage.removeItem(OPEN_KEY);
     } catch (error) {
       console.warn('[Recruit KPI] Could not restore dashboard state:', error);

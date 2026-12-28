@@ -221,7 +221,7 @@ class Command(BaseCommand):
                 'Employee': [
                     # task.edit (not task.delete) lets an employee accept/reject
                     # their own assigned tasks from the To Do column.
-                    'employee.view', 'task.edit', 'task.create', 'attendance.view', 'attendance.create',
+                    'employee.view', 'task.edit', 'attendance.view', 'attendance.create',
                     'leave.view', 'leave.create', 'settings.view', 'project.view',
                 ],
                 'Recruiter (India)': [
