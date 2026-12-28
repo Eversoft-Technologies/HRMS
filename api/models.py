@@ -1146,6 +1146,7 @@ class BenchSalesProfile(models.Model):
     region = models.CharField(max_length=10, default='', blank=True, db_index=True)
 
     created_by = models.CharField(max_length=255, default='', blank=True)
+    recruiter_name = models.CharField(max_length=255, default='', blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
