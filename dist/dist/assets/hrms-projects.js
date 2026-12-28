@@ -264,6 +264,15 @@
     return { id: p, label: p.charAt(0).toUpperCase() + p.slice(1), tone: 'gray' };
   }
   function isClosed(t) { return stageOf(t) === 'done'; }
+  /* The person an issue is assigned to can work it (In Progress / In Review) but cannot move it to
+     To Do or Done: those options are greyed out for them and refused everywhere a status changes. */
+  var LOCK_MSG = "You're assigned to this issue, so you can't move it to To Do or Done.";
+  function stageLocked(t, stage) {
+    var em = String((me() && me().email) || '').toLowerCase();
+    var st = stageOf({ stage: stage });
+    if (!em || !t || (st !== 'todo' && st !== 'done')) return false;
+    return peopleOf(t).some(function (p) { return p.email === em; });
+  }
   function hashHue(s) { var h = 0; s = String(s || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
   function labelHue(name) {
     var n = String(name || '').toLowerCase();
@@ -828,6 +837,7 @@
   /* Optimistic update: apply locally, PUT, replace with the server row or roll back. */
   function updateTask(t, patch, opts) {
     opts = opts || {};
+    if (patch && patch.stage && stageLocked(t, patch.stage)) { toast(LOCK_MSG, 'err'); return Promise.reject(new Error(LOCK_MSG)); }
     var before = copy(t);
     for (var k in patch) if (Object.prototype.hasOwnProperty.call(patch, k)) t[k] = patch[k];
     t.updatedAt = new Date().toISOString();
@@ -1845,7 +1855,7 @@
       '</div>',
       '<div class="gh-bulk" data-ref="bulk" hidden></div>',
       '<div class="gh-body" data-ref="body"></div>',
-      '<div class="gh-hint" aria-hidden="true"><span><span class="gh-kbd">n</span> new issue</span><span><span class="gh-kbd">/</span> filter</span><span><span class="gh-kbd">Ctrl</span>+<span class="gh-kbd">Space</span> add an item</span><span><span class="gh-kbd">Esc</span> close</span><span>Drag cards between columns, or use a card’s <b>…</b> menu to move it.</span></div>',
+      '<div class="gh-hint" aria-hidden="true">' + (canCreate() ? '<span><span class="gh-kbd">n</span> new issue</span>' : '') + '<span><span class="gh-kbd">/</span> filter</span><span><span class="gh-kbd">Ctrl</span>+<span class="gh-kbd">Space</span> add an item</span><span><span class="gh-kbd">Esc</span> close</span><span>Drag cards between columns, or use a card’s <b>…</b> menu to move it.</span></div>',
       '</div>'
     ].join('');
     S.refs = {};
@@ -2616,6 +2626,7 @@
   }
   function moveTo(t, col) {
     if (!canEdit()) { toast("You don't have permission to edit issues.", 'err'); return; }
+    if (col && col.field === 'stage' && stageLocked(t, col.value)) { toast(LOCK_MSG, 'err'); return; }
     var patch = patchForColumn(t, col);
     if (!patch) return;
     if (patch.__custom) { setFieldValue(t, col.custom, col.value).then(function () { toast(ref(t) + ' moved to ' + col.label + '.'); }, function () {}); return; }
@@ -3114,11 +3125,11 @@
     cols.forEach(function (c) { if (!patchForColumn(t, c)) cur = c; });
     var items = [{ header: 'Move to' }];
     cols.forEach(function (c) {
-      items.push({ v: 'move:' + c.key, label: c.label, checked: c === cur, disabled: !canEdit() || c === cur });
+      items.push({ v: 'move:' + c.key, label: c.label, checked: c === cur, disabled: !canEdit() || c === cur || (c.field === 'stage' && stageLocked(t, c.value)) });
     });
     if (S.f.group !== 'status') {
       items.push({ sep: true }, { header: 'Status' });
-      STATUSES.forEach(function (s) { items.push({ v: 'stage:' + s.id, label: s.label, checked: stageOf(t) === s.id, disabled: !canEdit() || stageOf(t) === s.id }); });
+      STATUSES.forEach(function (s) { items.push({ v: 'stage:' + s.id, label: s.label, checked: stageOf(t) === s.id, disabled: !canEdit() || stageOf(t) === s.id || stageLocked(t, s.id) }); });
     }
     if (canEdit()) {
       items.push({ sep: true }, { v: 'top', label: 'Move to top' }, { v: 'bottom', label: 'Move to bottom' },
@@ -3127,7 +3138,7 @@
       if (t.projectId) items.push({ v: 'unproject', label: 'Remove from project' });
     }
     items.push({ sep: true }, { v: 'open', label: 'Open issue' }, { v: 'copy', label: 'Copy link' });
-    if (canEdit()) items.push({ v: isClosed(t) ? 'reopen' : 'close', label: isClosed(t) ? 'Reopen issue' : 'Close issue' });
+    if (canEdit()) items.push({ v: isClosed(t) ? 'reopen' : 'close', label: isClosed(t) ? 'Reopen issue' : 'Close issue', disabled: stageLocked(t, isClosed(t) ? 'todo' : 'done') });
     openMenu(anchor, items, function (v) {
       if (v.indexOf('move:') === 0) {
         var key = v.slice(5), col = null;
@@ -4873,7 +4884,7 @@
     var side = '';
     side += sf('Assignees', ed ? '<button type="button" class="gh-cellbtn" data-act="assign" data-field="assignee">' + avatar(who, t.assigneeEmail || who, 20) + '<span' + (who ? '' : ' class="gh-muted"') + '>' + esc(who || 'No one — assign') + '</span></button>'
       : '<span class="gh-sf-val">' + esc(who || 'No one') + '</span>');
-    side += sf('<label for="gh-f-stage">Status</label>', ed ? '<select id="gh-f-stage" class="gh-select" data-field="stage">' + STATUSES.map(function (s) { return '<option value="' + s.id + '"' + (s.id === st ? ' selected' : '') + '>' + s.label + '</option>'; }).join('') + '</select>'
+    side += sf('<label for="gh-f-stage">Status</label>', ed ? '<select id="gh-f-stage" class="gh-select" data-field="stage">' + STATUSES.map(function (s) { return '<option value="' + s.id + '"' + (s.id === st ? ' selected' : '') + (s.id !== st && stageLocked(t, s.id) ? ' disabled' : '') + '>' + s.label + '</option>'; }).join('') + '</select>'
       : '<span class="gh-tone-' + statusOf(st).tone + '">' + esc(statusOf(st).label) + '</span>');
     var ty = typeOf(t.issueType);
     side += sf('<label for="gh-f-type">Type</label>', ed ? '<select id="gh-f-type" class="gh-select" data-field="issueType">' + TYPES.map(function (x) { return '<option value="' + x.id + '"' + (x.id === ty.id ? ' selected' : '') + '>' + x.label + '</option>'; }).join('') + '</select>'
@@ -5334,7 +5345,7 @@
       case 'reviewers': openPicker(anchor, { current: t.reviewerEmail }, function (p) { upd({ reviewerEmail: p ? p.email : '' }); }); return;
       case 'status':
         openListPop(anchor, { title: 'Status', search: false, items: STATUSES.map(function (s) {
-          return { v: s.id, label: s.label, hint: s.hint, checked: stageOf(t) === s.id, html: '<span class="gh-tone-' + s.tone + '">' + svg(s.id === 'done' ? P.closed : P.open, 14) + '</span><span>' + esc(s.label) + '</span>' };
+          return { v: s.id, label: s.label, hint: s.hint, checked: stageOf(t) === s.id, disabled: stageOf(t) !== s.id && stageLocked(t, s.id), html: '<span class="gh-tone-' + s.tone + '">' + svg(s.id === 'done' ? P.closed : P.open, 14) + '</span><span>' + esc(s.label) + '</span>' };
         }), onPick: function (v) { if (v !== stageOf(t)) upd({ stage: v }); } });
         return;
       case 'priority':
