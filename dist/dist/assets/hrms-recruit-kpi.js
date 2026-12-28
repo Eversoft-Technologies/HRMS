@@ -23,6 +23,7 @@
     role:            '',
     interviewer:     '',
     teamQuery:       '',   // Team Performance search box (client-side, not a filter)
+    teamSearchTimer: null,
     from:            '',   // custom window, inclusive, YYYY-MM-DD
     to:              '',
     teamActiveOnly:  false,
@@ -745,16 +746,29 @@
     o.oninput = function (e) {
       if (e.target.getAttribute('data-kact') !== 'team-search') return;
       state.teamQuery = e.target.value;
-      // Redraw the table in place and put the caret back where it was: this is
-      // a local filter over rows already in hand, so it must not feel like a
-      // reload or the search box loses focus on every keystroke.
-      var caret = e.target.selectionStart;
       if (!state.data) return;
-      setBody(renderTeam(state.data));
-      initTeamCharts(state.data);
-      addChartFilters();
-      var again = document.getElementById('kpi-team-q');
-      if (again) { again.focus(); try { again.setSelectionRange(caret, caret); } catch (_) {} }
+      var rows = teamRows(state.data);
+      var results = document.getElementById('kpi-team-results');
+      if (results) results.innerHTML = renderTeamResults(rows, state.teamQuery);
+      var count = document.getElementById('kpi-team-count');
+      var query = state.teamQuery.trim();
+      if (count) {
+        count.textContent = query ? 'Showing ' + rows.length + ' of ' +
+          ((state.data.recruiterStats || []).length) : '';
+        count.style.display = query ? '' : 'none';
+      }
+
+      if (state.teamSearchTimer) clearTimeout(state.teamSearchTimer);
+      state.teamSearchTimer = setTimeout(function () {
+        state.teamSearchTimer = null;
+        if (state.tab !== 'team' || !state.data) return;
+        var canvas = document.getElementById('chart-team-activity');
+        var wrapper = canvas && canvas.closest('.chart-wrapper');
+        var filterButton = wrapper && wrapper.querySelector('.kpi-cf-btn');
+        if (filterButton) filterButton.remove();
+        initTeamCharts(state.data);
+        addChartFilters();
+      }, 400);
     };
 
     o.onchange = function (e) {
@@ -2057,16 +2071,82 @@
      admin looking for a colleague may know either. */
   var ATTR_OPTS = [['', 'Everyone'], ['credited', 'Credited only'], ['uncredited', 'Not credited']];
 
+  function fuzzyContains(text, term) {
+    var matchAt = 0;
+    text = String(text || '').toLowerCase();
+    term = String(term || '').toLowerCase();
+    for (var i = 0; i < text.length && matchAt < term.length; i++) {
+      if (text.charAt(i) === term.charAt(matchAt)) matchAt++;
+    }
+    return matchAt === term.length;
+  }
+
   function teamRows(d) {
     var stats = (d && d.recruiterStats) || [];
-    var q = (state.teamQuery || '').trim().toLowerCase();
+    var terms = (state.teamQuery || '').trim().toLowerCase().split(/\s+/).filter(function (term) {
+      return !!term;
+    });
     return stats.filter(function (r) {
       if (state.teamActiveOnly && !r.total) return false;
       if (state.teamAttr === 'credited' && !r.attributed) return false;
       if (state.teamAttr === 'uncredited' && r.attributed) return false;
-      if (!q) return true;
-      return (personName(r) + ' ' + (r.email || '')).toLowerCase().indexOf(q) !== -1;
+      if (!terms.length) return true;
+      var nameWords = String(personName(r) || '').toLowerCase().split(/\s+/);
+      var email = String(r.email || '').toLowerCase();
+      var emailWords = email.split(/[\s@._+-]+/).filter(function (word) { return !!word; });
+      return terms.every(function (term) {
+        if (email.indexOf(term) !== -1) return true;
+        return nameWords.concat(emailWords).some(function (word) {
+          return fuzzyContains(word, term);
+        });
+      });
     });
+  }
+
+  function renderTeamResults(rows, query) {
+    if (!rows.length) {
+      return '<div class="kpi-empty">Nobody matches “' + esc((query || '').trim()) + '”.</div>';
+    }
+
+    var html = '<div style="overflow-x:auto;margin-top:14px"><table class="kpi-tbl">' +
+      '<thead><tr><th>#</th><th>Person</th><th>Scheduled</th><th>Invited</th><th>Completed</th>' +
+      '<th>Selected</th><th>Rejected</th><th>Awaiting outcome</th><th>Shortlist Rate</th>' +
+      '<th>Avg Score</th><th>Last scheduled</th></tr></thead><tbody>';
+
+    rows.forEach(function (r, i) {
+      var rate = r.shortlistRate || 0;
+      var barColor = rate >= 50 ? '#10b981' : rate >= 25 ? '#f59e0b' : '#ef4444';
+      // Three different rows can appear here, and conflating them would let a
+      // typed string pass for a colleague: a real account, a legacy free-text
+      // interviewer, and the bucket for interviews credited to nobody.
+      var sub = r.attributed
+        ? '<div class="kpi-person-sub">' + esc(r.email || '') + '</div>'
+        : (r.drillable === false
+            ? '<div class="kpi-person-sub kpi-unattributed">no creator recorded</div>'
+            : '<div class="kpi-person-sub kpi-unattributed">unattributed — typed interviewer</div>');
+      var drill = (r.drillable === false)
+        ? ''
+        : ' class="kpi-person-row" data-kact="drill-recruiter" data-val="' + esc(r.interviewer) + '"';
+      html += '<tr' + drill + '>' +
+        '<td style="color:var(--text3,#888);font-weight:700">' + (i+1) + '</td>' +
+        '<td><div style="font-weight:600">' + esc(personName(r)) + '</div>' + sub + '</td>' +
+        '<td style="font-weight:700">' + r.total + '</td>' +
+        '<td>' + (r.invited == null ? '—' : r.invited) + '</td>' +
+        '<td>' + (r.completed == null ? '—' : r.completed) + '</td>' +
+        '<td><span style="color:#10b981;font-weight:700">' + r.selected + '</span></td>' +
+        '<td><span style="color:#ef4444">' + r.rejected + '</span></td>' +
+        '<td>' + (r.pending == null ? '—' : r.pending) + '</td>' +
+        '<td>' +
+          '<div style="display:flex;align-items:center;gap:8px">' +
+            '<div style="width:60px;background:var(--border,#e5e7eb);border-radius:4px;height:5px"><div style="width:' + Math.min(100, rate) + '%;background:' + barColor + ';border-radius:4px;height:5px"></div></div>' +
+            '<span style="font-weight:700;color:' + barColor + '">' + pct(rate) + '</span>' +
+          '</div>' +
+        '</td>' +
+        '<td>' + score(r.avgScore) + '</td>' +
+        '<td style="color:var(--text2,#64748b)">' + esc(r.lastAt || '—') + '</td>' +
+      '</tr>';
+    });
+    return html + '</tbody></table></div>';
   }
 
   /* CSV of exactly what the table is showing.
@@ -2174,9 +2254,9 @@
 
   function teamTable(rows, stats) {
     var q = (state.teamQuery || '').trim();
-    var counted = q
-      ? '<span class="kpi-hint" style="margin:0">Showing ' + rows.length + ' of ' + stats.length + '</span>'
-      : '';
+    var counted = '<span class="kpi-hint" id="kpi-team-count" style="margin:0' +
+      (q ? '' : ';display:none') + '">' +
+      (q ? 'Showing ' + rows.length + ' of ' + stats.length : '') + '</span>';
 
     var activePreset = state.range || 'all';
     var presets = [
@@ -2232,50 +2312,7 @@
         'title="Download this report as CSV">⭳ Download CSV</button>' +
       '</div>';
 
-    if (!rows.length) {
-      return html + '<div class="kpi-empty">Nobody matches “' + esc(q) + '”.</div></div>';
-    }
-
-    html += '<div style="overflow-x:auto;margin-top:14px"><table class="kpi-tbl">' +
-      '<thead><tr><th>#</th><th>Person</th><th>Scheduled</th><th>Invited</th><th>Completed</th>' +
-      '<th>Selected</th><th>Rejected</th><th>Awaiting outcome</th><th>Shortlist Rate</th>' +
-      '<th>Avg Score</th><th>Last scheduled</th></tr></thead><tbody>';
-
-    rows.forEach(function (r, i) {
-      var rate = r.shortlistRate || 0;
-      var barColor = rate >= 50 ? '#10b981' : rate >= 25 ? '#f59e0b' : '#ef4444';
-      // Three different rows can appear here, and conflating them would let a
-      // typed string pass for a colleague: a real account, a legacy free-text
-      // interviewer, and the bucket for interviews credited to nobody.
-      var sub = r.attributed
-        ? '<div class="kpi-person-sub">' + esc(r.email || '') + '</div>'
-        : (r.drillable === false
-            ? '<div class="kpi-person-sub kpi-unattributed">no creator recorded</div>'
-            : '<div class="kpi-person-sub kpi-unattributed">unattributed — typed interviewer</div>');
-      var drill = (r.drillable === false)
-        ? ''
-        : ' class="kpi-person-row" data-kact="drill-recruiter" data-val="' + esc(r.interviewer) + '"';
-      html += '<tr' + drill + '>' +
-        '<td style="color:var(--text3,#888);font-weight:700">' + (i+1) + '</td>' +
-        '<td><div style="font-weight:600">' + esc(personName(r)) + '</div>' + sub + '</td>' +
-        '<td style="font-weight:700">' + r.total + '</td>' +
-        '<td>' + (r.invited == null ? '—' : r.invited) + '</td>' +
-        '<td>' + (r.completed == null ? '—' : r.completed) + '</td>' +
-        '<td><span style="color:#10b981;font-weight:700">' + r.selected + '</span></td>' +
-        '<td><span style="color:#ef4444">' + r.rejected + '</span></td>' +
-        '<td>' + (r.pending == null ? '—' : r.pending) + '</td>' +
-        '<td>' +
-          '<div style="display:flex;align-items:center;gap:8px">' +
-            '<div style="width:60px;background:var(--border,#e5e7eb);border-radius:4px;height:5px"><div style="width:' + Math.min(100, rate) + '%;background:' + barColor + ';border-radius:4px;height:5px"></div></div>' +
-            '<span style="font-weight:700;color:' + barColor + '">' + pct(rate) + '</span>' +
-          '</div>' +
-        '</td>' +
-        '<td>' + score(r.avgScore) + '</td>' +
-        '<td style="color:var(--text2,#64748b)">' + esc(r.lastAt || '—') + '</td>' +
-      '</tr>';
-    });
-    html += '</tbody></table></div></div>';
-    return html;
+    return html + '<div id="kpi-team-results">' + renderTeamResults(rows, q) + '</div></div>';
   }
 
   function teamTotals(stats) {
