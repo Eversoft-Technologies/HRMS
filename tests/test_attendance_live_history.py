@@ -166,7 +166,7 @@ class AbandonedAttemptTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         return r.json()
 
-    def test_refused_attempt_leaves_an_absent_row_that_a_real_check_in_turns_present(self):
+    def test_refused_attempt_stays_not_checked_in_until_shift_end(self):
         c = Client(HTTP_X_USER_EMAIL='emp@x.com')
         r = c.post('/api/attendance/check-in', {'email': 'emp@x.com', 'employee': 'Emp Loyee',
                                                  'latitude': self.TOWN[0], 'longitude': self.TOWN[1]},
@@ -174,8 +174,10 @@ class AbandonedAttemptTests(TestCase):
         self.assertEqual(r.status_code, 422, r.content)               # outside the fence, reason needed
         row = EmployeeAttendance.objects.get(email='emp@x.com', date=TODAY)
         self.assertEqual((row.status, row.check_in, row.employee_name), ('absent', None, 'Emp Loyee'))
-        h = self.history()[0]
-        self.assertEqual((h['status'], h['noCheckIn'], h['employee']), ('absent', True, 'Emp Loyee'))
+        with mock.patch('api.views.local_now', return_value=datetime.combine(TODAY, time(12, 0))), \
+                mock.patch('api.views.local_today', return_value=TODAY):
+            h = self.history()[0]
+        self.assertEqual((h['status'], h['noCheckIn'], h['employee']), ('pending', True, 'Emp Loyee'))
         r = c.post('/api/attendance/check-in', {'email': 'emp@x.com', 'employee': 'Emp Loyee',
                                                  'latitude': self.OFFICE[0], 'longitude': self.OFFICE[1]},
                    content_type='application/json')
@@ -183,6 +185,34 @@ class AbandonedAttemptTests(TestCase):
         h = self.history()[0]
         self.assertIn(h['status'], ('present', 'late'))
         self.assertNotIn('noCheckIn', h)
+
+    def test_today_attendance_and_history_use_each_employee_shift_end(self):
+        from api.models import ShiftAssignment
+
+        early = Shift.objects.create(name='Early test', start_time=time(9, 0), end_time=time(18, 0))
+        late = Shift.objects.create(name='Late test', start_time=time(14, 0), end_time=time(23, 0))
+        ShiftAssignment.objects.filter(email='emp@x.com').update(shift_id=early.id)
+        AppUser.objects.create(email='late@x.com', full_name='Late Employee', password='x',
+                               role='employee', status='active')
+        ShiftAssignment.objects.create(email='late@x.com', shift=late, effective_from=TODAY - timedelta(days=30))
+        EmployeeAttendance.objects.create(email='emp@x.com', employee_name='Emp Loyee', date=TODAY, status='absent')
+        EmployeeAttendance.objects.create(email='late@x.com', employee_name='Late Employee', date=TODAY, status='absent')
+
+        with mock.patch('api.views.local_now', return_value=datetime.combine(TODAY, time(20, 0))), \
+                mock.patch('api.views.local_today', return_value=TODAY), \
+                mock.patch('api.team_hub.work_days', return_value={TODAY.weekday()}), \
+                mock.patch('api.attendance_ext.history.local_today', return_value=TODAY):
+            response = Client(HTTP_X_USER_EMAIL='hr@x.com').get('/api/attendance', {'date': TODAY.isoformat()})
+            self.assertEqual(response.status_code, 200, response.content)
+            today_rows = {r['email']: r for r in response.json()}
+            self.assertEqual(today_rows['emp@x.com']['status'], 'absent')
+            self.assertEqual(today_rows['late@x.com']['status'], 'pending')
+
+            history = Client(HTTP_X_USER_EMAIL='hr@x.com').get('/api/attendance/history', {
+                'email': 'late@x.com', 'from': TODAY.isoformat(), 'to': TODAY.isoformat(),
+            })
+            self.assertEqual(history.status_code, 200, history.content)
+            self.assertEqual(history.json()['results'][0]['status'], 'pending')
 
     def test_old_leftover_row_stored_as_present_is_shown_absent_with_the_name(self):
         EmployeeAttendance.objects.create(email='emp@x.com', employee_name='', date=TODAY - timedelta(days=3),

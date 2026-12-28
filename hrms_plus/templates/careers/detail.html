@@ -231,8 +231,8 @@ form.apply fieldset{border:0;padding:0;margin:0 0 18px}
           </div>
           <div class="row">
             <div class="f">
-              <label for="a-phone">Phone</label>
-              <input class="field-input" id="a-phone" name="phone" type="tel" autocomplete="tel" maxlength="40" aria-describedby="e-phone">
+              <label for="a-phone">Phone <span class="req" aria-hidden="true">*</span></label>
+              <input class="field-input" id="a-phone" name="phone" type="tel" autocomplete="tel" required maxlength="40" aria-describedby="e-phone">
               <div class="err" id="e-phone"></div>
             </div>
             <div class="f">
@@ -595,6 +595,8 @@ form.apply fieldset{border:0;padding:0;margin:0 0 18px}
     var v = function (n) { var el = form.querySelector('[name="' + n + '"]'); return el ? el.value.trim() : ''; };
     if (v('fullName').length < 2) errors.fullName = 'Please enter your full name.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) errors.email = 'Please enter a valid email address.';
+    if (!v('phone')) errors.phone = 'Please enter your phone number.';
+    else if (!/^[0-9+()\-. ]{5,40}$/.test(v('phone'))) errors.phone = 'Please enter a valid phone number.';
     var fileInput = document.getElementById('a-resume');
     var file = fileInput.files && fileInput.files[0];
     if (!file) errors.resume = 'Please attach your resume (PDF or DOCX).';

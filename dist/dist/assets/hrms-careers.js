@@ -6,7 +6,7 @@
  * Mounted through HRMSSidecar (hrms-sidecar.js); React-owned DOM is never touched.
  *
  * Backend: hrms_plus/careers.py
- *   GET   /api/recruit/applications?job&status&source&from&to&q&minScore&hideKnockedOut&sort
+ *   GET   /api/recruit/applications?job&status&source&from&to&q&minScore&hideKnockedOut&sort&customField&customValue
  *         list (no resume body); sort = newest | oldest | score_desc | score_asc
  *   GET   /api/recruit/applications/export                         CSV of the same filters (max 5000 rows)
  *   POST  /api/recruit/applications/bulk                           {ids, action: screening|reject, note}
@@ -29,10 +29,26 @@
   var SC = null;
   var STATUS_LABEL = { 'new': 'New', screening: 'Screening', interview: 'Interview', offer: 'Offer', hired: 'Hired', rejected: 'Rejected', withdrawn: 'Withdrawn' };
   var STATUS_CLS = { 'new': 'cr-c-accent', screening: 'cr-c-warn', interview: 'cr-c-warn', offer: 'cr-c-accent', hired: 'cr-c-success', rejected: 'cr-c-danger', withdrawn: 'cr-c-muted' };
-  var SOURCE_LABEL = { careers: 'Careers page', widget: 'Website widget', referral: 'Referral', manual: 'Manual' };
+  var SOURCE_LABEL = { careers: 'Careers page', widget: 'Eversoft Website', referral: 'Referral', manual: 'Manual' };
+  var APPLICATION_PRESETS = [
+    ['all', 'All Applications'], ['open', 'Active (not Hired/Rejected/Withdrawn)'],
+    ['new', 'New'], ['screening', 'Screening'], ['interview', 'Interview'], ['offer', 'Offer'],
+    ['hired', 'Hired'], ['rejected', 'Rejected'], ['withdrawn', 'Withdrawn']
+  ];
+  var APPLICATION_CUSTOM_FIELDS = [
+    ['fullName', 'Applicant name'], ['email', 'Email'], ['phone', 'Phone'],
+    ['jobTitle', 'Job title'], ['sourceDetail', 'Source details'],
+    ['status', 'Status'], ['location', 'Location']
+  ];
+  var ICON_FILTERS = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2" stroke-linecap="round" style="vertical-align:-2px;margin-right:6px"><line x1="4" y1="7" x2="20" y2="7"/>' +
+    '<circle cx="9" cy="7" r="2.4" fill="var(--bg2,#141b26)"/><line x1="4" y1="17" x2="20" y2="17"/>' +
+    '<circle cx="15" cy="17" r="2.4" fill="var(--bg2,#141b26)"/></svg>';
+  var FILTERS_LABEL = 'Filters​';
+  var filterDrawerKey = null;
   var state = {
     root: null, meta: null, token: 0, searchTimer: null, list: [], detailId: null,
-    filters: { status: 'open', job: '', source: '', from: '', to: '', q: '', minScore: '', hideKo: false, sort: 'newest' },
+    filters: { status: 'open', job: '', jobs: null, source: '', sources: null, from: '', to: '', q: '', minScore: '', hideKo: false, sort: 'newest', customFilters: [] },
     selected: {},
     view: pref('view', 'list'), blind: pref('blind', '') === '1'
   };
@@ -66,13 +82,39 @@
       '.cr-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 12px;font-size:13px;font-weight:600;color:var(--text3);cursor:pointer;font-family:inherit;margin-bottom:-1px;white-space:nowrap}',
       '.cr-tab.on{color:var(--accent);border-bottom-color:var(--accent)}',
       '.cr-tab i{font-style:normal;font-weight:600;font-size:11px;margin-left:5px;padding:1px 7px;border-radius:999px;background:var(--bg3);color:var(--text2)}',
+      '.cr-filter-btn.active{border-color:var(--accent);color:var(--accent)}',
+      '.cr-filter-count{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--accent);color:#fff;font-size:10px;font-weight:700}',
       '.cr-filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}',
       '.cr-filters .input-field{width:auto;min-width:140px;padding:7px 10px}',
       '.cr-filters .cr-search{flex:1;min-width:200px}',
+      '.cr-filter-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1010;display:flex;justify-content:flex-end}',
+      '.cr-filter-drawer{display:flex;flex-direction:column;background:var(--bg2);border-left:1px solid var(--border2);width:min(500px,100%);height:100%;color:var(--text);box-shadow:-8px 0 24px rgba(0,0,0,.18)}',
+      '.cr-filter-h{display:flex;flex:0 0 auto;justify-content:space-between;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--border2)}',
+      '.cr-filter-h h2{font-size:18px;margin:0}',
+      '.cr-filter-h .cr-x{display:inline-flex;align-items:center;justify-content:center;flex:none;border:0;background:none;color:var(--text2);font-size:24px;line-height:1;cursor:pointer;padding:0 4px}',
+      '.cr-filter-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 22px 16px}',
+      '.cr-filter-sec{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text3);margin:16px 0 8px}',
+      '.cr-filter-list{background:var(--bg2);border:1px solid var(--border2);border-radius:9px;padding:6px 10px;max-height:190px;overflow-y:auto}',
+      '.cr-filter-list label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);padding:5px 2px;cursor:pointer}',
+      '.cr-filter-list input,.cr-filter-presets input{width:15px;height:15px;accent-color:var(--accent);cursor:pointer;flex-shrink:0}',
+      '.cr-filter-empty{padding:7px 2px;color:var(--text3);font-size:12px}',
+      '.cr-filter-presets{display:grid;gap:8px}',
+      '.cr-filter-presets label{display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);cursor:pointer}',
+      '.cr-filter-presets label:hover{border-color:var(--accent)}',
+      '.cr-filter-row{display:flex;gap:6px;margin-bottom:6px}',
+      '.cr-filter-row select,.cr-filter-row input{flex:1;min-width:0;background:var(--bg2);border:1px solid var(--border2);border-radius:7px;color:var(--text);font:inherit;font-size:12px;padding:7px 8px}',
+      '.cr-filter-remove{flex:0 0 auto;width:30px;background:var(--bg2);border:1px solid var(--border2);border-radius:7px;color:var(--danger);cursor:pointer}',
+      '.cr-filter-add{color:var(--accent);font-size:12.5px;font-weight:700;cursor:pointer;background:none;border:none;padding:12px 0 4px}',
+      '.cr-filter-footer{display:flex;flex:0 0 auto;gap:8px;padding:14px 22px;border-top:1px solid var(--border2);background:var(--bg2)}',
+      '.cr-filter-footer button{display:flex;align-items:center;justify-content:center;flex:1;min-width:0}',
+      '.cr-filter-reset{border-color:var(--danger);color:var(--danger)}',
+      '.cr-filter-reset:hover{border-color:var(--danger);color:var(--danger)}',
+      '@media (max-width:640px){.cr-filter-h,.cr-filter-body,.cr-filter-footer{padding-left:16px;padding-right:16px}.cr-filter-row{gap:4px}}',
       '.cr-table-wrap{overflow-x:auto}',
       '.cr-table{width:100%;border-collapse:collapse;font-size:13px}',
       '.cr-table th{text-align:left;font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;padding:8px 10px;border-bottom:1px solid var(--border2);white-space:nowrap}',
       '.cr-table td{padding:10px;border-bottom:1px solid var(--border);vertical-align:middle}',
+      '.cr-phone-col{width:150px;white-space:nowrap}',
       '.cr-table tbody tr{cursor:pointer}',
       '.cr-table tbody tr:hover td,.cr-table tbody tr:focus td{background:var(--bg3)}',
       '.cr-name{font-weight:600}',
@@ -161,6 +203,7 @@
         '<div class="cr-btns">' +
         '<button type="button" class="btn-primary btn-sm" data-cr="add" style="display:none">+ Add application</button>' +
         '<button type="button" class="cr-link" data-cr="referral">Referral link</button>' +
+        '<button type="button" class="cr-link cr-filter-btn" data-cr="filters" title="Edit Filters" aria-label="Edit filters">' + ICON_FILTERS + FILTERS_LABEL + '</button>' +
         '<a class="cr-link" href="/careers" target="_blank" rel="noopener">View careers page ↗</a>' +
         '<a class="cr-link" href="/my-interviews" data-cr="myiv">My interviews</a>' +
         '<button type="button" class="cr-link" data-cr="export" title="Download the applications matching these filters">Export CSV</button>' +
@@ -184,23 +227,42 @@
         '<div data-cr="msg"></div>' +
         '<div class="card cr-table-wrap" data-cr="list"><div class="cr-empty">Loading…</div></div>' +
       '</div>';
+    fillJobs();
+    fillSources();
+    updateFilterButton();
     var q = root.querySelector('[data-cr="q"]');
     q.addEventListener('input', function () {
       clearTimeout(state.searchTimer);
       state.searchTimer = setTimeout(function () { f.q = q.value.trim(); load(); }, 300);
     });
     ['job', 'source', 'from', 'to'].forEach(function (k) {
-      root.querySelector('[data-cr="' + k + '"]').addEventListener('change', function (e) { f[k] = e.target.value; load(); });
+      root.querySelector('[data-cr="' + k + '"]').addEventListener('change', function (e) {
+        if (k === 'job') {
+          if (e.target.value === '__multiple' || e.target.value === '__none') return;
+          f.jobs = null;
+        } else if (k === 'source') {
+          if (e.target.value === '__multiple' || e.target.value === '__none') return;
+          f.sources = null;
+        }
+        f[k] = e.target.value;
+        updateFilterButton();
+        load();
+      });
     });
     root.querySelector('[data-cr="add"]').addEventListener('click', openAddModal);
     root.querySelector('[data-cr="referral"]').addEventListener('click', openReferralModal);
+    root.querySelector('[data-cr="filters"]').addEventListener('click', openFiltersDrawer);
     var ms = root.querySelector('[data-cr="minScore"]');
     ms.addEventListener('input', function () {
       clearTimeout(state.searchTimer);
-      state.searchTimer = setTimeout(function () { f.minScore = ms.value === '' ? '' : String(Math.min(100, Math.max(0, parseInt(ms.value, 10) || 0))); load(); }, 400);
+      state.searchTimer = setTimeout(function () {
+        f.minScore = ms.value === '' ? '' : String(Math.min(100, Math.max(0, parseInt(ms.value, 10) || 0)));
+        updateFilterButton();
+        load();
+      }, 400);
     });
     root.querySelector('[data-cr="sort"]').addEventListener('change', function (e) { f.sort = e.target.value; load(); });
-    root.querySelector('[data-cr="hideKo"]').addEventListener('change', function (e) { f.hideKo = e.target.checked; load(); });
+    root.querySelector('[data-cr="hideKo"]').addEventListener('change', function (e) { f.hideKo = e.target.checked; updateFilterButton(); load(); });
     root.querySelector('[data-cr="export"]').addEventListener('click', exportCsv);
     root.querySelector('[data-cr="settings"]').addEventListener('click', openSettings);
     root.querySelector('[data-cr="setup"]').addEventListener('click', function () { if (window.HRMSAts) window.HRMSAts.setup(state.meta); });
@@ -230,17 +292,199 @@
       return '<button type="button" role="tab" aria-selected="' + on + '" class="cr-tab' + (on ? ' on' : '') + '" data-st="' + t[0] + '">' + esc(t[1]) + '<i>' + t[2] + '</i></button>';
     }).join('');
     el.querySelectorAll('[data-st]').forEach(function (b) {
-      b.addEventListener('click', function () { state.filters.status = b.getAttribute('data-st'); load(); });
+      b.addEventListener('click', function () { state.filters.status = b.getAttribute('data-st'); updateFilterButton(); load(); });
     });
   }
 
   function fillJobs() {
-    var sel = state.root && state.root.querySelector('[data-cr="job"]');
-    if (!sel || !state.meta) return;
-    sel.innerHTML = '<option value="">All jobs</option>' + (state.meta.jobs || []).map(function (j) {
-      return '<option value="' + j.id + '"' + (String(state.filters.job) === String(j.id) ? ' selected' : '') + '>' +
+    if (!state.meta) return;
+    var f = state.filters;
+    var options = '<option value="">All jobs</option>' + (state.meta.jobs || []).map(function (j) {
+      return '<option value="' + j.id + '"' + (String(f.job) === String(j.id) ? ' selected' : '') + '>' +
         esc(j.title + (j.code ? ' (' + j.code + ')' : '') + (/^active$/i.test(j.status || '') ? '' : ' · ' + j.status)) + '</option>';
     }).join('');
+    var inlineSel = state.root && state.root.querySelector('[data-cr="job"]');
+    if (f.jobs !== null) {
+      if (!f.jobs.length) options = '<option value="__none" selected>No jobs selected</option>' + options;
+      else if (f.jobs.length > 1) options = '<option value="__multiple" selected>' + f.jobs.length + ' jobs selected</option>' + options;
+      else {
+        options = '<option value="">All jobs</option>' + (state.meta.jobs || []).map(function (j) {
+          return '<option value="' + j.id + '"' + (String(f.jobs[0]) === String(j.id) ? ' selected' : '') + '>' +
+            esc(j.title + (j.code ? ' (' + j.code + ')' : '') + (/^active$/i.test(j.status || '') ? '' : ' · ' + j.status)) + '</option>';
+        }).join('');
+      }
+    }
+    if (inlineSel) inlineSel.innerHTML = options;
+  }
+  function fillSources() {
+    var f = state.filters;
+    var sel = state.root && state.root.querySelector('[data-cr="source"]');
+    if (!sel) return;
+    var options = '<option value="">All sources</option>' + Object.keys(SOURCE_LABEL).map(function (k) {
+      return '<option value="' + k + '"' + (f.source === k ? ' selected' : '') + '>' + SOURCE_LABEL[k] + '</option>';
+    }).join('');
+    if (f.sources !== null) {
+      if (!f.sources.length) options = '<option value="__none" selected>No sources selected</option>' + options;
+      else if (f.sources.length > 1) options = '<option value="__multiple" selected>' + f.sources.length + ' sources selected</option>' + options;
+      else {
+        options = '<option value="">All sources</option>' + Object.keys(SOURCE_LABEL).map(function (k) {
+          return '<option value="' + k + '"' + (f.sources[0] === k ? ' selected' : '') + '>' + SOURCE_LABEL[k] + '</option>';
+        }).join('');
+      }
+    }
+    sel.innerHTML = options;
+  }
+
+  function activeFilterCount() {
+    var f = state.filters;
+    return (f.job || f.jobs !== null ? 1 : 0) + (f.source || f.sources !== null ? 1 : 0) +
+      (f.status && f.status !== 'open' ? 1 : 0) + [f.from, f.to, f.minScore].filter(Boolean).length +
+      (f.hideKo ? 1 : 0) + (f.customFilters || []).filter(function (c) { return c.val; }).length;
+  }
+  function updateFilterButton() {
+    var btn = state.root && state.root.querySelector('[data-cr="filters"]');
+    if (!btn) return;
+    var count = activeFilterCount(), badgeEl = btn.querySelector('.cr-filter-count');
+    btn.classList.toggle('active', count > 0);
+    if (count && badgeEl) badgeEl.textContent = count;
+    else if (count) btn.insertAdjacentHTML('beforeend', '<span class="cr-filter-count">' + count + '</span>');
+    else if (badgeEl) badgeEl.remove();
+  }
+  function syncInlineFilters() {
+    if (!state.root) return;
+    fillJobs();
+    fillSources();
+    ['from', 'to', 'minScore'].forEach(function (k) {
+      var el = state.root.querySelector('[data-cr="' + k + '"]');
+      if (el) el.value = state.filters[k];
+    });
+    var hideKo = state.root.querySelector('[data-cr="hideKo"]');
+    if (hideKo) hideKo.checked = state.filters.hideKo;
+  }
+  function closeFiltersDrawer() {
+    var bg = document.querySelector('.cr-filter-bg');
+    if (bg && bg.parentNode) bg.parentNode.removeChild(bg);
+    if (filterDrawerKey) {
+      document.removeEventListener('keydown', filterDrawerKey, true);
+      filterDrawerKey = null;
+    }
+  }
+  function openFiltersDrawer() {
+    closeFiltersDrawer();
+    var f = state.filters;
+    var jobs = (state.meta && state.meta.jobs || []).map(function (j) {
+      return { id: String(j.id), label: j.title + (j.code ? ' (' + j.code + ')' : '') + (/^active$/i.test(j.status || '') ? '' : ' · ' + j.status) };
+    });
+    var sources = Object.keys(SOURCE_LABEL).map(function (key) { return { id: key, label: SOURCE_LABEL[key] }; });
+    var selectedJobs = f.jobs !== null ? f.jobs.slice() : (f.job ? [String(f.job)] : jobs.map(function (j) { return j.id; }));
+    var selectedSources = f.sources !== null ? f.sources.slice() : (f.source ? [f.source] : sources.map(function (s) { return s.id; }));
+    var predef = f.status;
+    var customs = (f.customFilters || []).map(function (c) { return { key: c.key, val: c.val }; });
+    var bg = document.createElement('div');
+    bg.className = 'cr-filter-bg';
+    bg.innerHTML =
+      '<aside class="cr-filter-drawer" role="dialog" aria-modal="true" aria-labelledby="cr-filter-title">' +
+        '<div class="cr-filter-h"><h2 id="cr-filter-title">Edit Filters</h2>' +
+          '<button type="button" class="cr-x" data-filter-close aria-label="Close filters">×</button></div>' +
+        '<div class="cr-filter-body">' +
+          '<div class="cr-filter-sec" style="margin-top:0">Job</div><div class="cr-filter-list" data-filter-jobs></div>' +
+          '<div class="cr-filter-sec">Application Source</div><div class="cr-filter-list" data-filter-sources></div>' +
+          '<div class="cr-filter-sec">Pre-Defined Filters</div>' +
+          '<div class="cr-filter-presets">' + APPLICATION_PRESETS.map(function (p) {
+            var value = p[0] === 'all' ? '' : p[0];
+            return '<label><input type="radio" name="cr-filter-predef" value="' + value + '"' + (value === predef ? ' checked' : '') + '>' + esc(p[1]) + '</label>';
+          }).join('') + '</div>' +
+          '<div class="cr-filter-sec">Custom Filters</div><div data-filter-custom></div>' +
+          '<button type="button" class="cr-filter-add" data-filter-add>+ Add Filter</button>' +
+        '</div>' +
+        '<div class="cr-filter-footer">' +
+          '<button type="button" class="cr-link cr-filter-reset" data-filter-reset>Reset</button>' +
+          '<button type="button" class="cr-link" data-filter-close>Cancel</button>' +
+          '<button type="button" class="btn-primary" data-filter-apply>Apply Filter</button>' +
+        '</div>' +
+      '</aside>';
+    document.body.appendChild(bg);
+    function drawChoices(box, choices, selected, type, label) {
+      if (!choices.length) {
+        box.innerHTML = '<div class="cr-filter-empty">No ' + label.toLowerCase() + ' available.</div>';
+        return;
+      }
+      box.innerHTML = '<label><input type="checkbox" data-filter-all' + (selected.length === choices.length ? ' checked' : '') + '> <b>(All selected)</b></label>' +
+        choices.map(function (choice) {
+          return '<label><input type="checkbox" data-filter-' + type + ' value="' + esc(choice.id) + '"' +
+            (selected.indexOf(choice.id) !== -1 ? ' checked' : '') + '> ' + esc(choice.label) + '</label>';
+        }).join('');
+      box.querySelector('[data-filter-all]').addEventListener('change', function (e) {
+        selected.splice(0, selected.length);
+        if (e.target.checked) choices.forEach(function (choice) { selected.push(choice.id); });
+        drawChoices(box, choices, selected, type, label);
+      });
+      box.querySelectorAll('[data-filter-' + type + ']').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+          var value = cb.value, index = selected.indexOf(value);
+          if (cb.checked && index === -1) selected.push(value);
+          else if (!cb.checked && index !== -1) selected.splice(index, 1);
+          var all = box.querySelector('[data-filter-all]');
+          if (all) all.checked = selected.length === choices.length;
+        });
+      });
+    }
+    function drawCustomFilters() {
+      var box = bg.querySelector('[data-filter-custom]');
+      box.innerHTML = customs.map(function (c, i) {
+        return '<div class="cr-filter-row"><select data-cf-key="' + i + '" aria-label="Custom filter field">' +
+          APPLICATION_CUSTOM_FIELDS.map(function (field) {
+            return '<option value="' + field[0] + '"' + (field[0] === c.key ? ' selected' : '') + '>' + esc(field[1]) + '</option>';
+          }).join('') + '</select>' +
+          '<input data-cf-value="' + i + '" aria-label="Filter value" placeholder="contains…" value="' + esc(c.val) + '">' +
+          '<button type="button" class="cr-filter-remove" data-cf-remove="' + i + '" aria-label="Remove filter">×</button></div>';
+      }).join('');
+      box.querySelectorAll('[data-cf-key]').forEach(function (sel) {
+        sel.addEventListener('change', function () { customs[+sel.getAttribute('data-cf-key')].key = sel.value; });
+      });
+      box.querySelectorAll('[data-cf-value]').forEach(function (input) {
+        input.addEventListener('input', function () { customs[+input.getAttribute('data-cf-value')].val = input.value; });
+      });
+      box.querySelectorAll('[data-cf-remove]').forEach(function (button) {
+        button.addEventListener('click', function () { customs.splice(+button.getAttribute('data-cf-remove'), 1); drawCustomFilters(); });
+      });
+    }
+    drawChoices(bg.querySelector('[data-filter-jobs]'), jobs, selectedJobs, 'job', 'jobs');
+    drawChoices(bg.querySelector('[data-filter-sources]'), sources, selectedSources, 'source', 'sources');
+    drawCustomFilters();
+    bg.querySelectorAll('input[name="cr-filter-predef"]').forEach(function (radio) {
+      radio.addEventListener('change', function () { predef = radio.value; });
+    });
+    bg.querySelector('[data-filter-add]').addEventListener('click', function () {
+      customs.push({ key: 'fullName', val: '' });
+      drawCustomFilters();
+    });
+    bg.addEventListener('click', function (e) { if (e.target === bg) closeFiltersDrawer(); });
+    bg.querySelectorAll('[data-filter-close]').forEach(function (b) { b.addEventListener('click', closeFiltersDrawer); });
+    bg.querySelector('[data-filter-reset]').addEventListener('click', function () {
+      selectedJobs = jobs.map(function (j) { return j.id; });
+      selectedSources = sources.map(function (s) { return s.id; });
+      predef = '';
+      customs = [];
+      drawChoices(bg.querySelector('[data-filter-jobs]'), jobs, selectedJobs, 'job', 'jobs');
+      drawChoices(bg.querySelector('[data-filter-sources]'), sources, selectedSources, 'source', 'sources');
+      drawCustomFilters();
+      bg.querySelectorAll('input[name="cr-filter-predef"]').forEach(function (radio) { radio.checked = radio.value === ''; });
+    });
+    bg.querySelector('[data-filter-apply]').addEventListener('click', function () {
+      f.jobs = selectedJobs.length === jobs.length ? null : selectedJobs.slice();
+      f.job = f.jobs && f.jobs.length === 1 ? f.jobs[0] : '';
+      f.sources = selectedSources.length === sources.length ? null : selectedSources.slice();
+      f.source = f.sources && f.sources.length === 1 ? f.sources[0] : '';
+      f.status = predef;
+      f.customFilters = customs.filter(function (c) { return c.val.trim(); });
+      closeFiltersDrawer();
+      syncInlineFilters();
+      updateFilterButton();
+      load();
+    });
+    filterDrawerKey = function (e) { if (e.key === 'Escape') closeFiltersDrawer(); };
+    document.addEventListener('keydown', filterDrawerKey, true);
   }
 
   var PAGE_SIZES = [10, 25, 50];
@@ -301,11 +545,12 @@
       var bulk = canBulk(), items = pageOf().items;
       box.innerHTML = (bulk ? bulkBarHtml() : '') + '<table class="cr-table"><thead><tr>' +
         (bulk ? '<th style="width:28px"><input type="checkbox" class="cr-chk" data-cr="selall" aria-label="Select all on this page"></th>' : '') +
-        '<th>Applicant</th><th>Job</th><th>Source</th><th>Status</th><th>Score</th><th>Applied</th></tr></thead><tbody>' +
+        '<th>Applicant</th><th class="cr-phone-col">Phone</th><th>Job</th><th>Source</th><th>Status</th><th>Score</th><th>Applied</th></tr></thead><tbody>' +
         items.map(function (a) {
           return '<tr tabindex="0" data-id="' + a.id + '">' +
             (bulk ? '<td style="width:28px"><input type="checkbox" class="cr-chk" data-sel="' + a.id + '" aria-label="Select application"' + (state.selected[a.id] ? ' checked' : '') + '></td>' : '') +
             '<td data-label="Applicant"><div class="cr-name">' + esc(a.fullName) + '</div><div class="cr-muted">' + esc(a.email) + '</div>' + flags(a) + '</td>' +
+            '<td class="cr-phone-col" data-label="Phone">' + esc(a.phone || '—') + '</td>' +
             '<td data-label="Job">' + esc(a.jobTitle) + '<div class="cr-muted">' + esc(a.jobCode || '') + '</div></td>' +
             '<td class="cr-nowrap" data-label="Source">' + esc(SOURCE_LABEL[a.source] || a.source) + (a.sourceDetail ? '<div class="cr-muted">' + esc(a.sourceDetail) + '</div>' : '') + '</td>' +
             '<td data-label="Status">' + statusBadge(a.status) + '</td>' +
@@ -357,8 +602,21 @@
      withStatus is false on the board, whose columns are the stages. */
   function filterQs(withStatus) {
     var f = state.filters, parts = [];
-    var keys = withStatus ? ['status', 'job', 'source', 'from', 'to', 'q'] : ['job', 'source', 'from', 'to', 'q'];
+    var keys = withStatus ? ['status', 'from', 'to', 'q'] : ['from', 'to', 'q'];
     keys.forEach(function (k) { if (f[k]) parts.push(k + '=' + encodeURIComponent(f[k])); });
+    [['job', f.jobs, f.job], ['source', f.sources, f.source]].forEach(function (filter) {
+      var key = filter[0], selected = filter[1], single = filter[2];
+      if (selected !== null) {
+        if (!selected.length) parts.push(key + '=none');
+        else selected.forEach(function (value) { parts.push(key + '=' + encodeURIComponent(value)); });
+      } else if (single) parts.push(key + '=' + encodeURIComponent(single));
+    });
+    (f.customFilters || []).forEach(function (custom) {
+      if (custom.val && custom.val.trim()) {
+        parts.push('customField=' + encodeURIComponent(custom.key));
+        parts.push('customValue=' + encodeURIComponent(custom.val.trim()));
+      }
+    });
     if (f.minScore !== '' && f.minScore != null) parts.push('minScore=' + encodeURIComponent(f.minScore));
     if (f.hideKo) parts.push('hideKnockedOut=1');
     if (f.sort && f.sort !== 'newest') parts.push('sort=' + encodeURIComponent(f.sort));
@@ -1195,6 +1453,7 @@
   }
   function unmount() {
     closeDrawer(false);
+    closeFiltersDrawer();
     state.root = null; state.token++;
   }
 

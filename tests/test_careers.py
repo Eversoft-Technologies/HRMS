@@ -257,6 +257,11 @@ class ApplyTests(Base):
         errs = r.json()['errors']
         self.assertEqual({'email', 'fullName', 'linkedinUrl'}, set(errs))
 
+    def test_phone_required_for_public_application(self):
+        r = self.apply(phone='')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()['errors']['phone'], 'Please enter your phone number.')
+
     def test_closed_job_cannot_be_applied(self):
         r = self.apply(jobId=self.closed.id, formToken=C.form_token(self.closed.id, issued=time.time() - 30))
         self.assertEqual(r.status_code, 404)
@@ -352,6 +357,17 @@ class RecruiterTests(Base):
         self.assertEqual(u.get('/api/recruit/applications?q=asha').json()['total'], 1)
         today = local_now().date().isoformat()
         self.assertEqual(u.get(f'/api/recruit/applications?from={today}&to={today}').json()['total'], 1)
+        other = JobApplication.objects.create(job=self.job2, full_name='Asha Other', email='other@example.com',
+                                              source='referral', status='hired')
+        multi_job = u.get(f'/api/recruit/applications?job={self.job.id}&job={self.job2.id}').json()
+        self.assertEqual({row['id'] for row in multi_job['items']}, {self.app.id, other.id})
+        multi_source = u.get('/api/recruit/applications?source=careers&source=referral').json()
+        self.assertEqual({row['id'] for row in multi_source['items']}, {self.app.id, other.id})
+        custom = u.get('/api/recruit/applications?customField=fullName&customValue=Asha'
+                       '&customField=jobTitle&customValue=Backend').json()
+        self.assertEqual([row['id'] for row in custom['items']], [self.app.id])
+        self.assertEqual(u.get('/api/recruit/applications?job=none').json()['total'], 0)
+        self.assertEqual(u.get('/api/recruit/applications?source=none').json()['total'], 0)
 
     def test_resume_download_is_audited(self):
         r = self.as_user('viewer@co.com').get(f'/api/recruit/applications/{self.app.id}/resume')

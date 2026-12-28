@@ -108,6 +108,9 @@ def build_days(email, start, end, today=None):
                 status = 'late' if _norm_status(r.status) == 'late' or (r.late_minutes or 0) > 0 else 'working'
             elif leave is not None and not r.check_in:
                 status = 'leave'
+            elif d == today and not r.check_in and not r.check_out:
+                from api.views import _no_checkin_status
+                status = _no_checkin_status(email, d, local_now())
             item.update({
                 'checkIn': _hm(r.check_in), 'checkOut': _hm(r.check_out),
                 'workedMinutes': r.worked_minutes or 0, 'breakMinutes': r.break_minutes or 0,
