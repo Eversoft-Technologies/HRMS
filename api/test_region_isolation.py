@@ -3,6 +3,7 @@ Work Submissions.  Run:  python manage.py test api.test_region_isolation
 """
 import base64
 import importlib
+from unittest.mock import patch
 
 from django.apps import apps as django_apps
 from django.core.management import call_command
@@ -83,6 +84,61 @@ class RolesAndPermissions(RegionBase):
 
 
 class JobPostings(RegionBase):
+    @patch('api.views._auto_post_job')
+    def test_edit_updates_job_post_fields_without_changing_region(self, auto_post):
+        jid = self.job(self.us, 'Original Role', customFields={'team': 'Platform'})
+
+        response = self.us.patch(f'/api/jobs/{jid}', {
+            'code': 'job-900',
+            'title': 'Updated Role',
+            'dept': 'Product',
+            'location': 'Hyderabad',
+            'type': 'Contract',
+            'salary': '12-15 LPA',
+            'openings': 3,
+            'priority': 'High',
+            'status': 'On Hold',
+            'remote': True,
+            'description': 'Updated role details.',
+            'customFields': {'team': 'Product'},
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200, response.content)
+        job = JobPost.objects.get(pk=jid)
+        self.assertEqual(
+            (job.code, job.title, job.dept, job.location, job.type, job.salary, job.openings,
+             job.priority, job.status, job.is_remote, job.description, job.custom_fields, job.region),
+            ('JOB-900', 'Updated Role', 'Product', 'Hyderabad', 'Contract', '12-15 LPA', 3,
+             'High', 'On Hold', True, 'Updated role details.', {'team': 'Product'}, 'usa'),
+        )
+        auto_post.assert_not_called()
+
+    def test_edit_rejects_invalid_openings(self):
+        jid = self.job(self.us, 'Role')
+        response = self.us.patch(f'/api/jobs/{jid}', {'openings': 0}, format='json')
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(JobPost.objects.get(pk=jid).openings, 1)
+
+    @patch('api.views._auto_post_job', return_value=[{'platform': 'linkedin', 'ok': True}])
+    def test_edit_can_explicitly_share_updated_job(self, auto_post):
+        jid = self.job(self.us, 'Role', customFields={'skills': ['Python']})
+
+        response = self.us.patch(f'/api/jobs/{jid}', {
+            'title': 'Updated Role',
+            'customFields': {'skills': ['Django']},
+            'autoPost': True,
+            'userEmail': US,
+            'linkedinMessage': 'Approved update',
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['socialResults'], [{'platform': 'linkedin', 'ok': True}])
+        auto_post.assert_called_once()
+        payload, email, message = auto_post.call_args.args[:3]
+        self.assertEqual(payload['customFields'], {'skills': ['Django']})
+        self.assertEqual((email, message), (US, 'Approved update'))
+
     def test_list_and_detail_isolation_both_directions(self):
         j_us, j_in, j_adm = self.job(self.us, 'Us Engineer'), self.job(self.ind, 'India Engineer', 'Hyderabad'), self.job(self.admin, 'Admin Engineer')
         self.assertEqual(JobPost.objects.get(pk=j_us).region, 'usa')
@@ -253,6 +309,35 @@ class WorkSubmissions(RegionBase):
 
 class StaffingProfiles(RegionBase):
     base = '/api/recruit/bench-sales'
+
+    def test_recruiter_name_is_saved_and_editable(self):
+        profile_id = self.prof(self.us, 'Recruiter profile', recruiterName='Recruiter One')
+        row = self.us.get(f'{self.base}/{profile_id}').json()
+        self.assertEqual(row['recruiterName'], 'Recruiter One')
+
+        response = self.us.put(
+            f'{self.base}/{profile_id}', {'recruiterName': 'Recruiter Two'}, format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['recruiterName'], 'Recruiter Two')
+        self.assertEqual(
+            BenchSalesProfile.objects.get(pk=profile_id).recruiter_name,
+            'Recruiter Two',
+        )
+        response = self.us.put(
+            f'{self.base}/{profile_id}', {'recruiterName': '  '}, format='json',
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            BenchSalesProfile.objects.get(pk=profile_id).recruiter_name,
+            'Recruiter Two',
+        )
+
+        default_id = self.prof(self.us, 'Default recruiter profile')
+        self.assertEqual(
+            self.us.get(f'{self.base}/{default_id}').json()['recruiterName'],
+            'US Recruiter (Test)',
+        )
 
     def test_list_detail_isolation_both_directions(self):
         p_us, p_in, p_adm = self.prof(self.us, 'P US'), self.prof(self.ind, 'P IN'), self.prof(self.admin, 'P ADM')
