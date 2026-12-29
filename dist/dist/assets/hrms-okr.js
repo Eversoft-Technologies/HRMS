@@ -28,7 +28,7 @@
   var state = {
     root: null, base: '/goals', sub: '', meta: null, period: '', token: 0,
     collapsed: {}, filters: { level: '', department: '', q: '' }, searchTimer: null,
-    drawerId: null, openTeamMember: null
+    drawerId: null, openTeamMember: null, riskOnly: false, atRisk: []
   };
 
   function esc(s) { return SC.esc(s); }
@@ -64,8 +64,7 @@
       '.okr-kpi span{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.8px}',
       '.okr-kpi b{display:block;font-size:22px;font-weight:700;margin-top:4px}',
       '.okr-kpi.okr-k-warn b{color:var(--warn)}.okr-kpi.okr-k-danger b{color:var(--danger)}',
-      /* a number that needs attention keeps its warning colour on the stat cards */
-      '.okr-stats .stat-card.okr-k-warn .stat-value{color:var(--warn)}.okr-stats .stat-card.okr-k-danger .stat-value{color:var(--danger)}',
+      '.okr-stats .stat-card[data-go]{cursor:pointer}',
       '.okr-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border2);margin-bottom:14px;overflow-x:auto}',
       '.okr-tab{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font-size:13px;font-weight:600;color:var(--text3);cursor:pointer;font-family:inherit;margin-bottom:-1px;white-space:nowrap;text-decoration:none}',
       '.okr-tab.on{color:var(--accent);border-bottom-color:var(--accent)}',
@@ -303,21 +302,23 @@
           '</div></div>' +
         // The app's own stat cards (as on Employer of Record): coloured top edge, corner icon, gradient, lift on hover.
         '<div class="stat-grid okr-stats">' +
-          '<div class="stat-card blue"><div class="stat-label">My objectives</div><div class="stat-value">' + (mine.objectiveCount || 0) + '</div></div>' +
-          '<div class="stat-card green"><div class="stat-label">My average progress</div><div class="stat-value">' + (mine.avgProgress == null ? '—' : round(mine.avgProgress) + '%') + '</div></div>' +
-          '<div class="stat-card orange ' + (risk ? 'okr-k-warn' : '') + '"><div class="stat-label">My at-risk key results</div><div class="stat-value">' + risk + '</div></div>' +
-          '<div class="stat-card purple ' + (dueCount ? 'okr-k-danger' : '') + '"><div class="stat-label">Check-ins due this week</div><div class="stat-value">' + dueCount + '</div></div>' +
+          '<div class="stat-card blue" data-go="mine" role="button" tabindex="0"><div class="stat-label">My objectives</div><div class="stat-value">' + (mine.objectiveCount || 0) + '</div></div>' +
+          '<div class="stat-card green" data-go="mine" role="button" tabindex="0"><div class="stat-label">My average progress</div><div class="stat-value">' + (mine.avgProgress == null ? '—' : round(mine.avgProgress) + '%') + '</div></div>' +
+          '<div class="stat-card orange ' + (risk ? 'okr-k-warn' : '') + '" data-go="risk" role="button" tabindex="0"><div class="stat-label">My at-risk key results</div><div class="stat-value">' + risk + '</div></div>' +
+          '<div class="stat-card purple ' + (dueCount ? 'okr-k-danger' : '') + '" data-go="checkins" role="button" tabindex="0"><div class="stat-label">Check-ins due this week</div><div class="stat-value">' + dueCount + '</div></div>' +
         '</div>' +
-        '<div class="okr-tabs" role="tablist">' + tabs.map(function (t) {
+        '<div data-okr="panel"><div class="okr-tabs" role="tablist">' + tabs.map(function (t) {
           return '<a class="okr-tab' + (sub === t[0] ? ' on' : '') + '" href="' + esc(path(t[0])) + '" role="tab">' + esc(t[1]) +
             (t[0] === '/check-ins' && dueCount ? '<span class="okr-count">' + dueCount + '</span>' : '') + '</a>';
         }).join('') + '</div>' +
-        '<div data-okr="body"></div>' +
+        '<div data-okr="body"></div></div>' +
       '</div>';
     root.querySelector('[data-okr="period"]').addEventListener('change', function (e) { state.period = e.target.value; renderPage(); });
     root.querySelector('[data-okr="new"]').addEventListener('click', function () { openObjectiveModal(null, {}); });
     root.querySelector('[data-okr="copy"]').addEventListener('click', copyForward);
     var body = root.querySelector('[data-okr="body"]');
+    state.atRisk = mine.atRisk || [];
+    bindCards(root);
     if (sub === '/mine') renderMine(body);
     else if (sub === '/team') renderTeam(body);
     else if (sub === '/check-ins') renderCheckins(body, due);
@@ -431,7 +432,45 @@
   }
 
   /* ── my goals ──────────────────────────────────────────────────────────── */
+  /* The stat cards open the tab that holds what they count. */
+  function bindCards(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('.okr-tab'), function (a) {
+      a.addEventListener('click', function () { state.riskOnly = false; });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('.stat-card[data-go]'), function (card) {
+      var what = card.getAttribute('data-go');
+      function go() {
+        var sub = what === 'checkins' ? '/check-ins' : '/mine';
+        var tab = root.querySelector('.okr-tab[href="' + path(sub) + '"]');
+        if (state.sub !== sub && tab) { tab.click(); state.riskOnly = what === 'risk'; }
+        else { state.riskOnly = what === 'risk'; renderPage(); }
+      }
+      card.addEventListener('click', go);
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+      });
+    });
+  }
+
+  /* My goals narrowed to the at-risk key results: the same list the card counts,
+     which includes key results I own under other people's objectives. */
+  function renderAtRisk(body) {
+    var list = state.atRisk;
+    body.innerHTML =
+      '<div style="margin-bottom:12px"><button class="btn-sm" data-okr="clear-risk">At-risk key results (' + list.length + ') ✕</button></div>' +
+      (list.length
+        ? '<div class="okr-done-list">' + list.map(function (r) {
+            return '<div class="okr-mini" data-open="' + r.objectiveId + '" style="cursor:pointer">' + dot(r.confidence) +
+              '<span style="flex:1;min-width:0">' + esc(r.title) + ' <span class="okr-hint">· ' + esc(r.objective) + '</span></span>' +
+              '<span class="okr-badge okr-b-warn">' + esc(r.reason) + '</span>' + bar(r.progress, { risk: true }) + '</div>';
+          }).join('') + '</div>'
+        : '<div class="okr-empty">No at-risk key results in ' + esc(state.period) + '.</div>');
+    body.querySelector('[data-okr="clear-risk"]').addEventListener('click', function () { state.riskOnly = false; renderMine(body); });
+    bindNodes(body, function () {});
+  }
+
   function renderMine(body) {
+    if (state.riskOnly) { renderAtRisk(body); return; }
     var tok = state.token;
     body.innerHTML = '<div class="okr-empty">Loading…</div>';
     api('/api/okr/objectives?scope=mine&period=' + enc(state.period)).then(function (d) {
@@ -943,6 +982,7 @@
         state.token++;
         clearTimeout(state.searchTimer);
         closeDrawer();
+        state.riskOnly = false;
         Array.prototype.forEach.call(document.querySelectorAll('.okr-overlay'), function (n) { n.parentNode.removeChild(n); });
         state.root = null;
       }

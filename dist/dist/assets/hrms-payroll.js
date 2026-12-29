@@ -262,7 +262,8 @@
       '@media (hover: none) { #' + ID.root + ' .pr-card:hover { transform: none; box-shadow: 0 2px 8px rgba(0,0,0,0.15); border-color: var(--border, rgba(255,255,255,0.08)); } }',
       '@media (hover: none) { html[data-theme="light"] #' + ID.root + ' .pr-card:hover { box-shadow: 0 1px 4px rgba(15,23,42,0.08); } }',
       '.pr-form-group select option { color: #0f172a; }',
-      '.pr-muted { color: var(--text2, #8a9bb8); }'
+      '.pr-muted { color: var(--text2, #8a9bb8); }',
+      '@media (max-width: 768px) { .pr-stat-grid.stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; } .pr-stat-grid .stat-card { min-width: 0; padding: 12px; } .pr-stat-grid .stat-value { font-size: clamp(15px, 4.4vw, 20px); white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.2; } .pr-stat-grid .stat-label { overflow-wrap: anywhere; } }'
     ];
 
     var styleEl = document.createElement('style');
