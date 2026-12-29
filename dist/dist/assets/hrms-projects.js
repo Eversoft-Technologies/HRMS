@@ -226,7 +226,7 @@
     return {
       root: null, refs: {}, tasks: [], extra: {}, projects: [], teams: [], loaded: false, loading: false,
       error: '', seq: 0, ctrl: null, f: copy(DEFAULTS), collapsed: {}, selected: {}, limit: PAGE, tpage: 0,
-      quickAdd: null, pane: null, modals: [], insight: !!insPrefs().open, insRange: insPrefs().range || 30, burndown: null, qTimer: null, insTimer: null,
+      quickAdd: null, pane: null, modals: [], insight: !!insPrefs().open, insRange: insPrefs().range || 30, insBurn: false, burndown: null, qTimer: null, insTimer: null,
       ins: { q: '', stage: '', member: '', priority: '', due: '' },
       cleanup: [], focusTitle: '', dragId: null,
       mde: {}, imgs: {}, imgSeq: 0, people: {}, pp: null, ac: null, metaLoaded: false,
@@ -1798,6 +1798,7 @@
       /* tiles linked to the filter pills above them */
       '.gh-ins-tiles .gh-stat-pill:hover{border-color:var(--gh-accent)}',
       '.gh-ins-tiles .gh-stat-pill.is-active{border-color:var(--gh-accent);box-shadow:inset 0 0 0 1px var(--gh-accent);background:color-mix(in srgb,var(--gh-accent) 8%,var(--gh-raised,var(--gh-canvas)))}',
+      '.gh-ins-tiles .gh-stat-burn.is-active{border-color:var(--gh-accent);box-shadow:inset 0 0 0 1px var(--gh-accent);background:color-mix(in srgb,var(--gh-accent) 8%,var(--gh-raised,var(--gh-canvas)))}',
       '.gh-stat-pill .gh-bar{display:block}',
       '.gh-insight:has(.gh-stat-pill[data-kind="all"]:hover) .gh-ins-pill[data-kind="all"],.gh-insight:has(.gh-stat-pill[data-val="inprogress"]:hover) .gh-ins-pill[data-val="inprogress"],' +
         '.gh-insight:has(.gh-stat-pill[data-val="review"]:hover) .gh-ins-pill[data-val="review"],.gh-insight:has(.gh-stat-pill[data-val="done"]:hover) .gh-ins-pill[data-val="done"],.gh-insight:has(.gh-stat-pill[data-val="overdue"]:hover) .gh-ins-pill[data-val="overdue"]' +
@@ -1808,7 +1809,7 @@
       '.gh-stat-burn:hover .gh-stat-go{text-decoration:underline}',
       '.gh-ch-burn{transition:border-color .15s,box-shadow .15s;scroll-margin:16px}',
       '.gh-ch-burn:focus{outline:none}.gh-ch-burn:focus-visible{outline:2px solid var(--gh-accent);outline-offset:1px}',
-      '.gh-insight:has(.gh-stat-burn:hover) .gh-ch-burn,.gh-insight:has(.gh-stat-burn:focus-visible) .gh-ch-burn,.gh-ch-burn.is-flash{border-color:var(--gh-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--gh-accent) 20%,transparent)}',
+      '.gh-insight:has(.gh-stat-burn:hover) .gh-ch-burn,.gh-insight:has(.gh-stat-burn:focus-visible) .gh-ch-burn,.gh-ch-burn.is-linked,.gh-ch-burn.is-flash{border-color:var(--gh-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--gh-accent) 20%,transparent)}',
       '.gh-ch-burn.is-flash{animation:gh-burnflash 1.8s ease-out}',
       '@keyframes gh-burnflash{0%,35%{box-shadow:0 0 0 5px color-mix(in srgb,var(--gh-accent) 34%,transparent)}100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--gh-accent) 0%,transparent)}}',
       '@media(prefers-reduced-motion:reduce){.gh-ch-burn.is-flash{animation:none}}',
@@ -2193,6 +2194,8 @@
     // A tile that drives the same filter as the pill above the tiles (data-tile tells the two apart).
     function pillTile(kind, val, label, inner) {
       var on = kind === 'stage' ? ins.stage === val : (kind === 'due' ? ins.due === val : (!ins.stage && !ins.due));
+      // While Velocity is selected, the default "Total items" highlight steps aside so only one tile is lit.
+      if (kind === 'all' && S.insBurn) on = false;
       var tip = kind === 'all' ? (on ? 'Showing all items (the All filter above is on)' : 'Show all items (same as the All filter above)')
         : (on ? 'Clear the ' + label + ' filter' : 'Show ' + label + ' items (same as the ' + label + ' filter above)');
       return '<button type="button" class="gh-stat gh-stat-btn gh-stat-pill' + (on ? ' is-active' : '') + '" data-tile data-act="inspill" data-kind="' + kind + '"' +
@@ -2205,7 +2208,7 @@
       pillTile('stage', 'done', 'Done', 'Completed<b>' + c.done + ' <small>' + pct + '%</small></b><span class="gh-bar"><i style="width:' + pct + '%"></i></span>') +
       pillTile('due', 'overdue', 'Overdue', 'Overdue<b' + (due.overdue ? ' class="gh-tone-red"' : '') + '>' + due.overdue + '</b><span class="gh-stat-sub">' + due.week + ' due in 7d</span>') +
       (total
-        ? '<button type="button" class="gh-stat gh-stat-btn gh-stat-burn" data-act="insburn" aria-label="Velocity, last ' + days + ' days: ' + bu.opened + ' opened, ' + bu.closed + ' closed. Show in the Burn-up chart" title="' + bu.opened + ' opened and ' + bu.closed + ' closed in the last ' + days + ' days. Show in the Burn-up chart">' +
+        ? '<button type="button" class="gh-stat gh-stat-btn gh-stat-burn' + (S.insBurn ? ' is-active' : '') + '" data-act="insburn" aria-pressed="' + !!S.insBurn + '" aria-label="Velocity, last ' + days + ' days: ' + bu.opened + ' opened, ' + bu.closed + ' closed. Show in the Burn-up chart" title="' + bu.opened + ' opened and ' + bu.closed + ' closed in the last ' + days + ' days. Show in the Burn-up chart">' +
           'Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b><span class="gh-stat-sub gh-stat-go">View in Burn-up ' + svg(P.graph, 11) + '</span></button>'
         : '<div class="gh-stat">Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b></div>') +
       (S.f.project ? (b ? '<div class="gh-stat">Hours logged / allocated<b>' + esc(b.spentHours) + ' / ' + esc(b.allocatedHours) + '</b><div class="gh-bar"><i style="width:' + Math.min(100, b.burnRatePercent || 0) + '%"></i></div></div>'
@@ -2217,7 +2220,7 @@
         (actN ? ' <button type="button" class="gh-btn gh-btn-sm" data-act="insclear">Clear filters</button>' : '') + '</div>';
     }
 
-    var burn = '<section class="gh-ch gh-ch-wide gh-ch-burn" data-ref-burn tabindex="-1" aria-label="Burn-up, last ' + days + ' days"><div class="gh-ch-h"><h4>Burn-up <span class="gh-muted">· last ' + days + ' days</span></h4>' +
+    var burn = '<section class="gh-ch gh-ch-wide gh-ch-burn' + (S.insBurn ? ' is-linked' : '') + '" data-ref-burn tabindex="-1" aria-label="Burn-up, last ' + days + ' days"><div class="gh-ch-h"><h4>Burn-up <span class="gh-muted">· last ' + days + ' days</span></h4>' +
       legend([['Total items', 'green'], ['Completed', 'purple']]) + '</div>' + bu.svg +
       '<p class="gh-ch-note"><b class="gh-ch-vel">Velocity: +' + bu.opened + ' opened · ' + bu.closed + ' closed</b> in these ' + days + ' days. The gap between the lines is the open work. Hover a day for its numbers.</p></section>';
 
@@ -5792,13 +5795,14 @@
         case 'projpick': openProjectPicker(a); return;
         case 'projinfo': if (S.f.project) openProjectPanel(S.f.project); return;
         case 'newproject': openNewProject(); return;
-        case 'insights': S.insight = !S.insight; insSave(); renderChrome(); return;
+        case 'insights': S.insight = !S.insight; S.insBurn = false; insSave(); renderChrome(); return;
         case 'insrange': S.insRange = Number(a.getAttribute('data-days')) || 30; insSave(); renderInsight(); return;
         case 'insq': insFilter(a.getAttribute('data-key'), a.getAttribute('data-q')); return;
-        case 'insburn': showBurnup(); return;
+        case 'insburn': S.insBurn = true; renderInsight(); showBurnup(); return;
         case 'insqclear': S.ins.q = ''; renderInsight(); var qi = S.root && S.root.querySelector('[data-ins="q"]'); if (qi) qi.focus(); return;
-        case 'insclear': S.ins = { q: '', stage: '', member: '', priority: '', due: '' }; renderInsight(); return;
+        case 'insclear': S.insBurn = false; S.ins = { q: '', stage: '', member: '', priority: '', due: '' }; renderInsight(); return;
         case 'inspill':
+          S.insBurn = false;
           var kind = a.getAttribute('data-kind'), val = a.getAttribute('data-val') || '';
           if (kind === 'all') { S.ins.stage = ''; S.ins.due = ''; }
           else if (kind === 'stage') S.ins.stage = (S.ins.stage === val ? '' : val);
@@ -5837,7 +5841,7 @@
     if (ref_ === 'proj') { setFilter({ project: el.value }, { push: true }); return; }
     if (ref_ === 'team') { setFilter({ team: el.value }, { push: true }); return; }
     var insKey = el.getAttribute('data-ins');
-    if (insKey && insKey !== 'q') { S.ins[insKey] = el.value; renderInsight(); return; }
+    if (insKey && insKey !== 'q') { S.insBurn = false; S.ins[insKey] = el.value; renderInsight(); return; }
     var edit = el.getAttribute('data-edit');
     if (edit) {
       var t = findTask(el.getAttribute('data-id'));
@@ -5882,7 +5886,7 @@
       var xBtn = S.refs.insight && S.refs.insight.querySelector('[data-act="insqclear"]');
       if (xBtn) xBtn.hidden = !iv;
       clearTimeout(S.insTimer);
-      S.insTimer = setTimeout(function () { if (S && S.root) { S.ins.q = iv; renderInsight(); } }, 120);
+      S.insTimer = setTimeout(function () { if (S && S.root) { S.insBurn = false; S.ins.q = iv; renderInsight(); } }, 120);
     } else if (e.target.closest && e.target.closest('.gh-qa')) S.quickAddDraft = e.target.value;
   }
   function onRootKey(e) {
