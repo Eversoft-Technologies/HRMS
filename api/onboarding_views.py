@@ -2652,6 +2652,51 @@ def public_upload_document(request):
     return Response({'ok': True, 'documentId': doc.id})
 
 
+@api_view(['POST'])
+def public_remove_document(request):
+    """Public endpoint: a candidate removes a document they uploaded by mistake
+    (the portal's (x) button) so they can upload the right one.
+
+    The file is only deactivated, like a replacement, so the version history and
+    the activity log stay intact. It only works while the portal link is valid
+    (finishing onboarding closes the link), and never for a document HR has
+    already ticked as verified."""
+    token = request.data.get('token') or request.headers.get('X-Candidate-Token')
+    if not token:
+        return err('Token is required', 400)
+
+    candidate = OnboardingCandidate.objects.filter(portal_token=token, is_deleted=False).first()
+    if not candidate:
+        return err('Invalid token', 404)
+    if candidate.portal_token_expires_at and local_now() > candidate.portal_token_expires_at:
+        return err('Token expired', 400)
+
+    doc_type = str(request.data.get('docType') or '').strip()
+    doc = candidate.documents.filter(doc_type=doc_type, is_active=True).first() if doc_type else None
+    if not doc:
+        return err('That document was not found.', 404)
+
+    ver = HrVerification.objects.filter(candidate=candidate).first()
+    if ver:
+        if doc.is_custom or doc_type.startswith('custom_'):
+            verified = bool((ver.custom_verified or {}).get(doc_type))
+        else:
+            verified = bool(getattr(ver, f'{doc_type}_verified', False))
+        if verified:
+            return err('HR has already verified this document, so it can no longer be removed. '
+                       'Please contact your HR representative.', 409)
+
+    with transaction.atomic():
+        doc.is_active = False
+        doc.save()
+        log_activity(
+            candidate, 'Document Removed', 'Candidate (Portal)',
+            comments=f"Removed onboarding document: {doc.label or doc.doc_type}",
+            old_value={'docType': doc_type, 'documentId': doc.id}
+        )
+
+    return Response({'ok': True})
+
 
 @api_view(['GET'])
 def public_form_template_detail(request, form_id):

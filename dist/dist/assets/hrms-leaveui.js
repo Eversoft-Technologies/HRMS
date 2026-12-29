@@ -486,14 +486,35 @@
   var cdot=function(on,col){return n.jsx("span",{style:{width:9,height:9,borderRadius:"50%",background:on?col:"var(--border2)",display:"inline-block",flex:"0 0 auto"}})};
   var cmeta=function(s){return s==="Approved"?{b:"green",v:"var(--success)"}:s==="Rejected"?{b:"red",v:"var(--danger)"}:{b:"orange",v:"var(--warn)"}};
 
+  /* The four summary cards are links to the matching Leave Requests tab: a click
+     sets the tab (flt), then scrolls the requests card into view and flashes it,
+     because the list sits well below the fold. statCard repeats the bundle's B
+     markup (stat-card / stat-label / stat-value / stat-sub) so the card keeps its
+     styling; B itself takes no click handler. */
+  var goReq=function(tab){sflt(tab);setTimeout(function(){
+        var card=document.getElementById("leave-requests-card");
+        if(!card)return;
+        var calm=!1;try{calm=window.matchMedia("(prefers-reduced-motion: reduce)").matches}catch(_){}
+        card.classList.remove("leave-requests-highlight");
+        void card.offsetWidth;
+        card.classList.add("leave-requests-highlight");
+        card.scrollIntoView({behavior:calm?"auto":"smooth",block:"start"})},40)};
+  var statCard=function(label,kind,col,cnt,sub,color,tab){var on=tab!=="All"&&flt===tab,go=function(){goReq(tab)};
+        return n.jsxs("div",{className:"stat-card "+color+" leave-stat-link",role:"button",tabIndex:0,"aria-pressed":tab==="All"?void 0:on,
+              title:"Show "+(tab==="All"?"all":tab.toLowerCase())+" leave requests",onClick:go,
+              onKeyDown:function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}},children:[
+              n.jsx("div",{className:"stat-label",children:label}),
+              n.jsx("div",{className:"stat-value",children:statVal(kind,col,cnt)}),
+              sub?n.jsx("div",{className:"stat-sub",children:sub}):null]})};
+
   /* ---- render ---- */
   return n.jsxs("div",{children:[
-            n.jsx("style",{children:"@keyframes hrms-leave-request-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}.leave-requests-highlight{animation:hrms-leave-request-highlight 2.5s ease-out;scroll-margin-top:16px}"}),
+            n.jsx("style",{children:"@keyframes hrms-leave-request-highlight{0%,100%{box-shadow:0 0 0 0 rgba(49,94,234,0)}15%,65%{box-shadow:0 0 0 4px rgba(49,94,234,.28)}}.leave-requests-highlight{animation:hrms-leave-request-highlight 2.5s ease-out;scroll-margin-top:16px}.leave-stat-link{cursor:pointer}.leave-stat-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.leave-stat-link[aria-pressed=\"true\"]{outline:2px solid var(--accent);outline-offset:-1px}@media(prefers-reduced-motion:reduce){.leave-requests-highlight{animation:none}}"}),
             n.jsxs("div",{className:"stat-grid",children:[
-                  n.jsx(B,{label:"Pending Requests",value:statVal("clock","var(--accent)",String(pend.length)),sub:dsum(pend)+" days awaiting",color:"blue"}),
-                  n.jsx(B,{label:"Approved",value:statVal("check","var(--success)",String(appr.length)),sub:dsum(appr)+" days granted",color:"green"}),
-                  n.jsx(B,{label:"Total Requests",value:statVal("list","var(--accent4)",String(L.length)),sub:people.length+(people.length===1?" employee":" employees"),color:"orange"}),
-                  n.jsx(B,{label:"Rejected",value:statVal("cross","var(--accent2)",String(rej.length)),sub:L.length?Math.round(rej.length/L.length*100)+"% of all requests":"—",color:"purple"})]}),
+                  statCard("Pending Requests","clock","var(--accent)",String(pend.length),dsum(pend)+" days awaiting","blue","Pending"),
+                  statCard("Approved","check","var(--success)",String(appr.length),dsum(appr)+" days granted","green","Approved"),
+                  statCard("Total Requests","list","var(--accent4)",String(L.length),people.length+(people.length===1?" employee":" employees"),"orange","All"),
+                  statCard("Rejected","cross","var(--accent2)",String(rej.length),L.length?Math.round(rej.length/L.length*100)+"% of all requests":"—","purple","Rejected")]}),
                   n.jsx("div",{style:{display:"flex",justifyContent:"flex-end",gap:8,marginTop:-6,marginBottom:16},children:
                         n.jsx("button",{className:"btn-primary",onClick:function(){sfe("");so(!0)},children:"+ Apply Leave"})}),
             n.jsxs("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16,alignItems:"stretch"},children:[
