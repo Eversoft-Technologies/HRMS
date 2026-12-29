@@ -773,7 +773,13 @@
   function renderStatCard(idPrefix, label, val, sub, trend, color) {
     var isDown = trend && (trend.indexOf('↓') !== -1 || trend.toLowerCase().indexOf('drop') !== -1);
     var trendClass = isDown ? 'stat-trend down' : 'stat-trend';
-    return '<div class="stat-card ' + esc(color) + '">' +
+    var href = idPrefix === 'dash-kpi-emp' ? '/hr/hris'
+      : idPrefix === 'dash-kpi-pay' ? '/payroll/run'
+      : idPrefix === 'dash-kpi-pos' ? '/recruit/job-board#active-jobs'
+      : idPrefix === 'dash-kpi-att' ? '/employees/attendance'
+      : '';
+    return '<div class="stat-card ' + esc(color) + '"' +
+      (href ? ' data-kpi-href="' + esc(href) + '" role="link" tabindex="0"' : '') + '>' +
       '<div class="stat-label" id="' + idPrefix + '-label">' + esc(label) + '</div>' +
       '<div class="stat-value" id="' + idPrefix + '-val">' + esc(val) + '</div>' +
       '<div class="stat-sub" id="' + idPrefix + '-sub">' + esc(sub || '') + '</div>' +
@@ -1131,6 +1137,18 @@
   }
 
   function wireDashboardEvents() {
+    document.querySelectorAll('[data-kpi-href]').forEach(function (card) {
+      card.addEventListener('click', function () {
+        goTo(card.getAttribute('data-kpi-href'));
+      });
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          goTo(card.getAttribute('data-kpi-href'));
+        }
+      });
+    });
+
     // Search input
     var searchInput = document.getElementById('hrms-dash-search');
     if (searchInput) {

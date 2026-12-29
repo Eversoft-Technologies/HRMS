@@ -29,7 +29,7 @@
   var SC = null;
   var STATUS_LABEL = { 'new': 'New', screening: 'Screening', interview: 'Interview', offer: 'Offer', hired: 'Hired', rejected: 'Rejected', withdrawn: 'Withdrawn' };
   var STATUS_CLS = { 'new': 'cr-c-accent', screening: 'cr-c-warn', interview: 'cr-c-warn', offer: 'cr-c-accent', hired: 'cr-c-success', rejected: 'cr-c-danger', withdrawn: 'cr-c-muted' };
-  var SOURCE_LABEL = { careers: 'Careers page', widget: 'Eversoft Website', referral: 'Referral', manual: 'Manual' };
+  var SOURCE_LABEL = { careers: 'Careers page', widget: 'Eversoft IT Website', referral: 'Referral', manual: 'Manual' };
   var APPLICATION_PRESETS = [
     ['all', 'All Applications'], ['open', 'Active (not Hired/Rejected/Withdrawn)'],
     ['new', 'New'], ['screening', 'Screening'], ['interview', 'Interview'], ['offer', 'Offer'],
