@@ -172,3 +172,57 @@ def recruit_funnel(request):
         'sla': parts['sla'],
         'sources': parts['sources'],
     })
+
+
+def _hired_at(app, events):
+    """(when the application was hired, whether that date is recorded). The latest
+    careers.status audit row into 'hired' wins; without one, updated_at is used
+    (best effort, same as _stage_entered)."""
+    moves = [at for at, _f, to in events.get(app['id'], ()) if to == 'hired' and at]
+    if moves:
+        return max(moves), True
+    return app['updated_at'] or app['created_at'], False
+
+
+@api_view(['GET'])
+def recruit_time_to_hire(request):
+    """Days from application to hire, overall and for each job.
+
+      GET /api/recruit/analytics/time-to-hire    (recruitment.view)
+          ?job=<id>&from=&to=    same semantics as the funnel
+
+    'estimated' counts the hires with no recorded hire date (see _hired_at)."""
+    email, user, err = careers._require(request, careers.VIEW)
+    if err:
+        return err
+    scoped = careers._list_qs({k: request.query_params.get(k) for k in ('job', 'from', 'to')}, request)
+    rows = list(scoped.filter(status='hired').order_by().values(
+        'id', 'created_at', 'updated_at', 'job_id', 'job__code', 'job__title', 'job__dept'))
+    events = _audit_events({r['id'] for r in rows}) if rows else {}
+
+    by_job, all_days, estimated = {}, [], 0
+    for r in rows:
+        hired, recorded = _hired_at(r, events)
+        spent = max((hired - r['created_at']).total_seconds() / 86400.0, 0)
+        all_days.append(spent)
+        estimated += 0 if recorded else 1
+        job = by_job.setdefault(r['job_id'], {
+            'jobId': r['job_id'], 'jobCode': r['job__code'] or '', 'jobTitle': r['job__title'] or '',
+            'department': r['job__dept'] or '', 'days': [], 'last': hired})
+        job['days'].append(spent)
+        job['last'] = max(job['last'], hired)
+
+    jobs = []
+    for job in by_job.values():
+        spent, last = job.pop('days'), job.pop('last')
+        jobs.append({**job, 'hires': len(spent), 'avgDays': round(sum(spent) / len(spent), 1),
+                     'minDays': round(min(spent), 1), 'maxDays': round(max(spent), 1),
+                     'lastHiredAt': careers._iso(last)})
+    jobs.sort(key=lambda j: (-j['avgDays'], j['jobTitle'].lower(), j['jobId']))   # slowest first
+    return Response({
+        'generatedAt': careers._iso(local_now()),
+        'hires': len(rows),
+        'avgDays': round(sum(all_days) / len(all_days), 1) if all_days else None,
+        'estimated': estimated,
+        'jobs': jobs,
+    })
