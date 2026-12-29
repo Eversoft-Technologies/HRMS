@@ -159,11 +159,15 @@
       '.pus-grow{flex:1}',
       '.pus-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:16px;margin-bottom:16px;min-width:0;box-shadow:0 2px 8px rgba(0,0,0,.15);transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease}',
       '.pus-card:hover{transform:none;box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;;border-color:var(--accent,#4f8ef7)}',
+      '.pus-currency-navigation .pus-card:not(.pus-targeted):hover{transform:none!important;box-shadow:0 2px 8px rgba(0,0,0,.15)!important;border-color:var(--border2)!important}',
+      '.pus-card.pus-targeted{transform:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--pus-target-color,var(--accent,#4f8ef7)) 30%,transparent),0 10px 26px color-mix(in srgb,var(--pus-target-color,var(--accent,#4f8ef7)) 28%,transparent)!important;border-color:var(--pus-target-color,var(--accent,#4f8ef7))}',
       '.pus-card h4{margin:0 0 10px;font-size:14px;font-weight:700}',
       '.pus-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}',
       '.pus-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}',
       '.pus-kpi{background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:12px 14px;box-shadow:0 2px 8px rgba(0,0,0,.15);transition:box-shadow .2s ease,border-color .2s ease}',
       '.pus-kpi:hover{box-shadow:0 10px 26px rgba(0,0,0,.28);border-color:var(--accent,#4f8ef7)}',
+      '.pus-stat-link{display:block;cursor:pointer;color:inherit;text-decoration:none}',
+      '.pus-stat-link:focus-visible{outline:2px solid var(--accent,#4f8ef7);outline-offset:2px}',
       '.pus-kpi span{display:block;font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.7px}',
       '.pus-kpi b{display:block;font-size:20px;font-weight:700;margin-top:4px;word-break:break-word}',
       '.pus-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}',
@@ -827,6 +831,7 @@
   function renderCfo(b) {
     var tok = st.token;
     var canManage = st.meta.canManage;
+    var currencyHighlightTimer;
     b.innerHTML = '<div class="pus-bar"><label class="pus-small pus-muted">Year</label><select class="input-field" data-f="year">' + yearOptions(st.year) + '</select>' +
       '<label class="pus-small pus-muted">Report in</label><input class="input-field" data-f="cur" maxlength="3" style="width:80px;text-transform:uppercase" placeholder="INR">' +
       '<button class="btn-sm" data-f="go">Refresh</button></div><div data-pus="dash"><div class="pus-empty">Loading…</div></div>' +
@@ -842,6 +847,8 @@
     function loadDash() {
       var cur = (val(b, '[data-f="cur"]') || '').trim().toUpperCase();
       var host = q(b, '[data-pus="dash"]');
+      if (currencyHighlightTimer) window.clearTimeout(currencyHighlightTimer);
+      host.classList.remove('pus-currency-navigation');
       host.innerHTML = '<div class="pus-empty">Loading…</div>';
       api('/api/payroll/fx/dashboard?year=' + st.year + (cur ? '&currency=' + encodeURIComponent(cur) : '')).then(function (d) {
         if (tok !== st.token) return;
@@ -850,10 +857,10 @@
         var h = (d.warnings || []).map(function (w) { return '<div class="pus-banner"><b>Missing rate.</b> ' + esc(w) + '</div>'; }).join('');
         // The app's own stat cards (as on Employer of Record): coloured top edge, corner icon, gradient, lift on hover.
         h += '<div class="stat-grid">' +
-          '<div class="stat-card blue"><div class="stat-label">Employer cost (' + esc(R) + ')</div><div class="stat-value">' + money(d.totals.employerCost, R) + '</div></div>' +
-          '<div class="stat-card green"><div class="stat-label">Gross pay</div><div class="stat-value">' + money(d.totals.gross, R) + '</div></div>' +
-          '<div class="stat-card orange"><div class="stat-label">Net pay</div><div class="stat-value">' + money(d.totals.net, R) + '</div></div>' +
-          '<div class="stat-card purple"><div class="stat-label">Headcount</div><div class="stat-value">' + d.totals.headcount + '</div></div></div>';
+          '<a href="#pus-by-currency" class="stat-card blue pus-stat-link" aria-label="View By currency table"><div class="stat-label">Employer cost (' + esc(R) + ')</div><div class="stat-value">' + money(d.totals.employerCost, R) + '</div></a>' +
+          '<a href="#pus-by-currency" class="stat-card green pus-stat-link" aria-label="View By currency table"><div class="stat-label">Gross pay</div><div class="stat-value">' + money(d.totals.gross, R) + '</div></a>' +
+          '<a href="#pus-by-currency" class="stat-card orange pus-stat-link" aria-label="View By currency table"><div class="stat-label">Net pay</div><div class="stat-value">' + money(d.totals.net, R) + '</div></a>' +
+          '<a href="#pus-by-currency" class="stat-card purple pus-stat-link" aria-label="View By currency table"><div class="stat-label">Headcount</div><div class="stat-value">' + d.totals.headcount + '</div></a></div>';
         var max = 0;
         d.months.forEach(function (m) { max = Math.max(max, m.consolidated.employerCost); });
         h += '<div class="pus-grid2"><div class="pus-card"><h4>Monthly employer cost (' + esc(R) + ')</h4>' + (d.months.length ? '<div class="pus-bars">' +
@@ -861,7 +868,7 @@
             var pct = max ? Math.round(m.consolidated.employerCost / max * 100) : 0;
             return '<div class="pus-bar-row" title="' + esc(m.month) + '"><span>' + esc(m.month) + '</span><div class="pus-bar-track"><div class="pus-bar-fill' + (m.missing.length ? ' miss' : '') + '" style="width:' + pct + '%"></div></div><span class="n">' + money(m.consolidated.employerCost, R) + '</span></div>';
           }).join('') + '</div><div class="pus-small pus-muted" style="margin-top:8px">Amber bars exclude currencies without a rate.</div>' : '<div class="pus-empty">No pay runs in ' + d.year + '.</div>') + '</div>' +
-          '<div class="pus-card"><h4>By currency (original amounts)</h4>' + table(d.byCurrency, 'Currency', 'currency') + '</div></div>';
+          '<div class="pus-card" id="pus-by-currency" tabindex="-1"><h4>By currency (original amounts)</h4>' + table(d.byCurrency, 'Currency', 'currency') + '</div></div>';
         h += '<div class="pus-grid2"><div class="pus-card"><h4>By department (' + esc(R) + ')</h4>' + table(d.byDepartment, 'Department', 'department', R) + '</div>' +
           '<div class="pus-card"><h4>By country (' + esc(R) + ')</h4>' + table(d.byCountry, 'Country', 'country', R) + '</div></div>';
         h += '<div class="pus-card"><h4>Month by currency</h4><div class="pus-table-wrap"><table class="pus-table"><thead><tr><th>Month</th><th>Currency</th><th class="n">Headcount</th><th class="n">Gross</th><th class="n">Employer cost</th><th class="n">Net</th><th class="n">Consolidated cost (' + esc(R) + ')</th></tr></thead><tbody>' +
@@ -872,6 +879,32 @@
             }).join('');
           }).join('') + '</tbody></table></div><div class="pus-small pus-muted" style="margin-top:8px">' + esc(d.note) + '</div></div>';
         host.innerHTML = h;
+        qa(host, '.pus-stat-link').forEach(function (card) {
+          card.addEventListener('click', function (event) {
+            var target = q(host, '#pus-by-currency');
+            if (!target) return;
+            event.preventDefault();
+            target.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+            qa(host, '.pus-targeted').forEach(function (el) {
+              el.classList.remove('pus-targeted');
+              el.style.removeProperty('--pus-target-color');
+            });
+            var highlightColor = 'var(--accent,#4f8ef7)';
+            if (card.classList.contains('green')) highlightColor = 'var(--accent3,#22d3a5)';
+            else if (card.classList.contains('orange')) highlightColor = 'var(--accent4,#f7954f)';
+            else if (card.classList.contains('purple')) highlightColor = 'var(--accent2,#7c5cfc)';
+            target.style.setProperty('--pus-target-color', highlightColor);
+            target.classList.add('pus-targeted');
+            host.classList.add('pus-currency-navigation');
+            if (currencyHighlightTimer) window.clearTimeout(currencyHighlightTimer);
+            currencyHighlightTimer = window.setTimeout(function () {
+              target.classList.remove('pus-targeted');
+              target.style.removeProperty('--pus-target-color');
+              host.classList.remove('pus-currency-navigation');
+              currencyHighlightTimer = null;
+            }, 1800);
+          });
+        });
       }).catch(function (e) { if (tok === st.token) flash(host, errBox(e)); });
     }
     function loadFx() {
