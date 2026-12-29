@@ -52,7 +52,7 @@
   var PAGE_SIZES = [10, 25, 50, 100];
   var PREDEF = [
     ['all', 'All Candidates'], ['s90', 'Score ≥ 90'], ['s80', 'Score ≥ 80'],
-    ['s70', 'Score ≥ 70'], ['done', 'Format: Done'], ['pending', 'Format: Pending'],
+    ['s75', 'Score ≥ 75'], ['s70', 'Score ≥ 70'], ['done', 'Format: Done'], ['pending', 'Format: Pending'],
     ['new', 'Newly Uploaded'],
   ];
 
@@ -532,6 +532,7 @@
     switch (state.predef) {
       case 's90': return num(r.score) >= 90;
       case 's80': return num(r.score) >= 80;
+      case 's75': return num(r.score) >= 75;
       case 's70': return num(r.score) >= 70;
       case 'done': return !!r.formatted;
       case 'pending': return !r.formatted;
@@ -812,6 +813,13 @@
       '.cc-quick-jobs-lbl{font-size:10.5px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:0.4px;}',
       '.cc-quick-job-pill{font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:6px;border:1px solid var(--border2);background:var(--bg3);color:var(--text2);cursor:pointer;transition:all .14s ease;display:inline-flex;align-items:center;gap:4px;}',
       '.cc-quick-job-pill:hover{color:var(--text);border-color:var(--accent,#4f8ef7);background:rgba(79,142,247,0.15);}',
+      /* KPI cards on this page link into the grid / JD card (hash #rs-*) */
+      '.stat-card[data-rs-go]{cursor:pointer;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease;}',
+      '@media(hover:hover){.stat-card[data-rs-go]:hover{transform:translateY(-2px);border-color:var(--accent,#4f8ef7);box-shadow:0 6px 18px rgba(0,0,0,.14);}}',
+      '.stat-card[data-rs-go]:focus-visible{outline:2px solid var(--accent,#4f8ef7);outline-offset:2px;}',
+      '@keyframes cc-focus{0%,60%{box-shadow:0 0 0 3px var(--accent,#4f8ef7)}100%{box-shadow:0 0 0 0 transparent}}',
+      '.cc-focus{animation:cc-focus 2.4s ease-out 1;}',
+      '#hrms-cc-root tr.cc-row-flash td{background:rgba(56,189,248,.22)!important;transition:background 1.2s ease;}',
       '.cc-quick-job-pill.active{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff;font-weight:700;}',
       '.cc-quick-job-pill.closed:not(.active){color:var(--danger,#ef4444);border-color:rgba(239,68,68,.4);}',
       '.cc-quick-job-pill.hold:not(.active){color:var(--warn,#f59e0b);border-color:rgba(245,158,11,.4);}',
@@ -2757,6 +2765,87 @@
     var jd = findJdTextarea(); var g2 = jd && jd.closest('.grid-2'); if (g2) g2.classList.add('cc-g2');
   }
 
+  /* ── KPI cards → Candidate Comparison (hash #rs-*) ────────────────────────
+   *  Resumes Scored      → #rs-all         every row, no filters, no sort
+   *  Avg Match Score     → #rs-sort-score  sorted by Overall score, high to low
+   *  Top Candidate       → #rs-top         sorted high to low, top row highlighted
+   *  JDs Parsed          → #rs-jd          scrolls to the Job Description card
+   *  (KPI dashboard)     → #rs-min75       only scores of 75 and above
+   * The hash is applied once the grid has loaded, so a link from the KPI
+   * dashboard (another page) or a refreshed URL lands on the same view. */
+  var RS_CARD = { 'resumes scored': 'all', 'avg match score': 'sort-score', 'top candidate': 'top', 'jds parsed': 'jd' };
+  var RS_KINDS = { 'all': 1, 'sort-score': 1, 'top': 1, 'jd': 1, 'min75': 1 };
+  var pendingRs = '', appliedRsHash = '';
+
+  function tagStatCards() {
+    var cards = document.querySelectorAll('.content .stat-grid .stat-card');
+    for (var i = 0; i < cards.length; i++) {
+      var lb = cards[i].querySelector('.stat-label');
+      var kind = lb ? RS_CARD[(lb.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()] : null;
+      if (kind && cards[i].getAttribute('data-rs-go') !== kind) {
+        cards[i].setAttribute('data-rs-go', kind);
+        cards[i].setAttribute('role', 'link');
+        cards[i].setAttribute('tabindex', '0');
+        cards[i].setAttribute('title', kind === 'jd' ? 'Go to the Job Description' : 'Show in Candidate Comparison');
+      }
+    }
+  }
+  function resetCcView() {
+    state.search = ''; state.colFilters = {}; state.jobFilter = null; state.predef = 'all';
+    state.customFilters = []; state.sortKey = null; state.sortDir = 1; state.page = 1;
+    var si = document.getElementById('cc-search'); if (si) si.value = '';
+  }
+  function flash(el) {
+    if (!el) return;
+    el.classList.remove('cc-focus'); void el.offsetWidth; el.classList.add('cc-focus');
+    setTimeout(function () { el.classList.remove('cc-focus'); }, 2600);
+  }
+  function topRow() {
+    var best = null;
+    state.rows.forEach(function (r) { if (!best || num(r.score) > num(best.score)) best = r; });
+    return best;
+  }
+  function applyRs(kind) {
+    if (kind === 'jd') {
+      var ta = findJdTextarea(), jc = ta && ta.closest('.card');
+      if (!jc) return false;
+      jc.scrollIntoView({ behavior: 'smooth', block: 'center' }); flash(jc);
+      return true;
+    }
+    var root = document.getElementById(ID.root);
+    if (!root || !state.loaded) return false;
+    resetCcView();
+    if (kind === 'sort-score' || kind === 'top') { state.sortKey = 'score'; state.sortDir = -1; }
+    if (kind === 'min75') state.predef = 's75';
+    renderTable();
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    flash(root);
+    if (kind === 'top') {
+      var t = topRow(), tr = t && root.querySelector('tbody tr[data-id="' + String(t.id).replace(/"/g, '') + '"]');
+      if (tr) { tr.classList.add('cc-row-flash'); setTimeout(function () { tr.classList.remove('cc-row-flash'); }, 3200); }
+    }
+    return true;
+  }
+  function runPendingRs() {
+    var h = location.hash;
+    var m = /^#rs-(all|sort-score|top|jd|min75)$/.exec(h);
+    if (!m) { appliedRsHash = ''; }
+    else if (h !== appliedRsHash) { appliedRsHash = h; pendingRs = m[1]; }
+    if (pendingRs && RS_KINDS[pendingRs] && applyRs(pendingRs)) pendingRs = '';
+  }
+  function onStatCardActivate(e) {
+    if (!onPage()) return;
+    var c = e.target && e.target.closest ? e.target.closest('.stat-card[data-rs-go]') : null;
+    if (!c) return;
+    if (e.type === 'keydown') { if ((e.key !== 'Enter' && e.key !== ' ') || e.target !== c) return; }
+    e.preventDefault();
+    var kind = c.getAttribute('data-rs-go');
+    try { history.replaceState(history.state, '', location.pathname + location.search + '#rs-' + kind); } catch (_) {}
+    appliedRsHash = '#rs-' + kind;
+    pendingRs = kind;
+    runPendingRs();
+  }
+
   var wasOnPage = false;
   function ensureLayout() {
     var on = onPage();
@@ -2768,6 +2857,7 @@
     // so none of the layout rules applied on an empty page.
     ensureStyle();
     tagPageLayout();
+    tagStatCards();
     if (!wasOnPage) { wasOnPage = true; loadJobsRegistry(); }
     ensureAIButtons();
     syncJDsParsedCount();
@@ -2790,6 +2880,7 @@
       }
     }
 
+    runPendingRs();
     var card = reactCard(); if (!card) return;             // no candidates yet → leave page as-is
     ensureStyle();
 
@@ -2803,6 +2894,7 @@
 
     if (fresh) { loadColPrefs(); renderTable(); loadData(); state.reactCount = count; }
     else if (count !== state.reactCount) { state.reactCount = count; loadData(); }
+    runPendingRs();
   }
 
   /* ── capture the uploaded file & attach it to the save request ────────────
@@ -2881,6 +2973,9 @@
       requestAnimationFrame(function () { scheduled = false; ensureLayout(); });
     }).observe(document.body, { childList: true, subtree: true });
     window.addEventListener('popstate', function () { setTimeout(ensureLayout, 60); });
+    window.addEventListener('hashchange', function () { setTimeout(ensureLayout, 30); });
+    document.addEventListener('click', onStatCardActivate);
+    document.addEventListener('keydown', onStatCardActivate);
     ensureLayout();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
