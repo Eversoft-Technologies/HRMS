@@ -5,8 +5,8 @@
 
 A CLOSED day (checked in, and the last session checked out) gets one of
 
-    absent    credited minutes <  half_day_minutes
-    half-day  credited minutes <  full day
+    absent    credited minutes <  240
+    half-day  credited minutes <  271
     late      a full day, but the arrival was later than the grace period
     present   a full day, on time
 
@@ -16,9 +16,9 @@ A CLOSED day (checked in, and the last session checked out) gets one of
   (ShortLeaveRequest), so a two-hour permission does not turn the day into a
   half day. An approved 'late_in' short leave also suppresses "late", an
   approved 'early_out' one suppresses "early out".
-* full day = policy.full_day_minutes, or — with use_shift_hours — the shift
-  length minus its break (flexible shift: flex_hours_per_day).
-  half_day_minutes is capped at the full day.
+* Status thresholds are fixed across employees and shifts: under 4 hours is
+  absent, 4:00–4:30 is half-day, and 4:31+ qualifies as a full day. Policy
+  profile and shift-length settings do not override these status thresholds.
 * grace: the profile's grace_checkin_minutes when a profile applies to the
   employee; with no profile at all (built-in defaults) the shift's own
   grace_minutes, exactly as check-in judged it before this engine existed.
@@ -43,6 +43,8 @@ from api.models import AttendanceEvent, EmployeeAttendance, ShortLeaveRequest
 logger = logging.getLogger(__name__)
 
 STATUSES = ('present', 'late', 'half-day', 'absent')
+HALF_DAY_MINUTES = 240
+FULL_DAY_MINUTES = 271
 
 
 class Result:
@@ -131,8 +133,8 @@ def classify(att, policy=None, shift=None, leaves=None):
     worked = max(int(att.worked_minutes or 0), 0)
     short = sum(int(x.minutes or 0) for x in leaves)
     credited = worked + short
-    full = full_day_minutes(policy, shift)
-    half = min(int(policy.half_day_minutes or 0), full)
+    full = FULL_DAY_MINUTES
+    half = HALF_DAY_MINUTES
     grace = grace_for(policy, shift)
 
     late_by = early_by = 0

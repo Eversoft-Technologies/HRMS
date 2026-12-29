@@ -2066,7 +2066,20 @@ def _who(c):
         'email': c.email,
         'jobTitle': c.job_title or '',
         'department': c.department or '',
+        # The candidate's overall status, so a stage page can be filtered the same
+        # way a dashboard card counts (e.g. Pending Verification).
+        'candidateStatus': c.status or '',
     }
+
+
+def _stage_status(c, stage):
+    """Status of one onboarding stage for a candidate (Pending | In Progress |
+    Completed | Rejected), read from the prefetched ``stages`` so a list costs no
+    extra queries. Mirrors what the dashboard's IT Assets / Payroll cards count."""
+    for st in c.stages.all():
+        if st.stage == stage:
+            return st.status or ''
+    return ''
 
 
 @api_view(['GET'])
@@ -2226,7 +2239,7 @@ def asset_allocations_list(request):
     """One row per allocation, not per candidate — a person can hold a client
     laptop and an Eversoft laptop at once, and IT needs to see both."""
     out = []
-    for c in _live(request).prefetch_related('asset_allocations'):
+    for c in _live(request).prefetch_related('asset_allocations', 'stages'):
         allocs = list(c.asset_allocations.all())
         if not allocs:
             row = _who(c)
@@ -2234,6 +2247,7 @@ def asset_allocations_list(request):
                 'allocationId': None, 'assetSource': '', 'clientName': '',
                 'assets': [], 'assetId': '', 'issuedDate': None,
                 'status': 'Not allocated', 'allocatedBy': '',
+                'stageStatus': _stage_status(c, 'it_assets'),
             })
             out.append(row)
             continue
@@ -2248,6 +2262,7 @@ def asset_allocations_list(request):
                 'issuedDate': a.issued_date.strftime('%Y-%m-%d') if a.issued_date else None,
                 'status': a.status or 'Assigned',
                 'allocatedBy': a.allocated_by or '',
+                'stageStatus': _stage_status(c, 'it_assets'),
             })
             out.append(row)
     return Response(out)
@@ -2263,7 +2278,7 @@ def payroll_list(request):
     as they are on the detail endpoint.
     """
     out = []
-    for c in _live(request).select_related('payroll'):
+    for c in _live(request).select_related('payroll').prefetch_related('stages'):
         p = getattr(c, 'payroll', None)
         acct = (p.account_number or '') if p else ''
         row = _who(c)
@@ -2275,6 +2290,7 @@ def payroll_list(request):
             'directDeposit': bool(p.direct_deposit) if p else False,
             'status': (p.status or 'Pending') if p else 'Pending',
             'completedBy': (p.completed_by or '') if p else '',
+            'stageStatus': _stage_status(c, 'payroll'),
         })
         out.append(row)
     return Response(out)
@@ -2651,6 +2667,51 @@ def public_upload_document(request):
 
     return Response({'ok': True, 'documentId': doc.id})
 
+
+@api_view(['POST'])
+def public_remove_document(request):
+    """Public endpoint: a candidate removes a document they uploaded by mistake
+    (the portal's (x) button) so they can upload the right one.
+
+    The file is only deactivated, like a replacement, so the version history and
+    the activity log stay intact. It only works while the portal link is valid
+    (finishing onboarding closes the link), and never for a document HR has
+    already ticked as verified."""
+    token = request.data.get('token') or request.headers.get('X-Candidate-Token')
+    if not token:
+        return err('Token is required', 400)
+
+    candidate = OnboardingCandidate.objects.filter(portal_token=token, is_deleted=False).first()
+    if not candidate:
+        return err('Invalid token', 404)
+    if candidate.portal_token_expires_at and local_now() > candidate.portal_token_expires_at:
+        return err('Token expired', 400)
+
+    doc_type = str(request.data.get('docType') or '').strip()
+    doc = candidate.documents.filter(doc_type=doc_type, is_active=True).first() if doc_type else None
+    if not doc:
+        return err('That document was not found.', 404)
+
+    ver = HrVerification.objects.filter(candidate=candidate).first()
+    if ver:
+        if doc.is_custom or doc_type.startswith('custom_'):
+            verified = bool((ver.custom_verified or {}).get(doc_type))
+        else:
+            verified = bool(getattr(ver, f'{doc_type}_verified', False))
+        if verified:
+            return err('HR has already verified this document, so it can no longer be removed. '
+                       'Please contact your HR representative.', 409)
+
+    with transaction.atomic():
+        doc.is_active = False
+        doc.save()
+        log_activity(
+            candidate, 'Document Removed', 'Candidate (Portal)',
+            comments=f"Removed onboarding document: {doc.label or doc.doc_type}",
+            old_value={'docType': doc_type, 'documentId': doc.id}
+        )
+
+    return Response({'ok': True})
 
 
 @api_view(['GET'])

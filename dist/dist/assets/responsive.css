@@ -105,6 +105,13 @@
     transform: translateX(-100%);
     margin-left: -8px;
     z-index: 101;
+    /* Ride in with the drawer: same duration and easing as its slide, so the
+       cross stays on the drawer's edge instead of appearing before it. */
+    animation: hrms-x-in 0.26s ease;
+  }
+  @keyframes hrms-x-in {
+    from { transform: translateX(calc(-100% - min(264px, 84vw))); }
+    to   { transform: translateX(-100%); }
   }
 
   /* Bars when shut, a cross when open, so it reads as "close". */

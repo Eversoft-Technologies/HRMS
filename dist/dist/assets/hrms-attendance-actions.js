@@ -304,6 +304,10 @@
         + '#' + ID.stats + ' .haa-ci-stat{padding:8px 5px;}'
         + '#' + ID.stats + ' .haa-ci-v{font-size:14px;}'
         + '.haa-scope .haa-title{font-size:13px;}'
+        + '#' + ID.team + ' .haa-title{flex-wrap:wrap;row-gap:8px;}'
+        + '#' + ID.team + ' .haa-title-ctrls{flex:1 1 100%;min-width:0;}'
+        + '#' + ID.team + ' .haa-search{flex:1 1 auto;width:auto;max-width:none;min-width:0;}'
+        + '#' + ID.team + ' .haa-flt{flex:0 0 auto;max-width:50%;}'
         + '.haa-scope .haa-scroll{max-height:220px;}'
         + '#' + ID.wfh + '{height:auto!important;min-height:0!important;}'
         + '#' + ID.wfh + ' .haa-row{grid-template-columns:minmax(0,1fr)!important;}'
@@ -461,9 +465,9 @@
         '<div class="haa-ci-stat haa-ci-brk"><span class="haa-ci-v" id="haa-brk-val"></span><span class="haa-ci-l">Break</span></div>';
     }
     if (row.parentElement !== clock) clock.appendChild(row); // keep it last
-    var w = document.getElementById('haa-work-val'); if (w) w.textContent = (workVal == null ? '…' : workVal);
-    var o = document.getElementById('haa-ot-val');   if (o) o.textContent = (otVal   == null ? '…' : otVal);
-    var b = document.getElementById('haa-brk-val');  if (b) b.textContent = (brkVal  == null ? '…' : brkVal);
+    var w = document.getElementById('haa-work-val'), wt = (workVal == null ? '…' : workVal); if (w && w.textContent !== wt) w.textContent = wt;
+    var o = document.getElementById('haa-ot-val'),   ot = (otVal   == null ? '…' : otVal);   if (o && o.textContent !== ot) o.textContent = ot;
+    var b = document.getElementById('haa-brk-val'),  bt = (brkVal  == null ? '…' : brkVal);  if (b && b.textContent !== bt) b.textContent = bt;
   }
 
   /* Hide the app's own "Working hours today: Xh Ym" line, now that Working is a
@@ -1196,11 +1200,6 @@
   }
 
   function appendOrdered(grid, node, order) {
-    node.style.order = '';
-    node.style.width = '';
-    node.style.marginBottom = '';
-    node.style.breakInside = '';
-    node.style.webkitColumnBreakInside = '';
     if (node.parentElement !== grid) grid.appendChild(node);
   }
   function focusWfhCard() {
@@ -1230,20 +1229,17 @@
     if (!grid) return;
 
     ensureStyle();
-    document.body.classList.add('hrms-checkin-page');
+    if (!document.body.classList.contains('hrms-checkin-page')) document.body.classList.add('hrms-checkin-page');
     var haaNarrow = window.innerWidth <= 900;
-    grid.style.display = 'grid';
-    grid.style.removeProperty('column-count');
-    grid.style.removeProperty('column-gap');
-    grid.style.gap = '14px';
-    clock.style.order = '';
-    clock.style.breakInside = '';
-    clock.style.webkitColumnBreakInside = '';
-    clock.style.width = '';
-    clock.style.marginBottom = '';
+    // Write only when something differs: every style/class write is a DOM
+    // mutation that wakes the page-wide observers (this one, the chat dock,
+    // the presence chart...), which used to keep this page busy forever.
+    if (grid.style.display !== 'grid') grid.style.display = 'grid';
+    if (grid.style.columnCount) grid.style.removeProperty('column-count');
+    if (grid.style.gap !== '14px') grid.style.gap = '14px';
 
     // Overtime + break totals inside the check-in card (restored from cache; fetched once).
-    clock.classList.add('haa-ci-card');
+    if (!clock.classList.contains('haa-ci-card')) clock.classList.add('haa-ci-card');
     tagClock(clock);
     paintTzClock(clock);
     ensureStatRow(clock);
@@ -1277,7 +1273,11 @@
     appendOrdered(grid, regz, '50');
     mountRegz(regz);
 
-    if (haaNarrow) {
+    var layoutSig = (haaNarrow ? 'n' : 'd') + [clock, act, wfh, team, regz].map(function (e) { return e.parentElement === grid ? 1 : 0; }).join('');
+    var layoutDirty = grid.__haaSig !== layoutSig || grid.__haaClock !== clock || grid.style.display !== 'grid' || !clock.style.order && haaNarrow;
+    if (!layoutDirty) { /* already laid out */ }
+    else if (haaNarrow) {
+      grid.__haaSig = layoutSig; grid.__haaClock = clock;
       grid.style.gridTemplateColumns = 'minmax(0,1fr)';
       grid.style.gridAutoRows = 'auto';
       grid.style.alignItems = 'start';
@@ -1298,9 +1298,19 @@
       team.style.order = '40';
       regz.style.order = '50';
     } else {
+      grid.__haaSig = layoutSig; grid.__haaClock = clock;
       grid.style.gridTemplateColumns = 'minmax(0,1fr) minmax(0,1fr)';
       grid.style.gridAutoRows = 'auto';
       grid.style.alignItems = 'stretch';
+      [clock, act, wfh, team, regz].forEach(function (el) {
+        var keep = (el === wfh || el === regz);
+        if (!keep && el.style.width) el.style.width = '';
+        if (!keep && el.style.maxWidth) el.style.maxWidth = '';
+        if (el.style.minWidth) el.style.minWidth = '';
+        if (el.style.boxSizing) el.style.boxSizing = '';
+        if (el.style.breakInside) el.style.breakInside = '';
+        if (el.style.webkitColumnBreakInside) el.style.webkitColumnBreakInside = '';
+      });
       clock.style.order = ''; clock.style.marginBottom = ''; clock.style.gridColumn = '1'; clock.style.gridRow = '1'; clock.style.alignSelf = 'start';
       act.style.order = ''; act.style.marginBottom = ''; act.style.gridColumn = '1'; act.style.gridRow = '2'; act.style.alignSelf = 'stretch';
       team.style.order = ''; team.style.marginBottom = ''; team.style.gridColumn = '1'; team.style.gridRow = '3'; team.style.alignSelf = 'stretch';

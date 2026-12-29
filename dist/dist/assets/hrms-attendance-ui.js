@@ -1512,6 +1512,51 @@
     return host;
   }
 
+  function presenceCounts(teamRows) {
+    var counts = { 'In Office': 0, 'Remote': 0, 'On Break': 0, 'Absent': 0, 'Leave': 0 };
+    teamRows.forEach(function (row) {
+      var status = String(row.status || '').toLowerCase().replace(/[\s_-]+/g, '');
+      if (status === 'leave' || status === 'onleave') counts.Leave += 1;
+      else if (status === 'absent') counts.Absent += 1;
+      else if (status === 'remote') counts.Remote += 1;
+      else if (status === 'inbreak' || status === 'onbreak' || status === 'away') counts['On Break'] += 1;
+      else counts['In Office'] += 1;
+    });
+    return counts;
+  }
+
+  function updateAttendanceStats(teamRows, counts) {
+    var root = document.querySelector('.hrms-att-admin');
+    if (!root) return;
+    var values = {
+      'Present Today': teamRows.length - counts.Absent - counts.Leave,
+      'Absent Today': counts.Absent,
+      'In Office': counts['In Office'],
+      'Remote': counts.Remote,
+      'On Break': counts['On Break']
+    };
+    var total = teamRows.length;
+    Array.prototype.forEach.call(root.querySelectorAll('.stat-card'), function (card) {
+      var label = card.querySelector('.stat-label');
+      var value = card.querySelector('.stat-value');
+      if (!label || !value) return;
+      var title = (label.textContent || '').trim();
+      if (title === 'Total Employees') total = parseInt(value.textContent, 10) || total;
+      if (Object.prototype.hasOwnProperty.call(values, title)) {
+        var nextValue = String(values[title]);
+        if (value.textContent !== nextValue) value.textContent = nextValue;
+      }
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('.stat-card'), function (card) {
+      var label = card.querySelector('.stat-label');
+      var value = card.querySelector('.stat-value');
+      if (label && value && label.textContent.trim() === 'Attendance Rate') {
+        var nextRate = (total ? Math.round((values['Present Today'] / total) * 100) : 0) + '%';
+        if (value.textContent !== nextRate) value.textContent = nextRate;
+      }
+    });
+  }
+
   function fetchTeamRows() {
     if (window.__hrmsTeamRows) return window.__hrmsTeamRows('soft');
     return fetch('/api/attendance/team').then(function (response) {
@@ -1568,19 +1613,13 @@
     }
 
     fetchTeamRows().then(function (teamRows) {
+      if (!Array.isArray(teamRows)) return;
+      var counts = presenceCounts(teamRows);
+      updateAttendanceStats(teamRows, counts);
       var currentCard = presenceCard();
-      if (!currentCard || !Array.isArray(teamRows)) return;
+      if (!currentCard) return;
       var rows = extractRows(currentCard);
       if (!rows) return;
-      var counts = { 'In Office': 0, 'Remote': 0, 'On Break': 0, 'Absent': 0, 'Leave': 0 };
-      teamRows.forEach(function (row) {
-        var status = String(row.status || '').toLowerCase().replace(/[\s_-]+/g, '');
-        if (status === 'leave' || status === 'onleave') counts.Leave += 1;
-        else if (status === 'absent') counts.Absent += 1;
-        else if (status === 'remote') counts.Remote += 1;
-        else if (status === 'inbreak' || status === 'onbreak' || status === 'away') counts['On Break'] += 1;
-        else counts['In Office'] += 1;
-      });
       rows = rows.map(function (row) {
         return {
           label: row.label,
