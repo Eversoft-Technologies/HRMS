@@ -79,6 +79,11 @@
       '.cp-upload-zone{border:2px dashed var(--border,#2a3446);border-radius:12px;padding:32px;text-align:center;color:var(--muted,#8a9bb8);cursor:pointer;margin-bottom:16px}',
       '.cp-upload-zone:hover{border-color:var(--accent,#4f8ef7);background:var(--bg3,#1c2433)}',
       '.cp-error{color:#ef4444;font-size:12px;margin-top:10px;font-weight:600}',
+      '.cp-filechip{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:12px;padding:8px 10px 8px 12px;border:1px solid var(--border,#2a3446);border-radius:10px;background:var(--bg3,#1c2433);font-size:13px;color:var(--muted,#8a9bb8)}',
+      '.cp-filechip .cp-filetxt{min-width:0;overflow-wrap:anywhere}',
+      '.cp-x{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:1px solid rgba(239,68,68,.45);background:rgba(239,68,68,.12);color:#ef4444;font-size:15px;line-height:1;font-weight:700;cursor:pointer;padding:0;font-family:inherit}',
+      '.cp-x:hover{background:#ef4444;color:#fff}',
+      '.cp-x:disabled{opacity:.5;cursor:default}',
       '.cp-toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#22c55e;color:#fff;padding:12px 24px;border-radius:8px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,0.15);z-index:99999;transition:opacity 0.4s}',
       '@keyframes cp-spin{to{transform:rotate(360deg)}}',
       '.cp-spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,0.3);border-top-color:#fff;border-radius:50%;animation:cp-spin 0.8s linear infinite;margin-right:8px;vertical-align:middle}'
@@ -414,8 +419,9 @@
                 '<div class="cp-form-body" id="' + bodyId + '">',
                 '  <div class="cp-error" id="doc-err-' + item.type + '"></div>',
                 '  <div id="doc-cont-' + item.type + '">',
-                (match 
-                  ? '    <p style="font-size:13px;color:var(--muted,#8a9bb8);margin-bottom:12px">File uploaded: <strong>' + esc(match.fileName) + '</strong> (' + Math.round(match.fileSize / 1024) + ' KB) on ' + match.uploadedAt + '</p>'
+                (match
+                  ? '    <div class="cp-filechip"><span class="cp-filetxt">File uploaded: <strong>' + esc(match.fileName) + '</strong> (' + Math.round(match.fileSize / 1024) + ' KB) on ' + match.uploadedAt + '</span>' +
+                    '<button type="button" class="cp-x" id="doc-rm-' + item.type + '" title="Remove this document" aria-label="Remove ' + esc(match.fileName) + '">&times;</button></div>'
                   : ''),
                 '    <div class="cp-upload-zone" id="doc-up-zone-' + item.type + '">',
                 '      <span style="font-size:24px;display:block;margin-bottom:8px">⬆</span>',
@@ -470,11 +476,51 @@
                       doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
                     return m ? (map[m[1].toLowerCase()] || '') : '';
                   })(file.name);
-                  infoEl.innerHTML = '<strong>Selected:</strong> ' + esc(file.name) + ' (' + Math.round(file.size/1024) + ' KB)';
+                  infoEl.innerHTML = '<div class="cp-filechip" style="margin:10px 0 0"><span class="cp-filetxt"><strong>Selected:</strong> ' + esc(file.name) + ' (' + Math.round(file.size/1024) + ' KB)</span>' +
+                    '<button type="button" class="cp-x" data-clear-sel="1" title="Remove this file and choose another" aria-label="Remove selected file">&times;</button></div>';
                   submitBtn.style.display = 'block';
                 };
                 reader.readAsDataURL(file);
               });
+
+              // (x) on a file that was picked but not uploaded yet: clear it so another can be chosen.
+              infoEl.addEventListener('click', function (ev) {
+                var t = ev.target;
+                if (!t || !t.getAttribute || !t.getAttribute('data-clear-sel')) return;
+                base64 = ''; fileName = ''; fileMime = '';
+                fileInp.value = '';
+                infoEl.innerHTML = '';
+                submitBtn.style.display = 'none';
+                errEl.textContent = '';
+              });
+
+              // (x) on an uploaded file: remove it on the server, then the item is
+              // Pending again and a different file can be uploaded.
+              var rmBtn = docItem.querySelector('#doc-rm-' + item.type);
+              if (rmBtn) rmBtn.addEventListener('click', function () {
+                if (!confirm('Remove "' + match.fileName + '"? You can then upload the correct document.')) return;
+                rmBtn.disabled = true;
+                errEl.textContent = '';
+                api('/public/onboarding/remove-document', {
+                  method: 'POST',
+                  body: { token: token, docType: match.docType }
+                }).then(function () {
+                  try { sessionStorage.setItem('candidate_open_doc_' + token, item.type); } catch (_) {}
+                  showToast('Document removed. Please upload the correct one.');
+                  location.reload();
+                }).catch(function (e) {
+                  rmBtn.disabled = false;
+                  errEl.textContent = e.message;
+                });
+              });
+
+              // Keep the item open after a removal so the next upload is one click away.
+              try {
+                if (sessionStorage.getItem('candidate_open_doc_' + token) === item.type) {
+                  sessionStorage.removeItem('candidate_open_doc_' + token);
+                  docItem.querySelector('#' + bodyId).style.display = 'block';
+                }
+              } catch (_) {}
 
               submitBtn.addEventListener('click', function () {
                 submitBtn.disabled = true;
