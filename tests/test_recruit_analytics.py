@@ -359,3 +359,54 @@ class BackfillNormsTests(Base):
         self.a.refresh_from_db()
         self.assertEqual(self.a.phone_norm, '')
         self.assertEqual(self.a.linkedin_norm, '')
+
+
+class TimeToHireTests(Base):
+    """Report behind the Recruit "Avg Time to Hire" card (recruit_time_to_hire)."""
+    URL = '/api/recruit/analytics/time-to-hire'
+
+    def report(self, email='viewer@co.com', query=''):
+        r = as_user(email).get(self.URL + query)
+        self.assertEqual(r.status_code, 200, r.content)
+        return r.json()
+
+    def hire(self, name, applied, hired, job=None):
+        a = self.app(status='hired', name=name, job=job, days_old=applied, updated_days_old=0)
+        self.log(a, 'offer', 'hired', days_ago=hired)
+        return a
+
+    def test_no_hires(self):
+        self.app(status='offer')
+        d = self.report()
+        self.assertEqual((d['hires'], d['avgDays'], d['estimated'], d['jobs']), (0, None, 0, []))
+
+    def test_average_overall_and_per_job(self):
+        self.hire('A', applied=30, hired=10)                      # 20 days
+        self.hire('B', applied=15, hired=5)                       # 10 days
+        self.hire('C', applied=50, hired=10, job=self.usa_job)    # 40 days
+        self.app(status='interview', days_old=90)                 # not hired: ignored
+        d = self.report()
+        self.assertEqual(d['hires'], 3)
+        self.assertAlmostEqual(d['avgDays'], 23.3, places=1)
+        self.assertEqual([(j['jobTitle'], j['hires'], j['avgDays'], j['minDays'], j['maxDays']) for j in d['jobs']],
+                         [('USA Role', 1, 40.0, 40.0, 40.0), ('Backend Engineer', 2, 15.0, 10.0, 20.0)])
+
+    def test_recorded_hire_date_beats_a_later_edit(self):
+        self.hire('A', applied=30, hired=25)                      # edited today, hired after 5 days
+        d = self.report()
+        self.assertEqual((d['avgDays'], d['estimated']), (5.0, 0))
+
+    def test_missing_history_is_estimated(self):
+        self.app(status='hired', days_old=12, updated_days_old=2)
+        d = self.report()
+        self.assertEqual((d['avgDays'], d['estimated']), (10.0, 1))
+
+    def test_region_recruiter_sees_only_their_region(self):
+        self.hire('U', applied=10, hired=0, job=self.usa_job)
+        self.hire('I', applied=20, hired=0, job=self.india_job)
+        self.assertEqual([j['jobTitle'] for j in self.report('us@co.com')['jobs']], ['USA Role'])
+        self.assertEqual([j['jobTitle'] for j in self.report('in@co.com')['jobs']], ['India Role'])
+
+    def test_permission(self):
+        self.assertEqual(Client().get(self.URL).status_code, 401)
+        self.assertEqual(as_user('emp@co.com').get(self.URL).status_code, 403)
