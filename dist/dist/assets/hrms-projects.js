@@ -1795,6 +1795,24 @@
       '.gh-ins-tiles .gh-stat{position:relative;transition:border-color .15s,transform .15s}',
       '.gh-ins-tiles .gh-stat:hover{border-color:var(--gh-line)}',
       '.gh-stat-sub{display:block;font-size:11px;color:var(--gh-muted);margin-top:3px;font-weight:500}',
+      /* tiles linked to the filter pills above them */
+      '.gh-ins-tiles .gh-stat-pill:hover{border-color:var(--gh-accent)}',
+      '.gh-ins-tiles .gh-stat-pill.is-active{border-color:var(--gh-accent);box-shadow:inset 0 0 0 1px var(--gh-accent);background:color-mix(in srgb,var(--gh-accent) 8%,var(--gh-raised,var(--gh-canvas)))}',
+      '.gh-stat-pill .gh-bar{display:block}',
+      '.gh-insight:has(.gh-stat-pill[data-kind="all"]:hover) .gh-ins-pill[data-kind="all"],.gh-insight:has(.gh-stat-pill[data-val="inprogress"]:hover) .gh-ins-pill[data-val="inprogress"],' +
+        '.gh-insight:has(.gh-stat-pill[data-val="review"]:hover) .gh-ins-pill[data-val="review"],.gh-insight:has(.gh-stat-pill[data-val="done"]:hover) .gh-ins-pill[data-val="done"],.gh-insight:has(.gh-stat-pill[data-val="overdue"]:hover) .gh-ins-pill[data-val="overdue"]' +
+        '{border-color:var(--gh-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--gh-accent) 22%,transparent)}',
+      /* Velocity tile <-> Burn-up chart link */
+      '.gh-stat-go{display:inline-flex;align-items:center;gap:4px;text-transform:none;letter-spacing:0;color:var(--gh-accent)}',
+      '.gh-ins-tiles .gh-stat-burn:hover{border-color:var(--gh-accent)}',
+      '.gh-stat-burn:hover .gh-stat-go{text-decoration:underline}',
+      '.gh-ch-burn{transition:border-color .15s,box-shadow .15s;scroll-margin:16px}',
+      '.gh-ch-burn:focus{outline:none}.gh-ch-burn:focus-visible{outline:2px solid var(--gh-accent);outline-offset:1px}',
+      '.gh-insight:has(.gh-stat-burn:hover) .gh-ch-burn,.gh-insight:has(.gh-stat-burn:focus-visible) .gh-ch-burn,.gh-ch-burn.is-flash{border-color:var(--gh-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--gh-accent) 20%,transparent)}',
+      '.gh-ch-burn.is-flash{animation:gh-burnflash 1.8s ease-out}',
+      '@keyframes gh-burnflash{0%,35%{box-shadow:0 0 0 5px color-mix(in srgb,var(--gh-accent) 34%,transparent)}100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--gh-accent) 0%,transparent)}}',
+      '@media(prefers-reduced-motion:reduce){.gh-ch-burn.is-flash{animation:none}}',
+      '.gh-ch-vel{font-weight:600;color:var(--gh-fg)}',
       '.gh-mpick-hint{font-size:12px;color:var(--gh-muted)}',
       /* responsive */
       '@media(max-width:900px){.gh-pane-grid{grid-template-columns:1fr}.gh-pane-side{border-left:0;border-top:1px solid var(--gh-line-soft)}.gh-rm-wrap{grid-template-columns:1fr}}',
@@ -1940,6 +1958,20 @@
   var INS_RANGES = [14, 30, 90];
   function insPrefs() { try { return JSON.parse(localStorage.getItem(LS_PREFIX + 'insights') || '{}') || {}; } catch (_) { return {}; } }
   function insSave() { try { localStorage.setItem(LS_PREFIX + 'insights', JSON.stringify({ open: !!S.insight, range: S.insRange })); } catch (_) {} }
+  // Velocity tile -> Burn-up chart: both read the same range, so the tile jumps to the chart and flashes it.
+  function showBurnup() {
+    var el = S.refs.insight && S.refs.insight.querySelector('[data-ref-burn]');
+    if (!el) return;
+    var calm = false;
+    try { calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) {}
+    try { el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); } catch (_) { try { el.scrollIntoView(); } catch (__) {} }
+    try { el.focus({ preventScroll: true }); } catch (_) {}
+    el.classList.remove('is-flash');
+    void el.offsetWidth;
+    el.classList.add('is-flash');
+    clearTimeout(showBurnup.t);
+    showBurnup.t = setTimeout(function () { el.classList.remove('is-flash'); }, 1800);
+  }
   function insFilter(key, qual) {
     // Replace any qualifier of the same key, then add this one.
     var q = String(S.f.q || '').replace(new RegExp('(^|\\s)-?' + key + ':(?:"[^"]*"|\\S+)', 'gi'), ' ');
@@ -2158,13 +2190,24 @@
         '<i style="background:var(--gh-red)"></i>Overdue <b>' + bdue.overdue + '</b></button>' +
       '</div>';
 
+    // A tile that drives the same filter as the pill above the tiles (data-tile tells the two apart).
+    function pillTile(kind, val, label, inner) {
+      var on = kind === 'stage' ? ins.stage === val : (kind === 'due' ? ins.due === val : (!ins.stage && !ins.due));
+      var tip = kind === 'all' ? (on ? 'Showing all items (the All filter above is on)' : 'Show all items (same as the All filter above)')
+        : (on ? 'Clear the ' + label + ' filter' : 'Show ' + label + ' items (same as the ' + label + ' filter above)');
+      return '<button type="button" class="gh-stat gh-stat-btn gh-stat-pill' + (on ? ' is-active' : '') + '" data-tile data-act="inspill" data-kind="' + kind + '"' +
+        (val ? ' data-val="' + val + '"' : '') + ' aria-pressed="' + on + '" title="' + esc(tip) + '">' + inner + '</button>';
+    }
     var tiles = '<div class="gh-ins-tiles">' +
-      '<div class="gh-stat">Total items<b>' + total + '</b><span class="gh-stat-sub">' + open + ' open · ' + c.done + ' closed</span></div>' +
-      '<div class="gh-stat">In Progress<b class="gh-tone-yellow">' + c.inprogress + ' <small>' + activePct + '%</small></b><div class="gh-bar"><i style="width:' + activePct + '%;background:var(--gh-yellow)"></i></div></div>' +
-      '<div class="gh-stat">In Review<b class="gh-tone-blue">' + c.review + '</b><span class="gh-stat-sub">' + c.todo + ' waiting in To Do</span></div>' +
-      '<div class="gh-stat">Completed<b>' + c.done + ' <small>' + pct + '%</small></b><div class="gh-bar"><i style="width:' + pct + '%"></i></div></div>' +
-      '<button type="button" class="gh-stat gh-stat-btn" data-act="inspill" data-kind="due" data-val="overdue" title="Filter overdue items in Insights">Overdue<b' + (due.overdue ? ' class="gh-tone-red"' : '') + '>' + due.overdue + '</b><span class="gh-stat-sub">' + due.week + ' due in 7d</span></button>' +
-      '<div class="gh-stat">Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b></div>' +
+      pillTile('all', '', 'All', 'Total items<b>' + total + '</b><span class="gh-stat-sub">' + open + ' open · ' + c.done + ' closed</span>') +
+      pillTile('stage', 'inprogress', 'In Progress', 'In Progress<b class="gh-tone-yellow">' + c.inprogress + ' <small>' + activePct + '%</small></b><span class="gh-bar"><i style="width:' + activePct + '%;background:var(--gh-yellow)"></i></span>') +
+      pillTile('stage', 'review', 'In Review', 'In Review<b class="gh-tone-blue">' + c.review + '</b><span class="gh-stat-sub">' + c.todo + ' waiting in To Do</span>') +
+      pillTile('stage', 'done', 'Done', 'Completed<b>' + c.done + ' <small>' + pct + '%</small></b><span class="gh-bar"><i style="width:' + pct + '%"></i></span>') +
+      pillTile('due', 'overdue', 'Overdue', 'Overdue<b' + (due.overdue ? ' class="gh-tone-red"' : '') + '>' + due.overdue + '</b><span class="gh-stat-sub">' + due.week + ' due in 7d</span>') +
+      (total
+        ? '<button type="button" class="gh-stat gh-stat-btn gh-stat-burn" data-act="insburn" aria-label="Velocity, last ' + days + ' days: ' + bu.opened + ' opened, ' + bu.closed + ' closed. Show in the Burn-up chart" title="' + bu.opened + ' opened and ' + bu.closed + ' closed in the last ' + days + ' days. Show in the Burn-up chart">' +
+          'Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b><span class="gh-stat-sub gh-stat-go">View in Burn-up ' + svg(P.graph, 11) + '</span></button>'
+        : '<div class="gh-stat">Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b></div>') +
       (S.f.project ? (b ? '<div class="gh-stat">Hours logged / allocated<b>' + esc(b.spentHours) + ' / ' + esc(b.allocatedHours) + '</b><div class="gh-bar"><i style="width:' + Math.min(100, b.burnRatePercent || 0) + '%"></i></div></div>'
                         : '<div class="gh-stat">Hours<b class="gh-muted">…</b></div>') : '') +
       '</div>';
@@ -2174,9 +2217,9 @@
         (actN ? ' <button type="button" class="gh-btn gh-btn-sm" data-act="insclear">Clear filters</button>' : '') + '</div>';
     }
 
-    var burn = '<section class="gh-ch gh-ch-wide" aria-label="Burn-up"><div class="gh-ch-h"><h4>Burn-up</h4>' +
+    var burn = '<section class="gh-ch gh-ch-wide gh-ch-burn" data-ref-burn tabindex="-1" aria-label="Burn-up, last ' + days + ' days"><div class="gh-ch-h"><h4>Burn-up <span class="gh-muted">· last ' + days + ' days</span></h4>' +
       legend([['Total items', 'green'], ['Completed', 'purple']]) + '</div>' + bu.svg +
-      '<p class="gh-ch-note">The gap between the lines is the open work. Hover a day for its numbers.</p></section>';
+      '<p class="gh-ch-note"><b class="gh-ch-vel">Velocity: +' + bu.opened + ' opened · ' + bu.closed + ' closed</b> in these ' + days + ' days. The gap between the lines is the open work. Hover a day for its numbers.</p></section>';
 
     var statusRows = STATUSES.map(function (s) { return { id: s.id, label: s.label, tone: s.tone, n: c[s.id] }; });
     var status = '<section class="gh-ch" aria-label="Status"><div class="gh-ch-h"><h4>Status</h4></div><div class="gh-ch-donutwrap">' +
@@ -2231,6 +2274,8 @@
       var ae = document.activeElement, insAttr = ae && box.contains(ae) ? ae.getAttribute('data-ins') : null;
       var selPos = (insAttr === 'q' && ae.selectionStart != null) ? [ae.selectionStart, ae.selectionEnd] : null;
       var keep = !insAttr && ae && box.contains(ae) ? (ae.getAttribute('data-q') || ae.getAttribute('data-days') || ae.getAttribute('data-act')) : null;
+      var keepSel = keep === 'inspill' ? (ae.hasAttribute('data-tile') ? '[data-tile]' : ':not([data-tile])') + '[data-act="inspill"][data-kind="' + cssq(ae.getAttribute('data-kind') || '') + '"]' +
+        (ae.getAttribute('data-val') ? '[data-val="' + cssq(ae.getAttribute('data-val')) + '"]' : '') : '';
       box.__html = html;
       box.innerHTML = html;
       if (insAttr) {
@@ -2240,7 +2285,7 @@
           if (selPos && inp.setSelectionRange) try { inp.setSelectionRange(selPos[0], selPos[1]); } catch (_) {}
         }
       } else if (keep) {
-        var el = box.querySelector('[data-q="' + cssq(keep) + '"],[data-days="' + cssq(keep) + '"],[data-act="' + cssq(keep) + '"]');
+        var el = box.querySelector(keepSel || '[data-q="' + cssq(keep) + '"],[data-days="' + cssq(keep) + '"],[data-act="' + cssq(keep) + '"]');
         if (el) try { el.focus({ preventScroll: true }); } catch (_) {}
       }
     }
@@ -5750,6 +5795,7 @@
         case 'insights': S.insight = !S.insight; insSave(); renderChrome(); return;
         case 'insrange': S.insRange = Number(a.getAttribute('data-days')) || 30; insSave(); renderInsight(); return;
         case 'insq': insFilter(a.getAttribute('data-key'), a.getAttribute('data-q')); return;
+        case 'insburn': showBurnup(); return;
         case 'insqclear': S.ins.q = ''; renderInsight(); var qi = S.root && S.root.querySelector('[data-ins="q"]'); if (qi) qi.focus(); return;
         case 'insclear': S.ins = { q: '', stage: '', member: '', priority: '', due: '' }; renderInsight(); return;
         case 'inspill':
