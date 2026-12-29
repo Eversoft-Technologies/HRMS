@@ -85,8 +85,7 @@
       '</div></div>';
   }
 
-  /* The open tab lives in the URL (?tab=runs) so a refresh, a shared link or the back
-     button lands on the same tab. The Dashboard tab is the default and keeps a clean URL. */
+  /* The selected tab is URL-backed so refresh, shared links, and browser history restore it. */
   var TAB_IDS = ['dashboard', 'wizard', 'runs', 'compensations', 'structures', 'payslips', 'approvals', 'payments', 'reports'];
   var tabRestored = false;
   function restoreTab() {
@@ -105,8 +104,16 @@
       if (cur === state.activeTab) return;
       if (state.activeTab && state.activeTab !== 'dashboard') q.set('tab', state.activeTab); else q.delete('tab');
       var qs = q.toString();
-      history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+      history.pushState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
     } catch (_) {}
+  }
+
+  function restoreTabFromHistory() {
+    if (!isPayrollRoute()) return;
+    var tab = new URLSearchParams(location.search).get('tab') || 'dashboard';
+    if (TAB_IDS.indexOf(tab) === -1 || state.activeTab === tab) return;
+    state.activeTab = tab;
+    render();
   }
 
   function isPayrollRoute() {
@@ -157,6 +164,8 @@
       /* The boxes are the app's stat cards (as on Employer of Record). Keep this page's column sizing and the currency font. */
       '.pr-stat-grid.stat-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }',
       '.pr-stat-grid .stat-value { font-family: "Syne", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+      '.pr-stat-link { cursor: pointer; }',
+      '.pr-stat-link:focus-visible { outline: 2px solid var(--accent, #4f8ef7); outline-offset: 2px; }',
       '.pr-stat-card { background: var(--bg2, #161b26); border: 1px solid var(--border, rgba(255,255,255,0.08)); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 5px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); transition: transform .2s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease, border-color .2s ease; }',
       '.pr-stat-card:hover { transform: none; box-shadow: 0 10px 26px rgba(0,0,0,.28); border-color: var(--accent, #4f8ef7); }',
       '.pr-stat-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text3, #8a9bb8); font-weight: 600; }',
@@ -173,6 +182,7 @@
       /* Cards & Tables */
       '.pr-card { background: var(--bg2, #161b26); border: 1px solid var(--border, rgba(255,255,255,0.08)); border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.15); margin-bottom: 24px; transition: transform .2s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease, border-color .2s ease; }',
       '#' + ID.root + ' .pr-card:hover { transform: none; box-shadow: 0 10px 26px rgba(0,0,0,.28); border-color: var(--accent, #4f8ef7); }',
+      '#' + ID.root + ' .pr-card.pr-temporary-highlight { outline: 2px solid var(--accent4, #f7954f); outline-offset: 3px; border-color: var(--accent4, #f7954f); }',
       '.pr-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)); gap: 12px; flex-wrap: wrap; }',
       '.pr-search { background: var(--bg3, rgba(255,255,255,0.04)); border: 1px solid var(--border, rgba(255,255,255,0.1)); color: var(--text, #fff); padding: 6px 12px; border-radius: 6px; font-size: 12.5px; min-width: 200px; outline: none; }',
       '.pr-search:focus { border-color: var(--accent, #4f8ef7); }',
@@ -490,12 +500,12 @@
 
     // KPI Cards
     out.push('<div class="stat-grid pr-stat-grid">');
-    out.push('  <div class="stat-card blue"><div class="stat-label">Total Staff</div><div class="stat-value">' + (d.total_employees || state.compensations.length || 0) + '</div><div class="stat-sub">Active Compensation Records</div></div>');
-    out.push('  <div class="stat-card purple"><div class="stat-label">Total Gross Salary</div><div class="stat-value">' + formatCurrency(d.total_gross || 0) + '</div><div class="stat-sub">Latest Pay Run</div></div>');
-    out.push('  <div class="stat-card green"><div class="stat-label">Total Net Disbursable</div><div class="stat-value" style="color:#10b981;">' + formatCurrency(d.total_net || 0) + '</div><div class="stat-sub">Net Pay After Deductions</div></div>');
-    out.push('  <div class="stat-card orange"><div class="stat-label">Total Statutory Deductions</div><div class="stat-value" style="color:#f59e0b;">' + formatCurrency(d.total_deductions || 0) + '</div><div class="stat-sub">PF, ESI, PT, TDS</div></div>');
-    out.push('  <div class="stat-card blue"><div class="stat-label">Pending Runs</div><div class="stat-value" style="color:#2563eb;">' + (d.pending_payroll_runs || 0) + '</div><div class="stat-sub">In Draft or Review</div></div>');
-    out.push('  <div class="stat-card purple"><div class="stat-label">Pending Approvals</div><div class="stat-value" style="color:#ec4899;">' + (d.pending_approvals || 0) + '</div><div class="stat-sub">Multi-level Workflow</div></div>');
+    out.push('  <div class="stat-card blue pr-stat-link" data-pr-tab="compensations" role="button" tabindex="0" aria-label="View Employee Salaries"><div class="stat-label">Total Staff</div><div class="stat-value">' + (d.total_employees || state.compensations.length || 0) + '</div><div class="stat-sub">Active Compensation Records</div></div>');
+    out.push('  <div class="stat-card purple pr-stat-link" data-pr-tab="runs" role="button" tabindex="0" aria-label="View Pay Runs"><div class="stat-label">Total Gross Salary</div><div class="stat-value">' + formatCurrency(d.total_gross || 0) + '</div><div class="stat-sub">Latest Pay Run</div></div>');
+    out.push('  <div class="stat-card green pr-stat-link" data-pr-tab="runs" role="button" tabindex="0" aria-label="View Pay Runs"><div class="stat-label">Total Net Disbursable</div><div class="stat-value" style="color:#10b981;">' + formatCurrency(d.total_net || 0) + '</div><div class="stat-sub">Net Pay After Deductions</div></div>');
+    out.push('  <div class="stat-card orange pr-stat-link" data-pr-tab="reports" data-pr-report-type="statutory" role="button" tabindex="0" aria-label="View Statutory Tax Compliance report"><div class="stat-label">Total Statutory Deductions</div><div class="stat-value" style="color:#f59e0b;">' + formatCurrency(d.total_deductions || 0) + '</div><div class="stat-sub">PF, ESI, PT, TDS</div></div>');
+    out.push('  <div class="stat-card blue pr-stat-link" data-pr-tab="runs" role="button" tabindex="0" aria-label="View Pay Runs"><div class="stat-label">Pending Runs</div><div class="stat-value" style="color:#2563eb;">' + (d.pending_payroll_runs || 0) + '</div><div class="stat-sub">In Draft or Review</div></div>');
+    out.push('  <div class="stat-card purple pr-stat-link" data-pr-tab="runs" role="button" tabindex="0" aria-label="View Pay Runs"><div class="stat-label">Pending Approvals</div><div class="stat-value" style="color:#ec4899;">' + (d.pending_approvals || 0) + '</div><div class="stat-sub">Multi-level Workflow</div></div>');
     out.push('</div>');
 
     // Charts Grid
@@ -1121,6 +1131,47 @@
         render();
       });
     });
+var statLinks = root.querySelectorAll('.pr-stat-link');
+
+statLinks.forEach(function (card) {
+    function activate() {
+        var tab = card.getAttribute('data-pr-tab');
+
+        if (tab) {
+            var reportType = card.getAttribute('data-pr-report-type');
+
+            if (reportType) state.reportType = reportType;
+
+            state.activeTab = tab;
+            render();
+            return;
+        }
+
+        var href = card.getAttribute('data-pr-route');
+        if (!href) return;
+
+        var navLink = document.querySelector(
+            '#hrms-paynav a[data-pn="' + href + '"]'
+        );
+
+        if (navLink) navLink.click();
+        else window.location.href = href;
+    }
+
+    card.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        activate();
+    });
+
+    card.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            activate();
+        }
+    });
+});
 
     var startWzBtn = root.querySelector('#pr-btn-start-wizard');
     if (startWzBtn) {
@@ -1605,7 +1656,10 @@
   }
 
   // Hook into navigation
-  window.addEventListener('popstate', ensureLayout);
+  window.addEventListener('popstate', function () {
+    ensureLayout();
+    restoreTabFromHistory();
+  });
   ['pushState', 'replaceState'].forEach(function (m) {
     var orig = history[m];
     history[m] = function () {
