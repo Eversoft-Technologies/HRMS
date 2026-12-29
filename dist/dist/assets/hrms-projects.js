@@ -264,6 +264,15 @@
     return { id: p, label: p.charAt(0).toUpperCase() + p.slice(1), tone: 'gray' };
   }
   function isClosed(t) { return stageOf(t) === 'done'; }
+  /* The person an issue is assigned to can work it (In Progress / In Review) but cannot move it to
+     To Do or Done: those options are greyed out for them and refused everywhere a status changes. */
+  var LOCK_MSG = "You're assigned to this issue, so you can't move it to To Do or Done.";
+  function stageLocked(t, stage) {
+    var em = String((me() && me().email) || '').toLowerCase();
+    var st = stageOf({ stage: stage });
+    if (!em || !t || (st !== 'todo' && st !== 'done')) return false;
+    return peopleOf(t).some(function (p) { return p.email === em; });
+  }
   function hashHue(s) { var h = 0; s = String(s || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
   function labelHue(name) {
     var n = String(name || '').toLowerCase();
@@ -828,6 +837,7 @@
   /* Optimistic update: apply locally, PUT, replace with the server row or roll back. */
   function updateTask(t, patch, opts) {
     opts = opts || {};
+    if (patch && patch.stage && stageLocked(t, patch.stage)) { toast(LOCK_MSG, 'err'); return Promise.reject(new Error(LOCK_MSG)); }
     var before = copy(t);
     for (var k in patch) if (Object.prototype.hasOwnProperty.call(patch, k)) t[k] = patch[k];
     t.updatedAt = new Date().toISOString();
@@ -1785,6 +1795,24 @@
       '.gh-ins-tiles .gh-stat{position:relative;transition:border-color .15s,transform .15s}',
       '.gh-ins-tiles .gh-stat:hover{border-color:var(--gh-line)}',
       '.gh-stat-sub{display:block;font-size:11px;color:var(--gh-muted);margin-top:3px;font-weight:500}',
+      /* tiles linked to the filter pills above them */
+      '.gh-ins-tiles .gh-stat-pill:hover{border-color:var(--gh-accent)}',
+      '.gh-ins-tiles .gh-stat-pill.is-active{border-color:var(--gh-accent);box-shadow:inset 0 0 0 1px var(--gh-accent);background:color-mix(in srgb,var(--gh-accent) 8%,var(--gh-raised,var(--gh-canvas)))}',
+      '.gh-stat-pill .gh-bar{display:block}',
+      '.gh-insight:has(.gh-stat-pill[data-kind="all"]:hover) .gh-ins-pill[data-kind="all"],.gh-insight:has(.gh-stat-pill[data-val="inprogress"]:hover) .gh-ins-pill[data-val="inprogress"],' +
+        '.gh-insight:has(.gh-stat-pill[data-val="review"]:hover) .gh-ins-pill[data-val="review"],.gh-insight:has(.gh-stat-pill[data-val="done"]:hover) .gh-ins-pill[data-val="done"],.gh-insight:has(.gh-stat-pill[data-val="overdue"]:hover) .gh-ins-pill[data-val="overdue"]' +
+        '{border-color:var(--gh-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--gh-accent) 22%,transparent)}',
+      /* Velocity tile <-> Burn-up chart link */
+      '.gh-stat-go{display:inline-flex;align-items:center;gap:4px;text-transform:none;letter-spacing:0;color:var(--gh-accent)}',
+      '.gh-ins-tiles .gh-stat-burn:hover{border-color:var(--gh-accent)}',
+      '.gh-stat-burn:hover .gh-stat-go{text-decoration:underline}',
+      '.gh-ch-burn{transition:border-color .15s,box-shadow .15s;scroll-margin:16px}',
+      '.gh-ch-burn:focus{outline:none}.gh-ch-burn:focus-visible{outline:2px solid var(--gh-accent);outline-offset:1px}',
+      '.gh-insight:has(.gh-stat-burn:hover) .gh-ch-burn,.gh-insight:has(.gh-stat-burn:focus-visible) .gh-ch-burn,.gh-ch-burn.is-flash{border-color:var(--gh-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--gh-accent) 20%,transparent)}',
+      '.gh-ch-burn.is-flash{animation:gh-burnflash 1.8s ease-out}',
+      '@keyframes gh-burnflash{0%,35%{box-shadow:0 0 0 5px color-mix(in srgb,var(--gh-accent) 34%,transparent)}100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--gh-accent) 0%,transparent)}}',
+      '@media(prefers-reduced-motion:reduce){.gh-ch-burn.is-flash{animation:none}}',
+      '.gh-ch-vel{font-weight:600;color:var(--gh-fg)}',
       '.gh-mpick-hint{font-size:12px;color:var(--gh-muted)}',
       /* responsive */
       '@media(max-width:900px){.gh-pane-grid{grid-template-columns:1fr}.gh-pane-side{border-left:0;border-top:1px solid var(--gh-line-soft)}.gh-rm-wrap{grid-template-columns:1fr}}',
@@ -1845,7 +1873,7 @@
       '</div>',
       '<div class="gh-bulk" data-ref="bulk" hidden></div>',
       '<div class="gh-body" data-ref="body"></div>',
-      '<div class="gh-hint" aria-hidden="true"><span><span class="gh-kbd">n</span> new issue</span><span><span class="gh-kbd">/</span> filter</span><span><span class="gh-kbd">Ctrl</span>+<span class="gh-kbd">Space</span> add an item</span><span><span class="gh-kbd">Esc</span> close</span><span>Drag cards between columns, or use a card’s <b>…</b> menu to move it.</span></div>',
+      '<div class="gh-hint" aria-hidden="true">' + (canCreate() ? '<span><span class="gh-kbd">n</span> new issue</span>' : '') + '<span><span class="gh-kbd">/</span> filter</span><span><span class="gh-kbd">Ctrl</span>+<span class="gh-kbd">Space</span> add an item</span><span><span class="gh-kbd">Esc</span> close</span><span>Drag cards between columns, or use a card’s <b>…</b> menu to move it.</span></div>',
       '</div>'
     ].join('');
     S.refs = {};
@@ -1930,6 +1958,20 @@
   var INS_RANGES = [14, 30, 90];
   function insPrefs() { try { return JSON.parse(localStorage.getItem(LS_PREFIX + 'insights') || '{}') || {}; } catch (_) { return {}; } }
   function insSave() { try { localStorage.setItem(LS_PREFIX + 'insights', JSON.stringify({ open: !!S.insight, range: S.insRange })); } catch (_) {} }
+  // Velocity tile -> Burn-up chart: both read the same range, so the tile jumps to the chart and flashes it.
+  function showBurnup() {
+    var el = S.refs.insight && S.refs.insight.querySelector('[data-ref-burn]');
+    if (!el) return;
+    var calm = false;
+    try { calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) {}
+    try { el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); } catch (_) { try { el.scrollIntoView(); } catch (__) {} }
+    try { el.focus({ preventScroll: true }); } catch (_) {}
+    el.classList.remove('is-flash');
+    void el.offsetWidth;
+    el.classList.add('is-flash');
+    clearTimeout(showBurnup.t);
+    showBurnup.t = setTimeout(function () { el.classList.remove('is-flash'); }, 1800);
+  }
   function insFilter(key, qual) {
     // Replace any qualifier of the same key, then add this one.
     var q = String(S.f.q || '').replace(new RegExp('(^|\\s)-?' + key + ':(?:"[^"]*"|\\S+)', 'gi'), ' ');
@@ -2148,13 +2190,24 @@
         '<i style="background:var(--gh-red)"></i>Overdue <b>' + bdue.overdue + '</b></button>' +
       '</div>';
 
+    // A tile that drives the same filter as the pill above the tiles (data-tile tells the two apart).
+    function pillTile(kind, val, label, inner) {
+      var on = kind === 'stage' ? ins.stage === val : (kind === 'due' ? ins.due === val : (!ins.stage && !ins.due));
+      var tip = kind === 'all' ? (on ? 'Showing all items (the All filter above is on)' : 'Show all items (same as the All filter above)')
+        : (on ? 'Clear the ' + label + ' filter' : 'Show ' + label + ' items (same as the ' + label + ' filter above)');
+      return '<button type="button" class="gh-stat gh-stat-btn gh-stat-pill' + (on ? ' is-active' : '') + '" data-tile data-act="inspill" data-kind="' + kind + '"' +
+        (val ? ' data-val="' + val + '"' : '') + ' aria-pressed="' + on + '" title="' + esc(tip) + '">' + inner + '</button>';
+    }
     var tiles = '<div class="gh-ins-tiles">' +
-      '<div class="gh-stat">Total items<b>' + total + '</b><span class="gh-stat-sub">' + open + ' open · ' + c.done + ' closed</span></div>' +
-      '<div class="gh-stat">In Progress<b class="gh-tone-yellow">' + c.inprogress + ' <small>' + activePct + '%</small></b><div class="gh-bar"><i style="width:' + activePct + '%;background:var(--gh-yellow)"></i></div></div>' +
-      '<div class="gh-stat">In Review<b class="gh-tone-blue">' + c.review + '</b><span class="gh-stat-sub">' + c.todo + ' waiting in To Do</span></div>' +
-      '<div class="gh-stat">Completed<b>' + c.done + ' <small>' + pct + '%</small></b><div class="gh-bar"><i style="width:' + pct + '%"></i></div></div>' +
-      '<button type="button" class="gh-stat gh-stat-btn" data-act="inspill" data-kind="due" data-val="overdue" title="Filter overdue items in Insights">Overdue<b' + (due.overdue ? ' class="gh-tone-red"' : '') + '>' + due.overdue + '</b><span class="gh-stat-sub">' + due.week + ' due in 7d</span></button>' +
-      '<div class="gh-stat">Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b></div>' +
+      pillTile('all', '', 'All', 'Total items<b>' + total + '</b><span class="gh-stat-sub">' + open + ' open · ' + c.done + ' closed</span>') +
+      pillTile('stage', 'inprogress', 'In Progress', 'In Progress<b class="gh-tone-yellow">' + c.inprogress + ' <small>' + activePct + '%</small></b><span class="gh-bar"><i style="width:' + activePct + '%;background:var(--gh-yellow)"></i></span>') +
+      pillTile('stage', 'review', 'In Review', 'In Review<b class="gh-tone-blue">' + c.review + '</b><span class="gh-stat-sub">' + c.todo + ' waiting in To Do</span>') +
+      pillTile('stage', 'done', 'Done', 'Completed<b>' + c.done + ' <small>' + pct + '%</small></b><span class="gh-bar"><i style="width:' + pct + '%"></i></span>') +
+      pillTile('due', 'overdue', 'Overdue', 'Overdue<b' + (due.overdue ? ' class="gh-tone-red"' : '') + '>' + due.overdue + '</b><span class="gh-stat-sub">' + due.week + ' due in 7d</span>') +
+      (total
+        ? '<button type="button" class="gh-stat gh-stat-btn gh-stat-burn" data-act="insburn" aria-label="Velocity, last ' + days + ' days: ' + bu.opened + ' opened, ' + bu.closed + ' closed. Show in the Burn-up chart" title="' + bu.opened + ' opened and ' + bu.closed + ' closed in the last ' + days + ' days. Show in the Burn-up chart">' +
+          'Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b><span class="gh-stat-sub gh-stat-go">View in Burn-up ' + svg(P.graph, 11) + '</span></button>'
+        : '<div class="gh-stat">Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b></div>') +
       (S.f.project ? (b ? '<div class="gh-stat">Hours logged / allocated<b>' + esc(b.spentHours) + ' / ' + esc(b.allocatedHours) + '</b><div class="gh-bar"><i style="width:' + Math.min(100, b.burnRatePercent || 0) + '%"></i></div></div>'
                         : '<div class="gh-stat">Hours<b class="gh-muted">…</b></div>') : '') +
       '</div>';
@@ -2164,9 +2217,9 @@
         (actN ? ' <button type="button" class="gh-btn gh-btn-sm" data-act="insclear">Clear filters</button>' : '') + '</div>';
     }
 
-    var burn = '<section class="gh-ch gh-ch-wide" aria-label="Burn-up"><div class="gh-ch-h"><h4>Burn-up</h4>' +
+    var burn = '<section class="gh-ch gh-ch-wide gh-ch-burn" data-ref-burn tabindex="-1" aria-label="Burn-up, last ' + days + ' days"><div class="gh-ch-h"><h4>Burn-up <span class="gh-muted">· last ' + days + ' days</span></h4>' +
       legend([['Total items', 'green'], ['Completed', 'purple']]) + '</div>' + bu.svg +
-      '<p class="gh-ch-note">The gap between the lines is the open work. Hover a day for its numbers.</p></section>';
+      '<p class="gh-ch-note"><b class="gh-ch-vel">Velocity: +' + bu.opened + ' opened · ' + bu.closed + ' closed</b> in these ' + days + ' days. The gap between the lines is the open work. Hover a day for its numbers.</p></section>';
 
     var statusRows = STATUSES.map(function (s) { return { id: s.id, label: s.label, tone: s.tone, n: c[s.id] }; });
     var status = '<section class="gh-ch" aria-label="Status"><div class="gh-ch-h"><h4>Status</h4></div><div class="gh-ch-donutwrap">' +
@@ -2221,6 +2274,8 @@
       var ae = document.activeElement, insAttr = ae && box.contains(ae) ? ae.getAttribute('data-ins') : null;
       var selPos = (insAttr === 'q' && ae.selectionStart != null) ? [ae.selectionStart, ae.selectionEnd] : null;
       var keep = !insAttr && ae && box.contains(ae) ? (ae.getAttribute('data-q') || ae.getAttribute('data-days') || ae.getAttribute('data-act')) : null;
+      var keepSel = keep === 'inspill' ? (ae.hasAttribute('data-tile') ? '[data-tile]' : ':not([data-tile])') + '[data-act="inspill"][data-kind="' + cssq(ae.getAttribute('data-kind') || '') + '"]' +
+        (ae.getAttribute('data-val') ? '[data-val="' + cssq(ae.getAttribute('data-val')) + '"]' : '') : '';
       box.__html = html;
       box.innerHTML = html;
       if (insAttr) {
@@ -2230,7 +2285,7 @@
           if (selPos && inp.setSelectionRange) try { inp.setSelectionRange(selPos[0], selPos[1]); } catch (_) {}
         }
       } else if (keep) {
-        var el = box.querySelector('[data-q="' + cssq(keep) + '"],[data-days="' + cssq(keep) + '"],[data-act="' + cssq(keep) + '"]');
+        var el = box.querySelector(keepSel || '[data-q="' + cssq(keep) + '"],[data-days="' + cssq(keep) + '"],[data-act="' + cssq(keep) + '"]');
         if (el) try { el.focus({ preventScroll: true }); } catch (_) {}
       }
     }
@@ -2616,6 +2671,7 @@
   }
   function moveTo(t, col) {
     if (!canEdit()) { toast("You don't have permission to edit issues.", 'err'); return; }
+    if (col && col.field === 'stage' && stageLocked(t, col.value)) { toast(LOCK_MSG, 'err'); return; }
     var patch = patchForColumn(t, col);
     if (!patch) return;
     if (patch.__custom) { setFieldValue(t, col.custom, col.value).then(function () { toast(ref(t) + ' moved to ' + col.label + '.'); }, function () {}); return; }
@@ -3114,11 +3170,11 @@
     cols.forEach(function (c) { if (!patchForColumn(t, c)) cur = c; });
     var items = [{ header: 'Move to' }];
     cols.forEach(function (c) {
-      items.push({ v: 'move:' + c.key, label: c.label, checked: c === cur, disabled: !canEdit() || c === cur });
+      items.push({ v: 'move:' + c.key, label: c.label, checked: c === cur, disabled: !canEdit() || c === cur || (c.field === 'stage' && stageLocked(t, c.value)) });
     });
     if (S.f.group !== 'status') {
       items.push({ sep: true }, { header: 'Status' });
-      STATUSES.forEach(function (s) { items.push({ v: 'stage:' + s.id, label: s.label, checked: stageOf(t) === s.id, disabled: !canEdit() || stageOf(t) === s.id }); });
+      STATUSES.forEach(function (s) { items.push({ v: 'stage:' + s.id, label: s.label, checked: stageOf(t) === s.id, disabled: !canEdit() || stageOf(t) === s.id || stageLocked(t, s.id) }); });
     }
     if (canEdit()) {
       items.push({ sep: true }, { v: 'top', label: 'Move to top' }, { v: 'bottom', label: 'Move to bottom' },
@@ -3127,7 +3183,7 @@
       if (t.projectId) items.push({ v: 'unproject', label: 'Remove from project' });
     }
     items.push({ sep: true }, { v: 'open', label: 'Open issue' }, { v: 'copy', label: 'Copy link' });
-    if (canEdit()) items.push({ v: isClosed(t) ? 'reopen' : 'close', label: isClosed(t) ? 'Reopen issue' : 'Close issue' });
+    if (canEdit()) items.push({ v: isClosed(t) ? 'reopen' : 'close', label: isClosed(t) ? 'Reopen issue' : 'Close issue', disabled: stageLocked(t, isClosed(t) ? 'todo' : 'done') });
     openMenu(anchor, items, function (v) {
       if (v.indexOf('move:') === 0) {
         var key = v.slice(5), col = null;
@@ -4873,7 +4929,7 @@
     var side = '';
     side += sf('Assignees', ed ? '<button type="button" class="gh-cellbtn" data-act="assign" data-field="assignee">' + avatar(who, t.assigneeEmail || who, 20) + '<span' + (who ? '' : ' class="gh-muted"') + '>' + esc(who || 'No one — assign') + '</span></button>'
       : '<span class="gh-sf-val">' + esc(who || 'No one') + '</span>');
-    side += sf('<label for="gh-f-stage">Status</label>', ed ? '<select id="gh-f-stage" class="gh-select" data-field="stage">' + STATUSES.map(function (s) { return '<option value="' + s.id + '"' + (s.id === st ? ' selected' : '') + '>' + s.label + '</option>'; }).join('') + '</select>'
+    side += sf('<label for="gh-f-stage">Status</label>', ed ? '<select id="gh-f-stage" class="gh-select" data-field="stage">' + STATUSES.map(function (s) { return '<option value="' + s.id + '"' + (s.id === st ? ' selected' : '') + (s.id !== st && stageLocked(t, s.id) ? ' disabled' : '') + '>' + s.label + '</option>'; }).join('') + '</select>'
       : '<span class="gh-tone-' + statusOf(st).tone + '">' + esc(statusOf(st).label) + '</span>');
     var ty = typeOf(t.issueType);
     side += sf('<label for="gh-f-type">Type</label>', ed ? '<select id="gh-f-type" class="gh-select" data-field="issueType">' + TYPES.map(function (x) { return '<option value="' + x.id + '"' + (x.id === ty.id ? ' selected' : '') + '>' + x.label + '</option>'; }).join('') + '</select>'
@@ -5334,7 +5390,7 @@
       case 'reviewers': openPicker(anchor, { current: t.reviewerEmail }, function (p) { upd({ reviewerEmail: p ? p.email : '' }); }); return;
       case 'status':
         openListPop(anchor, { title: 'Status', search: false, items: STATUSES.map(function (s) {
-          return { v: s.id, label: s.label, hint: s.hint, checked: stageOf(t) === s.id, html: '<span class="gh-tone-' + s.tone + '">' + svg(s.id === 'done' ? P.closed : P.open, 14) + '</span><span>' + esc(s.label) + '</span>' };
+          return { v: s.id, label: s.label, hint: s.hint, checked: stageOf(t) === s.id, disabled: stageOf(t) !== s.id && stageLocked(t, s.id), html: '<span class="gh-tone-' + s.tone + '">' + svg(s.id === 'done' ? P.closed : P.open, 14) + '</span><span>' + esc(s.label) + '</span>' };
         }), onPick: function (v) { if (v !== stageOf(t)) upd({ stage: v }); } });
         return;
       case 'priority':
@@ -5739,6 +5795,7 @@
         case 'insights': S.insight = !S.insight; insSave(); renderChrome(); return;
         case 'insrange': S.insRange = Number(a.getAttribute('data-days')) || 30; insSave(); renderInsight(); return;
         case 'insq': insFilter(a.getAttribute('data-key'), a.getAttribute('data-q')); return;
+        case 'insburn': showBurnup(); return;
         case 'insqclear': S.ins.q = ''; renderInsight(); var qi = S.root && S.root.querySelector('[data-ins="q"]'); if (qi) qi.focus(); return;
         case 'insclear': S.ins = { q: '', stage: '', member: '', priority: '', due: '' }; renderInsight(); return;
         case 'inspill':

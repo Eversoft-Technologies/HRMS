@@ -203,7 +203,7 @@
   var OPTIONAL_SALES_COLS = [
     ['dateOfBirth', 'Date of Birth'], ['passportNo', 'Passport No'],
     ['certificates', 'Certificates'], ['certifications', 'Certifications'], ['dlStateId', 'DL (Optional)/State ID'],
-    ['i94', 'I-94'], ['createdBy', 'Created By'],
+    ['i94', 'I-94'], ['createdBy', 'Created By'], ['recruiterName', 'Uploader Name'],
   ];
   var ALL_SALES_COLS = DEFAULT_SALES_COLS.concat(OPTIONAL_SALES_COLS);
   var LS_SALES_COLS = 'hrms_bss_sales_columns_v1';
@@ -1247,6 +1247,7 @@
           salesCertsRow2(row) +
           row2('Mail Id', row.email) +
           row2('Contact No', row.contactNo) +
+          row2('Uploader Name', row.recruiterName) +
           row2('Date of Birth', row.dateOfBirth) +
           row2('Passport No', row.passportNo) +
           (isIndiaRecruiter() ? '' : row2('Work Authorization', row.workAuthorization)) +
@@ -1417,6 +1418,7 @@
         '<div class="bss-dw-b"><div class="bss-f">' +
           secHead('Personal') +
           field('bsam-name', 'Name', 'text', row.name, true) +
+          field('bsam-recruiter', 'Uploader Name', 'text', row.recruiterName || sessionName(), true) +
           field('bsam-email', 'Mail Id', 'email', row.email, true) +
           field('bsam-contact', 'Contact No', 'text', row.contactNo, true) +
           field('bsam-dob', 'Date of Birth', 'date', row.dateOfBirth, true) +
@@ -1536,6 +1538,7 @@
       var v = function (id) { return ov.querySelector('#' + id).value.trim(); };
       var required = [
         ['bsam-name', 'Name'], ['bsam-tech', 'Tech Stack'], ['bsam-exp', 'Experience'],
+        ['bsam-recruiter', 'Uploader Name'],
         ['bsam-auth', 'Work Authorization'], ['bsam-email', 'Mail Id'], ['bsam-contact', 'Contact No'],
         ['bsam-dob', 'Date of Birth'], ['bsam-passport', 'Passport No'],
       ].filter(function (q) { return !!ov.querySelector('#' + q[0]) && !(q[0] === 'bsam-passport' && isIndiaRecruiter()); });
@@ -1582,6 +1585,7 @@
 
       var payload = {
         name: v('bsam-name'), techStack: v('bsam-tech'), experience: v('bsam-exp'),
+        recruiterName: v('bsam-recruiter'),
         workAuthorization: auth, email: v('bsam-email'), contactNo: v('bsam-contact'),
         dateOfBirth: v('bsam-dob') || null, passportNo: v('bsam-passport'), location: v('bsam-location'), priority: v('bsam-priority'),
       };

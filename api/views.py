@@ -418,8 +418,7 @@ def jobs(request):
 @require_perm({'GET': 'recruitment.view', 'PATCH': 'recruitment.edit',
                'PUT': 'recruitment.edit', 'DELETE': 'recruitment.delete'})
 def job_detail(request, pk):
-    """Read / update / delete a single job. Used by the Job Board's inline
-    status editor (PATCH {status, statusComment})."""
+    """Read / update / delete a single job, including Job Board post edits."""
     job = regions.scope(JobPost.objects.filter(pk=pk), request).first()
     if not job:
         return err('Job not found', 404)
@@ -449,15 +448,23 @@ def job_detail(request, pk):
             changed = True
     if 'openings' in data:
         try:
-            job.openings = max(1, int(data['openings']))
+            openings = int(data['openings'])
         except (TypeError, ValueError):
-            pass
+            return err('Openings must be a whole number greater than zero.')
+        if openings < 1:
+            return err('Openings must be a whole number greater than zero.')
+        job.openings = openings
         changed = True
     if 'remote' in data:
         job.is_remote = bool(data['remote'])
         changed = True
     if 'statusComment' in data:
         job.status_comment = data['statusComment'] or ''
+        changed = True
+    if 'customFields' in data:
+        if not isinstance(data['customFields'], dict):
+            return err('Custom fields must be an object.')
+        job.custom_fields = data['customFields']
         changed = True
     if 'code' in data:
         new_code = str(data['code'] or '').strip().upper()
@@ -467,7 +474,13 @@ def job_detail(request, pk):
         changed = True
     if changed:
         job.save()
-    return Response(JobPostSerializer(job).data)
+    payload = JobPostSerializer(job).data
+    if data.get('autoPost'):
+        draft_source = dict(payload)
+        draft_source.setdefault('customFields', job.custom_fields or {})
+        payload['socialResults'] = _auto_post_job(
+            draft_source, data.get('userEmail'), data.get('linkedinMessage'), request=request)
+    return Response(payload)
 
 
 @api_view(['GET'])
@@ -7965,6 +7978,8 @@ def _task_event(request, task, text):
 @require_perm({'GET': 'employee.view', 'POST': 'task.create'}, or_self=True)
 def tasks(request):
     if request.method == 'GET':
+        from .task_submissions import submit_done_tasks
+        submit_done_tasks()
         qs = (EmployeeTask.objects.all()
               .select_related('team', 'project', 'milestone', 'review_team', 'parent')
               .prefetch_related('blocked_by', 'assignee_links')
@@ -8212,6 +8227,8 @@ def _sync_task_assignees(obj, entries):
 @require_perm({'GET': 'employee.view', 'POST': 'employee.create'}, or_self=True)
 def submissions(request):
     if request.method == 'GET':
+        from .task_submissions import submit_done_tasks
+        submit_done_tasks()          # tasks closed 24h ago are filed here first
         qs = WorkSubmission.objects.all()
         # Reviewers see the whole queue; everyone else sees only what they filed
         # themselves. Scoped here rather than in the UI so an Employee cannot
@@ -8859,6 +8876,9 @@ def bench_sales_profiles(request):
         return err(file_error)
     _, caller_email, _ = check_perm(request, 'recruitment.create')
     body['createdBy'] = caller_email or ''
+    if not str(body.get('recruiterName') or '').strip() and caller_email:
+        recruiter = AppUser.objects.filter(email__iexact=caller_email).only('full_name').first()
+        body['recruiterName'] = (recruiter.full_name if recruiter and recruiter.full_name else caller_email)
     files = _pop_bench_sales_file_data(body)
     serializer = BenchSalesProfileSerializer(data=body)
     if not serializer.is_valid():

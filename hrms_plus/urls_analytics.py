@@ -5,4 +5,5 @@ from . import analytics
 
 urlpatterns = [
     path('recruit/analytics/funnel', analytics.recruit_funnel),
+    path('recruit/analytics/time-to-hire', analytics.recruit_time_to_hire),
 ]
