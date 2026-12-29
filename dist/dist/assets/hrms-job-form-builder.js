@@ -778,8 +778,37 @@
     if (c.operator === 'not_equals') return sv !== st;
     return sv === st;
   }
-  function inputHtml(f) {
-    var name = 'name="' + escAttr(f.key) + '"'; var ph = f.placeholder ? ' placeholder="' + escAttr(f.placeholder) + '"' : ''; var def = f.defaultValue == null ? '' : f.defaultValue;
+  function formFieldValue(f, job) {
+    if (!job) return f.defaultValue == null ? '' : f.defaultValue;
+    if (f.key === 'remote') return job.remote ? 'Yes' : 'No';
+    if (CORE_KEYS[f.key]) return job[f.key] == null ? (f.defaultValue == null ? '' : f.defaultValue) : job[f.key];
+    var custom = job.customFields || {};
+    return Object.prototype.hasOwnProperty.call(custom, f.key)
+      ? custom[f.key] : (f.defaultValue == null ? '' : f.defaultValue);
+  }
+  function currencyParts(value) {
+    var text = String(value == null ? '' : value), code = defaultCurrency();
+    currencyChoices().some(function (currency) {
+      var index = currency.symbol ? text.indexOf(currency.symbol) : -1;
+      var codeMatch = new RegExp('(^|\\s)' + currency.code + '(\\s|$)', 'i').test(text);
+      if (index >= 0 || codeMatch) {
+        code = currency.code;
+        if (index >= 0) text = text.slice(0, index) + text.slice(index + currency.symbol.length);
+        text = text.replace(new RegExp('\\b' + currency.code + '\\b', 'i'), '');
+        return true;
+      }
+      return false;
+    });
+    return { code: code, amount: text.replace(/^[\s:]+|[\s]+$/g, '') };
+  }
+  function salaryParts(value) {
+    var text = String(value == null ? '' : value), match = SAL_RANGE_RE.exec(text);
+    if (!match) return { min: '', max: '', code: currencyParts(text).code };
+    return { min: match[1], max: match[3], code: currencyParts(text).code };
+  }
+  function inputHtml(f, job) {
+    var name = 'name="' + escAttr(f.key) + '"'; var ph = f.placeholder ? ' placeholder="' + escAttr(f.placeholder) + '"' : ''; var def = formFieldValue(f, job);
+    if (Array.isArray(def)) def = def.join(', ');
     var ckind = clientKind(f);
     if (ckind && window.HRMSLocations) {
       return '<div class="pjf-locpick" data-locpick="' + escAttr(f.key) + '" data-kind="' + ckind + '" data-default="' + escAttr(def) + '" data-ph="' + escAttr(f.placeholder || '') + '"></div><input type="hidden" ' + name + '>';
@@ -802,7 +831,9 @@
         if (f.key === 'location' && window.HRMSLocations) {
           return '<div class="pjf-locpick" data-locpick="' + escAttr(f.key) + '" data-default="' + escAttr(def) + '" data-ph="' + escAttr(f.placeholder || '') + '"></div><input type="hidden" ' + name + '>';
         }
-        var os = optionsFor(f).map(function (o) { return '<option value="' + escAttr(o.value) + '"' + (String(def) === String(o.value) ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('');
+        var selectOptions = optionsFor(f).slice();
+        if (def && !selectOptions.some(function (o) { return String(o.value) === String(def); })) selectOptions.push({ value: def, label: def });
+        var os = selectOptions.map(function (o) { return '<option value="' + escAttr(o.value) + '"' + (String(def) === String(o.value) ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('');
         return '<select class="pjf-sel" ' + name + '><option value="">' + esc(f.placeholder || 'Select…') + '</option>' + os + '</select>';
       }
       case 'multiselect': {
@@ -816,20 +847,26 @@
           '</div>' +
           '<input type="hidden" ' + name + '></div>';
       }
-      case 'radio': return '<div class="pjf-radio">' + optionsFor(f).map(function (o) { return '<label><input type="radio" name="' + escAttr(f.key) + '" value="' + escAttr(o.value) + '"' + (String(def) === String(o.value) ? ' checked' : '') + '> ' + esc(o.label) + '</label>'; }).join('') + '</div>';
+      case 'radio': {
+        var radioOptions = optionsFor(f).slice();
+        if (def && !radioOptions.some(function (o) { return String(o.value) === String(def); })) radioOptions.push({ value: def, label: def });
+        return '<div class="pjf-radio">' + radioOptions.map(function (o) { return '<label><input type="radio" name="' + escAttr(f.key) + '" value="' + escAttr(o.value) + '"' + (String(def) === String(o.value) ? ' checked' : '') + '> ' + esc(o.label) + '</label>'; }).join('') + '</div>';
+      }
       case 'currency': {
-        var cur1 = (f.currency !== false) ? '<select class="pjf-sel pjf-cur" name="' + escAttr(f.key) + '__cur">' + currencyChoices().map(function (c) { return '<option value="' + c.code + '"' + (c.code === defaultCurrency() ? ' selected' : '') + '>' + esc(c.code) + ' ' + esc(c.symbol) + '</option>'; }).join('') + '</select>' : '';
-        return '<div class="pjf-sal">' + cur1 + '<input type="text" class="pjf-in" ' + name + ph + ' value="' + escAttr(def) + '"></div>';
+        var currency = currencyParts(def);
+        var cur1 = (f.currency !== false) ? '<select class="pjf-sel pjf-cur" name="' + escAttr(f.key) + '__cur">' + currencyChoices().map(function (c) { return '<option value="' + c.code + '"' + (c.code === currency.code ? ' selected' : '') + '>' + esc(c.code) + ' ' + esc(c.symbol) + '</option>'; }).join('') + '</select>' : '';
+        return '<div class="pjf-sal">' + cur1 + '<input type="text" class="pjf-in" ' + name + ph + ' value="' + escAttr(currency.amount) + '"></div>';
       }
       case 'salary': {
-        var cur = (f.currency !== false) ? '<select class="pjf-sel pjf-cur" name="' + escAttr(f.key) + '__cur">' + currencyChoices().map(function (c) { return '<option value="' + c.code + '"' + (c.code === defaultCurrency() ? ' selected' : '') + '>' + esc(c.code) + ' (' + esc(c.symbol) + ')</option>'; }).join('') + '</select>' : '';
-        return '<div class="pjf-sal">' + cur + '<input type="text" class="pjf-in" name="' + escAttr(f.key) + '__min" placeholder="Min Salary"><span class="to">To</span><input type="text" class="pjf-in" name="' + escAttr(f.key) + '__max" placeholder="Max Salary"></div>';
+        var range = salaryParts(def);
+        var cur = (f.currency !== false) ? '<select class="pjf-sel pjf-cur" name="' + escAttr(f.key) + '__cur">' + currencyChoices().map(function (c) { return '<option value="' + c.code + '"' + (c.code === range.code ? ' selected' : '') + '>' + esc(c.code) + ' (' + esc(c.symbol) + ')</option>'; }).join('') + '</select>' : '';
+        return '<div class="pjf-sal">' + cur + '<input type="text" class="pjf-in" name="' + escAttr(f.key) + '__min" placeholder="Min Salary" value="' + escAttr(range.min) + '"><span class="to">To</span><input type="text" class="pjf-in" name="' + escAttr(f.key) + '__max" placeholder="Max Salary" value="' + escAttr(range.max) + '"></div>';
       }
       case 'heading': return '';
       default: return '<input type="text" class="pjf-in" ' + name + ph + ' value="' + escAttr(def) + '">';
     }
   }
-  function formHtml() {
+  function formHtml(job) {
     // Skip empty sections (e.g. an accidental "Add Section" with no fields).
     return '<form class="pjf-form">' + state.sections.filter(function (s) { return (s.fields || []).length; }).map(function (s) {
       return '<div class="pjf-sec-block"><div class="pjf-grid">' +
@@ -839,7 +876,7 @@
           if (f.type === 'heading') return '<div class="pjf-sec-t" style="font-size:12px;color:var(--text3);text-transform:uppercase">' + esc(f.label) + '</div>';
           var wcls = f.width === 'half' ? '' : 'pjf-w-full';
           return '<div class="pjf-fgrp ' + wcls + '" data-fkey="' + escAttr(f.key) + '">' +
-            '<label class="pjf-lab">' + esc(f.label) + (f.required ? ' <span class="req">*</span>' : '') + '</label>' + inputHtml(f) +
+            '<label class="pjf-lab">' + esc(f.label) + (f.required ? ' <span class="req">*</span>' : '') + '</label>' + inputHtml(f, job) +
             (f.help ? '<div class="pjf-help">' + esc(f.help) + '</div>' : '') +
             '<div class="pjf-err" data-err="' + escAttr(f.key) + '">This field is required.</div></div>';
         }).join('') + '</div></div>';
@@ -914,12 +951,14 @@
   }
 
   /* ══════════════════════════ DYNAMIC POST-A-JOB ═════════════════════════ */
-  function openPostJob() {
+  function openPostJob(job) {
     ensureStyle(); if (document.getElementById('pjf-ovl')) return;
     var o = opts();
+    var editing = !!job;
     var ovl = el('<div class="pjf-ovl" id="pjf-ovl"></div>');
+    ovl._job = job || null;
     ovl.innerHTML = '<div class="pjf-modal">' +
-      '<div class="pjf-head"><h2>' + esc(o.formTitle || 'Post a Job') + '</h2><button class="pjf-gear" id="pjf-gear" title="Edit this form (Form Builder)">⚙</button><button class="jfb-x" id="pjf-close">×</button></div>' +
+      '<div class="pjf-head"><h2>' + esc(editing ? 'Edit Job Post' : (o.formTitle || 'Post a Job')) + '</h2><button class="pjf-gear" id="pjf-gear" title="Edit this form (Form Builder)">⚙</button><button class="jfb-x" id="pjf-close">×</button></div>' +
       '<div class="jfb-scroll" style="flex:1" id="pjf-bodywrap"></div>' +
       // Hidden until setupLinkedInRow confirms LinkedIn is set up server-side
       // and this user has linked their own account.
@@ -930,22 +969,27 @@
         '</label>' +
         '<div id="pjf-li-hint" style="font-size:12px;color:var(--text3,#94a3b8);margin-top:4px"></div>' +
       '</div>' +
-      '<div class="pjf-foot"><span class="pjf-msg" id="pjf-msg"></span><button class="jfb-btn ghost" id="pjf-cancel">Cancel</button><button class="jfb-btn" id="pjf-submit">' + esc(o.submitLabel || 'Post Job') + '</button></div></div>';
+      '<div class="pjf-foot"><span class="pjf-msg" id="pjf-msg"></span><button class="jfb-btn ghost" id="pjf-cancel">Cancel</button><button class="jfb-btn" id="pjf-submit">' + (editing ? 'Save Changes' : esc(o.submitLabel || 'Post Job')) + '</button></div></div>';
     document.body.appendChild(ovl);
-    renderPostJobBody(ovl);
-    setupLinkedInRow(ovl);
+    renderPostJobBody(ovl, job);
+    setupLinkedInRow(ovl, editing);
     // Any edit by the user stops a background refresh from rebuilding the form under them.
-    ovl.addEventListener('input', function () { ovl._dirty = true; }, true);
-    ovl.addEventListener('change', function () { ovl._dirty = true; }, true);
+    function markDirty(e) {
+      ovl._dirty = true;
+      var group = e.target.closest && e.target.closest('.pjf-fgrp');
+      if (group) group._edited = true;
+    }
+    ovl.addEventListener('input', markDirty, true);
+    ovl.addEventListener('change', markDirty, true);
     ovl.addEventListener('mousedown', function (e) { if (e.target === ovl) closePostJob(); });
     ovl.querySelector('#pjf-close').addEventListener('click', closePostJob);
     ovl.querySelector('#pjf-cancel').addEventListener('click', closePostJob);
     ovl.querySelector('#pjf-gear').addEventListener('click', function () { closePostJob(); openBuilderEnsured(); });
     ovl.querySelector('#pjf-submit').addEventListener('click', submitPostJob);
   }
-  function renderPostJobBody(ovl) {
-    document.getElementById('pjf-bodywrap').innerHTML = formHtml();
-    ensureJobCodeField(ovl);
+  function renderPostJobBody(ovl, job) {
+    document.getElementById('pjf-bodywrap').innerHTML = formHtml(job);
+    ensureJobCodeField(ovl, job);
     wireMultiselects(ovl.querySelector('.pjf-form'));
     wireConditional(ovl.querySelector('.pjf-form'));
   }
@@ -954,7 +998,7 @@
   // Scoring loads a description by it, so the form offers it even on a
   // published schema that predates the field. Blank = auto-assigned; the
   // upcoming code is shown as the placeholder and only reserved on save.
-  function ensureJobCodeField(ovl) {
+  function ensureJobCodeField(ovl, job) {
     var form = ovl.querySelector('.pjf-form'); if (!form) return;
     var inp = form.querySelector('[name="code"]');
     if (!inp) {
@@ -972,6 +1016,7 @@
       if (title) grid.insertBefore(grp, title.nextSibling); else grid.insertBefore(grp, grid.querySelector('.pjf-fgrp'));
       inp = grp.querySelector('input');
     }
+    if (job && inp) inp.value = job.code || '';
     api('/api/jobs/next-code').then(function (d) { if (d && d.code && inp && !inp.value) inp.placeholder = 'Auto: ' + d.code + ' (or enter your own)'; }).catch(function () {});
   }
   // Mirrors JobPostSerializer (api/serializers.py): letters only — no
@@ -1011,6 +1056,7 @@
   function pjfMsg(t, cls) { var m = document.getElementById('pjf-msg'); if (m) { m.textContent = t || ''; m.className = 'pjf-msg' + (cls ? ' ' + cls : ''); } }
   function submitPostJob() {
     var ovl = document.getElementById('pjf-ovl'); if (!ovl) return; var formRoot = ovl.querySelector('.pjf-form');
+    var editingJob = ovl._job;
     var vals = {}, ok = true, firstErr = null;
     formRoot.querySelectorAll('.pjf-err').forEach(function (e) { e.classList.remove('on'); if (e.hasAttribute('data-default')) e.textContent = e.getAttribute('data-default'); });
     allFields().forEach(function (f) {
@@ -1025,19 +1071,35 @@
       }
       else if (f.type === 'currency') { var e2 = formRoot.querySelector('[name="' + cssEsc(f.key) + '"]'); var cu2 = formRoot.querySelector('[name="' + cssEsc(f.key) + '__cur"]'); var cc2 = cu2 ? currencyByCode(cu2.value) : null; if (cu2 && e2 && e2.value) rememberCurrency(cu2.value); val = e2 && e2.value ? ((cc2 ? cc2.symbol + ' ' : '') + e2.value) : ''; }
       else { var e3 = formRoot.querySelector('[name="' + cssEsc(f.key) + '"]'); val = e3 ? e3.value : ''; }
+      if (editingJob && grp && !grp._edited) {
+        if (CORE_KEYS[f.key] && Object.prototype.hasOwnProperty.call(editingJob, f.key)) {
+          val = f.key === 'remote' ? (editingJob.remote ? 'Yes' : 'No') : editingJob[f.key];
+        } else if (editingJob.customFields && Object.prototype.hasOwnProperty.call(editingJob.customFields, f.key)) {
+          val = editingJob.customFields[f.key];
+        }
+      }
       vals[f.key] = val;
-      if (f.required && visible && (val === '' || (Array.isArray(val) && !val.length))) { ok = false; var eEl = grp && grp.querySelector('[data-err]'); if (eEl) eEl.classList.add('on'); if (!firstErr) firstErr = grp; }
+      if (f.required && visible && (!editingJob || !grp || grp._edited) && (val === '' || (Array.isArray(val) && !val.length))) { ok = false; var eEl = grp && grp.querySelector('[data-err]'); if (eEl) eEl.classList.add('on'); if (!firstErr) firstErr = grp; }
     });
     if (!ok) { pjfMsg('Please fill the required fields.', 'err'); if (firstErr) firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     var liBox = document.getElementById('pjf-li');
     var shareToLinkedIn = !!(liBox && liBox.checked && !liBox.disabled);
-    var payload = { customFields: {}, autoPost: shareToLinkedIn, userEmail: actorEmail() };
+    var existingCustomFields = editingJob && editingJob.customFields;
+    var payload = {
+      customFields: existingCustomFields && typeof existingCustomFields === 'object' && !Array.isArray(existingCustomFields)
+        ? JSON.parse(JSON.stringify(existingCustomFields)) : {},
+      autoPost: shareToLinkedIn, userEmail: actorEmail()
+    };
     allFields().forEach(function (f) {
       if (f.type === 'heading') return; var v = vals[f.key];
       if (CORE_KEYS[f.key]) { if (f.key === 'remote') payload.remote = (v === 'Yes' || v === 'true' || v === true); else if (f.key === 'openings') payload.openings = parseInt(v, 10) || 1; else payload[f.key] = v; }
       // Only persist custom fields that actually have a value — keeps
       // JobPost.custom_fields clean (no empty strings / empty arrays).
       else if (!(v === '' || v == null || (Array.isArray(v) && v.length === 0))) payload.customFields[f.key] = v;
+      else {
+        var fieldGroup = formRoot.querySelector('[data-fkey="' + cssEsc(f.key) + '"]');
+        if (!editingJob || (fieldGroup && fieldGroup._edited)) delete payload.customFields[f.key];
+      }
     });
     if (isRegionalRecruiter()) {
       // The job's location is the client's location (Client Location may hold several places).
@@ -1047,52 +1109,56 @@
     var codeEl = formRoot.querySelector('[name="code"]');
     if (codeEl) payload.code = (codeEl.value || '').trim().toUpperCase();   // '' -> server assigns
     if (!payload.title || !payload.dept) { pjfMsg('Title and Department are required.', 'err'); return; }
-    var titleProblem = jobTitleProblem(payload.title);
+    var titleGroup = formRoot.querySelector('[data-fkey="title"]');
+    var titleProblem = (!editingJob || (titleGroup && titleGroup._edited)) ? jobTitleProblem(payload.title) : '';
     if (titleProblem) { markFieldError(formRoot, 'title', titleProblem); pjfMsg(titleProblem, 'err'); return; }
-    var salaryProblem = salaryRangeProblem(vals.salary);
+    var salaryGroup = formRoot.querySelector('[data-fkey="salary"]');
+    var salaryProblem = (!editingJob || (salaryGroup && salaryGroup._edited)) ? salaryRangeProblem(vals.salary) : '';
     if (salaryProblem) { markFieldError(formRoot, 'salary', salaryProblem); pjfMsg(salaryProblem, 'err'); return; }
 
     // Sharing to a public profile gets a review step; plain saves do not.
-    if (shareToLinkedIn) { openLinkedInPreview(payload); return; }
-    savePostJob(payload, false);
+    if (shareToLinkedIn) { openLinkedInPreview(payload, editingJob); return; }
+    savePostJob(payload, false, null, editingJob);
   }
 
-  // Creates the job. `msg` is the approved LinkedIn text, or null when not sharing.
-  function savePostJob(payload, share, msg) {
+  function savePostJob(payload, share, msg, editingJob) {
     var btn = document.getElementById('pjf-submit');
-    if (btn) { btn.disabled = true; btn.textContent = 'Posting…'; }
+    if (btn) { btn.disabled = true; btn.textContent = editingJob ? 'Saving…' : 'Posting…'; }
     var body = JSON.parse(JSON.stringify(payload));
     body.autoPost = !!share;
     if (share && msg) body.linkedinMessage = msg;
-    return api('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (job) {
-        pjfMsg(opts().successMsg || 'Job posted ✓', 'ok');
+    return api(editingJob ? '/api/jobs/' + editingJob.id : '/api/jobs', {
+      method: editingJob ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+      .then(function (savedJob) {
+        pjfMsg(editingJob ? 'Job updated ✓' : (opts().successMsg || 'Job posted ✓'), 'ok');
         window.dispatchEvent(new CustomEvent('hrmsJobPosted', { detail: {} }));
-        // The job is saved either way — a failed share is reported, not fatal.
-        if (share) reportShareResult(job && job.socialResults);
+        if (share) reportShareResult(savedJob && savedJob.socialResults, !!editingJob);
         setTimeout(closePostJob, 700);
       })
       .catch(function (e) {
-        pjfMsg(e.message || 'Could not post the job.', 'err');
-        if (btn) { btn.disabled = false; btn.textContent = opts().submitLabel || 'Post Job'; }
+        pjfMsg(e.message || (editingJob ? 'Could not update the job.' : 'Could not post the job.'), 'err');
+        if (btn) { btn.disabled = false; btn.textContent = editingJob ? 'Save Changes' : (opts().submitLabel || 'Post Job'); }
         throw e;
       });
   }
 
   /* ── LinkedIn review-before-post (shared dialog in hrms-linkedin.js) ───── */
-  function openLinkedInPreview(payload) {
+  function openLinkedInPreview(payload, editingJob) {
     if (!window.HRMSLinkedIn || !window.HRMSLinkedIn.review) {
-      savePostJob(payload, true);   // no dialog available — don't block posting
+      savePostJob(payload, true, null, editingJob);   // no dialog available — don't block saving
       return;
     }
     window.HRMSLinkedIn.review(payload, payload.userEmail).then(function (text) {
       if (!text) return;            // backed out — nothing saved, form intact
-      savePostJob(payload, true, text).catch(function () {});
+      savePostJob(payload, true, text, editingJob).catch(function () {});
     });
   }
 
   /* ── "Also post to my LinkedIn" ───────────────────────────────────────── */
-  function setupLinkedInRow(ovl) {
+  function setupLinkedInRow(ovl, editing) {
     var row = ovl.querySelector('#pjf-li-row');
     var box = ovl.querySelector('#pjf-li');
     var hint = ovl.querySelector('#pjf-li-hint');
@@ -1101,8 +1167,10 @@
       if (!s || !s.configured) return;   // not set up server-side — stay hidden
       row.style.display = '';
       if (s.connected && !s.expired) {
-        box.checked = true;
-        hint.textContent = s.name ? 'Posting as ' + s.name + '.' : 'Posting to your LinkedIn profile.';
+        box.checked = !editing;
+        hint.textContent = editing
+          ? 'Optional: check this to share the updated job to LinkedIn.'
+          : (s.name ? 'Posting as ' + s.name + '.' : 'Posting to your LinkedIn profile.');
         return;
       }
       box.checked = false;
@@ -1114,14 +1182,14 @@
     });
   }
 
-  function reportShareResult(results) {
+  function reportShareResult(results, editing) {
     var li = null;
     for (var i = 0; i < (results || []).length; i++) {
       if (results[i] && results[i].platform === 'linkedin') { li = results[i]; break; }
     }
     if (!li) return;
-    liToast(li.ok ? 'Job posted to your LinkedIn.'
-                  : 'Job created, but LinkedIn sharing failed: ' + (li.error || 'unknown error'),
+    liToast(li.ok ? (editing ? 'Updated job shared to your LinkedIn.' : 'Job posted to your LinkedIn.')
+                  : (editing ? 'Job updated' : 'Job created') + ', but LinkedIn sharing failed: ' + (li.error || 'unknown error'),
             li.ok ? '' : 'error');
   }
 
@@ -1153,6 +1221,13 @@
   // Always re-fetch the latest published schema on open so the builder and the
   // Post-a-Job form never show a stale field set.
   function openBuilderEnsured() { load(function () { openBuilder(); }); }
+  function openEditJob(job) {
+    if (!job || !job.id) return;
+    if (state.loaded) {
+      openPostJob(job);
+      refreshOpenForm();
+    } else load(function () { openPostJob(job); });
+  }
   // Open at once from the form that was loaded when the page started, then fetch the latest
   // published schema in the background; if it changed and nothing has been typed yet, the open
   // form is rebuilt from it. (Only the very first open, before the page has loaded it, waits.)
@@ -1162,7 +1237,7 @@
     load(function () {
       var ovl = document.getElementById('pjf-ovl');
       if (!ovl || ovl._dirty || JSON.stringify(state.sections) === before) return;
-      renderPostJobBody(ovl);
+      renderPostJobBody(ovl, ovl._job);
     });
   }
   document.addEventListener('click', function (e) {
@@ -1180,6 +1255,6 @@
     window.addEventListener('popstate', tick);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startBuilder); else startBuilder();
-  window.__hrmsJobFormBuilder = { open: openBuilderEnsured, post: openPostJob };
+  window.__hrmsJobFormBuilder = { open: openBuilderEnsured, post: openPostJob, edit: openEditJob };
   console.log('[hrms-job-form-builder v3] loaded');
 })();

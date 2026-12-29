@@ -1764,6 +1764,11 @@ div:has(> #hrms-kpi-btn) button svg {
 }
 /* the icon tile */
 .wsq .wsq-kpis > div svg { position: relative; z-index: 1; }
+/* each card is a link to its Submission Queue tab; the card whose tab is
+   open carries an outline in its own accent */
+.wsq .wsq-kpis > .wsq-kpi { cursor: pointer; }
+.wsq .wsq-kpis > .wsq-kpi:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.wsq .wsq-kpis > .wsq-kpi[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -1px; }
 
 /* --- the queue card -------------------------------------------
    One elevated sheet instead of a plain outline. */
@@ -1864,6 +1869,12 @@ div:has(> #hrms-kpi-btn) button svg {
 .wsq .wsq-kpis > div:nth-child(3) { animation-delay: .12s; }
 .wsq .wsq-kpis > div:nth-child(4) { animation-delay: .17s; }
 .wsq .wsq-card { animation: wsqRise .45s cubic-bezier(.2,.7,.3,1) .18s backwards; }
+/* flashed when a KPI card sends the reader down to the queue */
+@keyframes wsqFlash {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(49,94,234,0); }
+  15%, 65% { box-shadow: 0 0 0 4px rgba(49,94,234,.28); }
+}
+.wsq .wsq-card.wsq-flash { animation: wsqFlash 2.5s ease-out; scroll-margin-top: 16px; }
 
 @media (prefers-reduced-motion: reduce) {
   .wsq .wsq-kpis > div,

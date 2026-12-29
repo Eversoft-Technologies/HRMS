@@ -1619,6 +1619,19 @@ class BenchSalesProfileSerializer(serializers.ModelSerializer):
     location = serializers.CharField(required=False, allow_blank=True, default='')
     priority = serializers.CharField(required=False, allow_blank=True, default='Medium')
     createdBy = serializers.CharField(source='created_by', required=False, allow_blank=True, default='')
+    recruiterName = serializers.CharField(source='recruiter_name', required=False, allow_blank=False, default='')
+
+    def _recruiter_name(self, email):
+        email = (email or '').strip()
+        if not email:
+            return ''
+        cache = self.context.setdefault('_recruiter_names', {})
+        key = email.lower()
+        if key not in cache:
+            from api.models import AppUser
+            user = AppUser.objects.filter(email__iexact=email).only('full_name').first()
+            cache[key] = (user.full_name if user and user.full_name else email)
+        return cache[key]
 
     def validate_priority(self, value):
         value = (value or '').strip().title()
@@ -1654,7 +1667,7 @@ class BenchSalesProfileSerializer(serializers.ModelSerializer):
             'resumeFileName', 'resumeFileMime', 'resumeFileData',
             'dlStateIdFileName', 'dlStateIdFileMime', 'dlStateIdFileData',
             'i94FileName', 'i94FileMime', 'i94FileData',
-            'location', 'priority', 'createdBy',
+            'location', 'priority', 'createdBy', 'recruiterName',
         ]
         read_only_fields = ['id']
 
@@ -1703,6 +1716,7 @@ class BenchSalesProfileSerializer(serializers.ModelSerializer):
             'location': instance.location or '',
             'priority': instance.priority or 'Medium',
             'createdBy': instance.created_by or '',
+            'recruiterName': instance.recruiter_name or self._recruiter_name(instance.created_by),
             'createdAt': instance.created_at.strftime(DATETIME_FMT) if instance.created_at else None,
             'updatedAt': instance.updated_at.strftime(DATETIME_FMT) if instance.updated_at else None,
         }

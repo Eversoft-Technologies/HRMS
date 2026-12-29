@@ -340,6 +340,7 @@ class PresenceTests(HubBase):
         self.assertEqual(b['a@x.com']['checkIn'], '2026-11-18 09:00:00')
         self.assertTrue(b['d@x.com']['late'])
         self.assertEqual((d['counts']['office'], d['counts']['leave'], d['counts']['notin']), (1, 1, 1))
+        self.assertEqual(next(b['label'] for b in d['buckets'] if b['key'] == 'leave'), 'Leave')
         # Saturday: nobody checked in is "off"
         sat = datetime(2026, 11, 21, 11, 0)
         d = self.get('boss@x.com', '/api/my-team/presence', when=sat)

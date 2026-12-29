@@ -170,13 +170,13 @@
       ['is_active', 'Active', 'bool', ''],
       ['is_default', 'Default profile (everyone not matched otherwise)', 'bool', ''],
       ['use_shift_hours', 'Full day = shift length minus break', 'bool', 'When on, the shift decides the full day; the minutes below are used for staff without a shift.'],
-      ['full_day_minutes', 'Full day (minutes)', 'num', 'At or above: present (or late). 480 = 8h.'],
-      ['half_day_minutes', 'Half-day minimum (minutes)', 'num', 'Below this: absent; between this and a full day: half-day. 270 = 4h 30m.']
+      ['full_day_minutes', 'Full day (minutes)', 'num', 'At or above: present (or late). Default 271 = 4h 31m of worked time; breaks are excluded.'],
+      ['half_day_minutes', 'Half-day minimum (minutes)', 'num', 'Below this: absent; between this and a full day: half-day. Default 240 = 4h of worked time.']
     ],
     punctuality: [
       ['grace_checkin_minutes', 'Check-in grace (minutes)', 'num', 'Arriving later than shift start + grace is late.'],
       ['grace_early_out_minutes', 'Early-out grace (minutes)', 'num', 'Leaving earlier than shift end − grace is an early out.'],
-      ['late_half_day_after_minutes', 'Late by more than this = half-day (minutes)', 'num', '0 = off.'],
+      ['late_half_day_after_minutes', 'Legacy late threshold (minutes)', 'num', 'Retained for reporting compatibility; it does not change the day status.'],
       ['free_lates_per_month', 'Free late arrivals per month', 'num', 'Every later occurrence in the month is penalised.'],
       ['count_early_outs', 'Early outs count towards the allowance', 'bool', ''],
       ['penalty_action', 'Penalty', 'action', ''],

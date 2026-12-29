@@ -74,6 +74,11 @@ DEFAULT_SETTINGS = {
 STATUSES = list(JobApplication.STATUSES)
 SOURCES = ('careers', 'widget', 'referral', 'manual')
 OPEN_STATUSES = ('new', 'screening', 'interview', 'offer')
+APPLICATION_CUSTOM_FILTER_FIELDS = {
+    'fullName': 'full_name', 'email': 'email', 'phone': 'phone',
+    'jobTitle': 'job__title', 'sourceDetail': 'source_detail',
+    'status': 'status', 'location': 'location',
+}
 STAGE_LABELS = {                    # what a candidate sees on the status tracker
     'new': 'Received', 'screening': 'Under review', 'interview': 'Interview stage', 'offer': 'Offer stage',
     'hired': 'Hired', 'rejected': 'Not moving forward', 'withdrawn': 'Withdrawn',
@@ -664,7 +669,7 @@ def extract_text(raw, mime):
 # ---------------------------------------------------------------------------
 # application validation
 # ---------------------------------------------------------------------------
-def validate_application(body, questions):
+def validate_application(body, questions, require_phone=False):
     """(clean_dict, errors_dict)."""
     errors, out = {}, {}
     name = clean_text(body.get('fullName') or body.get('name'), 200)
@@ -684,7 +689,9 @@ def validate_application(body, questions):
     out['email'] = email[:255]
 
     phone = clean_text(body.get('phone'), 40)
-    if phone and not re.fullmatch(r'[0-9+()\-. ]{5,40}', phone):
+    if require_phone and not phone:
+        errors['phone'] = 'Please enter your phone number.'
+    elif phone and not re.fullmatch(r'[0-9+()\-. ]{5,40}', phone):
         errors['phone'] = 'Please enter a valid phone number.'
     out['phone'] = phone[:40]
 
@@ -985,7 +992,7 @@ def public_apply(request):
                           429, 'RATE_LIMITED'))
 
     questions = job_questions(job, s)
-    clean, errors = validate_application(body, questions)
+    clean, errors = validate_application(body, questions, require_phone=True)
     if not _bool(body.get('consent')):
         errors['consent'] = 'Please agree to the privacy notice so we can process your application.'
     raw, mime, rname, rerr = check_resume(body.get('resume'))
@@ -1177,6 +1184,16 @@ def _score_map(rows):
     return dict(ResumeScore.objects.filter(pk__in=ids).values_list('id', 'score'))
 
 
+def _query_values(params, key):
+    getlist = getattr(params, 'getlist', None)
+    if callable(getlist):
+        return getlist(key)
+    value = params.get(key)
+    if isinstance(value, (list, tuple)):
+        return value
+    return [] if value is None else [value]
+
+
 def _list_qs(params, request=None, job_ids=None):
     qs = JobApplication.objects.select_related('job').defer('resume_data', 'cover_letter', 'answers')
     if request is not None:
@@ -1184,12 +1201,26 @@ def _list_qs(params, request=None, job_ids=None):
         qs = regions.scope(qs, request, 'job__region')   # a recruiter sees only their region's applications
     if job_ids is not None:
         qs = qs.filter(job_id__in=job_ids)               # hiring manager: their own jobs only
-    job = _to_int(params.get('job'), 0)
-    if job:
-        qs = qs.filter(job_id=job)
-    src = str(params.get('source') or '').strip().lower()
-    if src:
-        qs = qs.filter(source=src)
+    jobs = [str(v).strip() for v in _query_values(params, 'job') if str(v).strip()]
+    if jobs:
+        if any(v.lower() == 'none' for v in jobs):
+            qs = qs.none()
+        elif len(jobs) > 1:
+            job_ids = [_to_int(v, 0) for v in jobs]
+            job_ids = [v for v in job_ids if v]
+            qs = qs.filter(job_id__in=job_ids) if job_ids else qs.none()
+        else:
+            job = _to_int(jobs[0], 0)
+            if job:
+                qs = qs.filter(job_id=job)
+    sources = [str(v).strip().lower() for v in _query_values(params, 'source') if str(v).strip()]
+    if sources:
+        if any(v == 'none' for v in sources):
+            qs = qs.none()
+        elif len(sources) > 1:
+            qs = qs.filter(source__in=sources)
+        else:
+            qs = qs.filter(source=sources[0])
     q = clean_text(params.get('q'), 100)
     if q:
         text = Q(full_name__icontains=q) | Q(email__icontains=q) | Q(phone__icontains=q)
@@ -1208,6 +1239,11 @@ def _list_qs(params, request=None, job_ids=None):
             except ValueError:
                 continue
             qs = qs.filter(**{f'created_at__date__{op}': d})
+    for field, value in zip(_query_values(params, 'customField'), _query_values(params, 'customValue')):
+        model_field = APPLICATION_CUSTOM_FILTER_FIELDS.get(str(field or '').strip())
+        term = clean_text(value, 100)
+        if model_field and term:
+            qs = qs.filter(**{f'{model_field}__icontains': term})
     raw_min = str(params.get('minScore') or '').strip()
     if raw_min:
         # Only applications whose resume has been scored at or above the minimum.

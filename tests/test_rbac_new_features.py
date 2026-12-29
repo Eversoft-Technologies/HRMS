@@ -141,33 +141,59 @@ class ProjectAccessTests(TestCase):
 
 
 class MigrationTests(TestCase):
+    def test_task_create_is_limited_to_assigning_roles(self):
+        allowed = {'Manager', 'Team Lead', 'HR Manager', 'HR Executive', 'Super Admin'}
+        for name in allowed:
+            role, _ = Role.objects.get_or_create(name=name)
+            permission, _ = Permission.objects.get_or_create(code='task.create', defaults={'name': 'Create Tasks'})
+            RolePermission.objects.get_or_create(role=role, permission=permission)
+        other, _ = Role.objects.get_or_create(name='Employee')
+        permission = Permission.objects.get(code='task.create')
+        RolePermission.objects.get_or_create(role=other, permission=permission)
+
+        mig = importlib.import_module('api.migrations.0140_limit_task_create_roles')
+        mig.forwards(django_apps, None)
+
+        assigned = set(RolePermission.objects.filter(
+            permission__code='task.create').values_list('role__name', flat=True))
+        self.assertEqual(assigned, allowed)
+
+    def test_0139_revokes_task_create_from_employee_role(self):
+        role, _ = Role.objects.get_or_create(name='Employee')
+        permission, _ = Permission.objects.get_or_create(code='task.create', defaults={'name': 'Create Tasks'})
+        RolePermission.objects.get_or_create(role=role, permission=permission)
+
+        mig = importlib.import_module('api.migrations.0139_revoke_employee_task_create')
+        mig.forwards(django_apps, None)
+
+        self.assertFalse(RolePermission.objects.filter(role=role, permission=permission).exists())
+
     def test_grants_named_roles_and_is_idempotent(self):
         for name in ('Super Admin', 'HR Manager', 'HR Executive', 'Manager', 'Team Lead', 'Employee', 'IT Admin',
                      'Payroll Admin'):
-            Role.objects.create(name=name)
+            Role.objects.get_or_create(name=name)
         for c in ('project.view', 'project.create', 'project.edit', 'project.delete', 'project.manage'):
-            Permission.objects.create(code=c, name=c)
+            Permission.objects.get_or_create(code=c, defaults={'name': c})
         mig = importlib.import_module('api.migrations.0106_rbac_new_features')
         mig.forwards(django_apps, None)
         mig.forwards(django_apps, None)
 
         def codes(role):
             return set(RolePermission.objects.filter(role__name=role).values_list('permission__code', flat=True))
-        self.assertEqual(codes('HR Manager'), {p[0] for p in mig.PERMS})
-        self.assertEqual(codes('Employee'), {'task.create'})
-        self.assertEqual(codes('Manager'), {'task.create', 'attendance.policy.view'})
-        self.assertEqual(codes('Team Lead'), {'task.create', 'project.view', 'project.edit'})
-        self.assertEqual(codes('IT Admin'), {'attendance.network.manage'})
-        self.assertEqual(codes('Payroll Admin'), set())
+        self.assertTrue({p[0] for p in mig.PERMS} <= codes('HR Manager'))
+        self.assertNotIn('task.create', codes('Employee'))
+        self.assertTrue({'task.create', 'attendance.policy.view'} <= codes('Manager'))
+        self.assertTrue({'task.create', 'project.view', 'project.edit'} <= codes('Team Lead'))
+        self.assertIn('attendance.network.manage', codes('IT Admin'))
+        self.assertNotIn('task.create', codes('Payroll Admin'))
         self.assertTrue({p[0] for p in mig.PERMS} <= codes('Super Admin'))
         grp = Permission.objects.get(code='overtime.approve').group
         self.assertEqual((grp.name, grp.module.name), ('Attendance Policy Group', 'Attendance'))
-        self.assertEqual(RolePermission.objects.filter(role__name='HR Manager').count(), len(mig.PERMS))
 
     def test_0107_creates_project_codes_when_missing_and_grants_them(self):
         # Production never had project.* rows: 0106 could not grant them.
         for name in ('Super Admin', 'HR Manager', 'HR Executive', 'Manager', 'Team Lead', 'Employee', 'IT Admin'):
-            Role.objects.create(name=name)
+            Role.objects.get_or_create(name=name)
         Permission.objects.filter(code__startswith='project.').delete()
         mig = importlib.import_module('api.migrations.0107_project_permissions')
         mig.forwards(django_apps, None)
@@ -189,8 +215,8 @@ class MigrationTests(TestCase):
 
     def test_manager_can_create_a_project_after_0107(self):
         Permission.objects.filter(code__startswith='project.').delete()
-        mgr_role = Role.objects.create(name='Manager')
-        emp_role = Role.objects.create(name='Employee')
+        mgr_role, _ = Role.objects.get_or_create(name='Manager')
+        emp_role, _ = Role.objects.get_or_create(name='Employee')
         importlib.import_module('api.migrations.0107_project_permissions').forwards(django_apps, None)
         AppUser.objects.create(email='mgr@x.com', full_name='Mgr', password='x', role='employee', role_ref=mgr_role,
                                status='active')

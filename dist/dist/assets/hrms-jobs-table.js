@@ -8,6 +8,7 @@
  *     uses to pull a post's description in; editable on Post Job, else auto.
  *   • Edit Column drawer (show/hide + drag reorder), persisted to localStorage.
  *   • Per-column Excel-style filter popups (sort + search + value checklist).
+ *   • Per-row Edit action reuses the Post Job form, including custom fields.
  *   • Per-row Job Status editor (modal) → PATCH /api/jobs/:id.
  *   • Pagination (page size + first/prev/pages/next/last).
  *   • Export CSV / Excel (.xlsx).
@@ -19,7 +20,7 @@
 
   var JOBS_PATH = '/recruit/job-board';
   var LS_KEY = 'hrms_jobs_columns_v1';
-  var ID = { root: 'hrms-jobs-root', drawer: 'hrms-jobs-drawer', style: 'hrms-jobs-style', menu: 'hrms-jobs-exportmenu', pop: 'hrms-jobs-colpop', modal: 'hrms-jobs-modal', pripop: 'hrms-jobs-pripop' };
+  var ID = { root: 'hrms-jobs-root', drawer: 'hrms-jobs-drawer', detail: 'hrms-job-detail', style: 'hrms-jobs-style', menu: 'hrms-jobs-exportmenu', pop: 'hrms-jobs-colpop', modal: 'hrms-jobs-modal', pripop: 'hrms-jobs-pripop' };
   var PRIORITIES = [
     { v: 'Critical', c: '#ef4444' }, { v: 'High', c: '#f59e0b' },
     { v: 'Medium', c: '#3b82f6' }, { v: 'Low', c: '#22c55e' }, { v: 'Normal', c: '#8a9bb8' }
@@ -66,6 +67,7 @@
 
   var state = {
     jobs: [], loaded: false, cols: null, customLabels: {}, customCols: [],
+    jobFormSchema: [], jobFormMaster: {}, jobFormLoaded: false, jobFormRequest: null,
     search: '', colFilters: {},         // key -> array of allowed display values (absent = all)
     predef: 'all', buFilter: null,      // pre-defined quick filter + business-unit (dept) filter
     customFilters: [],                  // [{key, val}] "contains" filters from Edit Filters → Add Filter
@@ -88,6 +90,7 @@
     return c.fmt ? c.fmt(v, job) : (v == null ? '' : v);
   }
   function isTech(dp) { return TECH.indexOf(String(dp || '').toLowerCase()) !== -1; }
+  function can(code) { return window.__hrmsCan ? window.__hrmsCan(code) : true; }
   function api(path, opts) { return fetch(path, opts).then(function (r) { return r.text().then(function (t) { var d = null; if (t) { try { d = JSON.parse(t); } catch (_) { d = t; } } if (!r.ok) throw new Error((d && (d.error || d.message || d.detail)) || ('HTTP ' + r.status)); return d; }); }); }
   function loadJobs() { api('/api/jobs').then(function (rows) { state.jobs = Array.isArray(rows) ? rows : []; state.loaded = true; if (ensureRegionCol(state.jobs)) loadColPrefs(); renderTable(); }).catch(function () { state.loaded = true; renderTable(); }); }
   // Field key → human label, from the active Job Form Builder schema, so custom
@@ -96,20 +99,39 @@
   // the active Form Builder schema. Each appears in Edit Columns, hidden until
   // the user selects it.
   function loadCustomLabels() {
-    api('/api/job-form/config').then(function (cfg) {
+    state.jobFormLoaded = false;
+    state.jobFormRequest = null;
+    loadJobFormSchema().then(function () {
       var m = {}, cols = [];
       function addField(f) {
         if (!f || !f.key || f.type === 'heading') return;
         m[f.key] = f.label;
         if (!CORE_FIELD[f.key]) cols.push({ key: 'cf:' + f.key, label: f.label, cf: f.key });
       }
-      ((cfg && cfg.schema) || []).forEach(function (item) {
+      state.jobFormSchema.forEach(function (item) {
         if (item && Array.isArray(item.fields)) item.fields.forEach(addField); else addField(item);
       });
       state.customLabels = m; state.customCols = cols;
       reconcileCols();
       if (state.loaded) renderTable();
     }).catch(function () {});
+  }
+  function loadJobFormSchema() {
+    if (state.jobFormLoaded) return Promise.resolve();
+    if (state.jobFormRequest) return state.jobFormRequest;
+    var request = Promise.all([api('/api/job-form/config'), api('/api/master-data')]).then(function (results) {
+      state.jobFormSchema = (results[0] && results[0].schema) || [];
+      state.jobFormMaster = {};
+      (results[1] || []).forEach(function (item) { state.jobFormMaster[item.key] = item; });
+      state.jobFormLoaded = true;
+    });
+    state.jobFormRequest = request;
+    request.then(function () {
+      if (state.jobFormRequest === request) state.jobFormRequest = null;
+    }, function () {
+      if (state.jobFormRequest === request) state.jobFormRequest = null;
+    });
+    return request;
   }
   // Merge custom columns into the saved column set: add newly-defined ones
   // (hidden), drop ones no longer in the schema.
@@ -236,7 +258,7 @@
   /* ── styles ───────────────────────────────────────────────────────────── */
   function ensureStyle() {
     if (document.getElementById(ID.style)) return;
-    var R = '#' + ID.root, D = '.jt-dr', M = '#' + ID.menu, P = '#' + ID.pop, MD = '.jt-md';
+    var R = '#' + ID.root, D = '.jt-dr', JD = '.jt-jd', M = '#' + ID.menu, P = '#' + ID.pop, MD = '.jt-md';
     var css = [
       R + '{margin:0;}',
       R + '.jt-active-review-highlight{animation:jt-active-review-highlight 2.5s ease-out;scroll-margin-top:16px;}',
@@ -260,6 +282,8 @@
       '.jt-btn:hover{border-color:var(--accent,#38bdf8);color:var(--accent,#38bdf8);}',
       '.jt-btn.primary{background:var(--accent,#38bdf8);color:#fff;border-color:var(--accent,#38bdf8);}',
       '.jt-btn.primary:hover{filter:brightness(1.1);border-color:var(--accent,#38bdf8);color:#fff;}',
+      '.jt-btn.danger{background:var(--danger,#ef4444);color:#fff;border-color:var(--danger,#ef4444);}',
+      '.jt-btn.danger:hover{filter:brightness(1.1);border-color:var(--danger,#ef4444);color:#fff;}',
       '.jt-btn.ghost{background:transparent;color:var(--text2,#cbd5e1);}',
       '.jt-btn.ghost:hover{border-color:var(--accent,#38bdf8);color:var(--text,#f8fafc);}',
       '#jt-freset{background:var(--bg3,#1e293b);border-color:var(--danger,#f75f4f);color:var(--danger,#f75f4f);}',
@@ -291,6 +315,7 @@
       R + ' .jt-md .jt-cf-chip{margin:2px 4px 2px 0;}',
       R + ' .jt-table tr:hover td{background:rgba(79,142,247,.06);}',
       'html[data-theme="light"] ' + R + ' .jt-table tr:hover td{background:rgba(0,0,0,.04);}',
+      R + ' .jt-table tbody tr[data-job-details]{cursor:pointer;}',
       R + ' .jt-status{display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px dashed transparent;border-radius:999px;padding:2px 6px;}',
       R + ' .jt-status:hover{border-color:var(--border2,#475569);}',
       R + ' .jt-status .jt-edit{opacity:0;font-size:11px;color:var(--accent,#38bdf8);}',
@@ -391,6 +416,23 @@
       /* Same width for every Status pill so the column lines up (the Priority
          pill is fixed at 92px above). */
       R + ' .jt-status .jt-pill{display:inline-block;min-width:110px;text-align:center;box-sizing:border-box;}',
+      JD + '-overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:500;display:flex;justify-content:flex-end;animation:jt-fade .15s ease;}',
+      JD + '{width:540px;max-width:95vw;height:100vh;background:var(--bg2,#1e293b);border-left:1px solid var(--border2,#334155);box-shadow:-24px 0 70px rgba(0,0,0,.35);display:flex;flex-direction:column;animation:jt-slide .28s cubic-bezier(.2,.9,.3,1);}',
+      JD + ' .jt-jd-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;border-bottom:1px solid var(--border2,#334155);}',
+      JD + ' .jt-jd-title{min-width:0;display:flex;align-items:center;gap:12px;}',
+      JD + ' .jt-jd-title h3{margin:0;color:var(--text,#f8fafc);font-size:17px;font-weight:700;overflow-wrap:anywhere;}',
+      JD + ' .jt-jd-close{flex:none;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--text2,#cbd5e1);font-size:22px;cursor:pointer;}',
+      JD + ' .jt-jd-close:hover{background:var(--bg3,#334155);color:var(--text,#f8fafc);}',
+      JD + ' .jt-jd-body{flex:1;overflow-y:auto;padding:8px 22px 18px;}',
+      JD + ' .jt-jd-row{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:12px 0;border-bottom:1px solid var(--border2,#334155);}',
+      JD + ' .jt-jd-row .k{flex:0 0 34%;color:var(--text2,#94a3b8);font-size:12px;}',
+      JD + ' .jt-jd-row .v{flex:1;min-width:0;color:var(--text,#f8fafc);font-size:13px;font-weight:600;text-align:right;white-space:pre-wrap;overflow-wrap:anywhere;}',
+      JD + ' .jt-jd-row.description{align-items:flex-start;}',
+      JD + ' .jt-jd-footer{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px;border-top:1px solid var(--border2,#334155);}',
+      JD + ' .jt-jd-footer .jt-btn{min-width:110px;justify-content:center;}',
+      '@media(max-width:600px){' + JD + '{width:100%;max-width:100vw;}'+ JD + ' .jt-jd-head,' + JD + ' .jt-jd-body,' + JD + ' .jt-jd-footer{padding-left:16px;padding-right:16px;}}',
+      R + ' .jt-pj-section{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--text2,#cbd5e1);padding-top:12px;border-top:1px solid var(--border2,#334155);}',
+      R + ' .jt-mrow input[type=radio]{width:auto;margin:0;flex:none;}',
       '@media(max-width:768px){' + M + '{right:0;left:auto;max-width:calc(100vw - 24px);min-width:min(180px,calc(100vw - 24px));box-sizing:border-box;}}',
     ].join('');
     var st = document.createElement('style'); st.id = ID.style; st.textContent = css; document.head.appendChild(st);
@@ -462,7 +504,7 @@
     var start = (state.page - 1) * state.pageSize, rows = all.slice(start, start + state.pageSize);
     if (!rows.length) { tbody.innerHTML = '<tr><td class="jt-empty" colspan="' + cols.length + '">No jobs match your filters.</td></tr>'; renderPg(0); return; }
     tbody.innerHTML = rows.map(function (job) {
-      return '<tr>' + cols.map(function (c) {
+      return '<tr data-job-details="' + job.id + '">' + cols.map(function (c) {
         var v = cellVal(job, c.key);
         var isCenter = (c.key === 'applicants' || c.key === 'openings' || c.key === 'remote');
         var tdCenterCls = isCenter ? ' jt-center' : '';
@@ -474,9 +516,87 @@
         return '<td class="' + tdCenterCls.trim() + '">' + esc(v) + '</td>';
       }).join('') + '</tr>';
     }).join('');
+    tbody.querySelectorAll('[data-job-details]').forEach(function (tr) {
+      tr.addEventListener('click', function (e) {
+        if (e.target && e.target.closest && e.target.closest('[data-edit], [data-pri], button, a, input, select')) return;
+        openJobDetails(+tr.getAttribute('data-job-details'));
+      });
+    });
     tbody.querySelectorAll('[data-edit]').forEach(function (el) { el.addEventListener('click', function () { openStatusModal(+el.getAttribute('data-edit')); }); });
     tbody.querySelectorAll('[data-pri]').forEach(function (el) { el.addEventListener('click', function (e) { e.stopPropagation(); openPriorityPopup(el, +el.getAttribute('data-pri')); }); });
     renderPg(total, start, rows.length, pages);
+  }
+
+  function jobDetailRow(label, value, cls) {
+    var text = value == null || value === '' ? '—' : String(value);
+    return '<div class="jt-jd-row' + (cls ? ' ' + cls : '') + '"><span class="k">' + esc(label) +
+      '</span><span class="v">' + esc(text) + '</span></div>';
+  }
+  function openJobEditor(job) {
+    var detail = document.getElementById(ID.detail);
+    if (detail) detail.remove();
+    var builder = window.__hrmsJobFormBuilder;
+    if (builder && typeof builder.edit === 'function') builder.edit(job);
+    else toast('The Post Job form is still loading. Please try again.', 'error');
+  }
+  function openJobDetails(id) {
+    var job = state.jobs.filter(function (item) { return item.id === id; })[0];
+    if (!job) return;
+    var old = document.getElementById(ID.detail);
+    if (old) old.remove();
+    var overlay = document.createElement('div');
+    overlay.id = ID.detail;
+    overlay.className = 'jt-jd-overlay';
+    var status = job.status || 'Active';
+    var statusClass = String(status).toLowerCase().replace(/\s+/g, '');
+    var rows = [
+      jobDetailRow('Job Code', job.code),
+      jobDetailRow('Department', job.dept),
+    ];
+    if (Object.prototype.hasOwnProperty.call(job, 'region')) rows.push(jobDetailRow('Region', regionLabel(job.region)));
+    rows = rows.concat([
+      jobDetailRow('Location', job.location),
+      jobDetailRow('Type', job.type),
+      jobDetailRow('Work Mode', job.remote ? 'Remote' : 'On-site'),
+      jobDetailRow('Salary', job.salary),
+      jobDetailRow('Openings', job.openings),
+      jobDetailRow('Priority', job.priority || 'Normal'),
+      jobDetailRow('Applicants', job.applicants == null ? 0 : job.applicants),
+      jobDetailRow('Created', job.createdAt),
+      jobDetailRow('Description', job.description, 'description')
+    ]);
+    customEntries(job).forEach(function (entry) { rows.push(jobDetailRow(entry.label, entry.value)); });
+    overlay.innerHTML =
+      '<div class="jt-jd">' +
+        '<div class="jt-jd-head"><div class="jt-jd-title"><h3>' + esc(job.title || 'Job Details') + '</h3>' +
+          '<span class="jt-pill ' + esc(statusClass) + '">' + esc(status) + '</span></div>' +
+          '<button type="button" class="jt-jd-close" aria-label="Close">×</button></div>' +
+        '<div class="jt-jd-body">' + rows.join('') + '</div>' +
+        '<div class="jt-jd-footer"><button type="button" class="jt-btn" data-jd-close>Close</button>' +
+          '<button type="button" class="jt-btn primary" data-jd-edit>Edit Job</button>' +
+          (can('recruitment.delete') ? '<button type="button" class="jt-btn danger" data-jd-delete>Delete</button>' : '') + '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) overlay.remove(); });
+    overlay.querySelector('.jt-jd-close').addEventListener('click', function () { overlay.remove(); });
+    overlay.querySelector('[data-jd-close]').addEventListener('click', function () { overlay.remove(); });
+    overlay.querySelector('[data-jd-edit]').addEventListener('click', function () { openJobEditor(job); });
+    var deleteButton = overlay.querySelector('[data-jd-delete]');
+    if (deleteButton) deleteButton.addEventListener('click', function () {
+      if (!window.confirm('Delete the job post "' + (job.title || job.code || 'this job') + '"? This cannot be undone.')) return;
+      deleteButton.disabled = true;
+      deleteButton.textContent = 'Deleting…';
+      api('/api/jobs/' + job.id, { method: 'DELETE' }).then(function () {
+        state.jobs = state.jobs.filter(function (item) { return item.id !== job.id; });
+        overlay.remove();
+        renderTable();
+        toast('Job post deleted');
+      }).catch(function (err) {
+        deleteButton.disabled = false;
+        deleteButton.textContent = 'Delete';
+        toast(err.message || 'Failed to delete job post.', 'error');
+      });
+    });
   }
 
   function renderPg(total, start, shown, pages) {
@@ -701,27 +821,207 @@
     });
   }
 
+  function jobFormSections() {
+    if (state.jobFormSchema.length && state.jobFormSchema[0] && Array.isArray(state.jobFormSchema[0].fields)) {
+      return state.jobFormSchema;
+    }
+    return [{ title: 'Additional Details', fields: state.jobFormSchema }];
+  }
+  function jobFormFields() {
+    var fields = [];
+    jobFormSections().forEach(function (section) {
+      (section.fields || []).forEach(function (field) {
+        if (field && field.key && !CORE_FIELD[field.key]) fields.push(field);
+      });
+    });
+    return fields;
+  }
+  function jobFieldOptions(field, currentValue) {
+    var source = field.masterKey && state.jobFormMaster[field.masterKey]
+      ? state.jobFormMaster[field.masterKey].options || []
+      : field.options || [];
+    var options = source.map(function (option) {
+      if (option == null) return null;
+      return typeof option === 'string'
+        ? { value: option, label: option }
+        : { value: option.value == null ? option.label : option.value, label: option.label == null ? option.value : option.label };
+    }).filter(function (option) { return option && option.value != null && String(option.value) !== ''; });
+    var current = Array.isArray(currentValue) ? currentValue : [currentValue];
+    current.forEach(function (value) {
+      if (value != null && String(value) !== '' && !options.some(function (option) { return String(option.value) === String(value); })) {
+        options.push({ value: value, label: value });
+      }
+    });
+    return options;
+  }
+  function customFieldInput(field, value) {
+    var key = esc(field.key), text = value == null ? '' : String(value);
+    var placeholder = field.placeholder ? ' placeholder="' + esc(field.placeholder) + '"' : '';
+    var options = jobFieldOptions(field, value);
+    if (field.type === 'select') {
+      if (field.key === 'client_name' || field.key === 'client_location') {
+        return '<input type="text" data-pjcf="' + key + '"' + placeholder + ' value="' + esc(text) + '">';
+      }
+      return '<select data-pjcf="' + key + '"><option value="">' + esc(field.placeholder || 'Select…') + '</option>' +
+        options.map(function (option) { return '<option value="' + esc(option.value) + '"' + (String(option.value) === text ? ' selected' : '') + '>' + esc(option.label) + '</option>'; }).join('') + '</select>';
+    }
+    if (field.type === 'multiselect') {
+      var selected = Array.isArray(value) ? value.map(String) : text ? text.split(',').map(function (item) { return item.trim(); }) : [];
+      return '<div><select multiple size="4" data-pjcf="' + key + '">' +
+        options.map(function (option) { return '<option value="' + esc(option.value) + '"' + (selected.indexOf(String(option.value)) !== -1 ? ' selected' : '') + '>' + esc(option.label) + '</option>'; }).join('') +
+        '</select><input type="text" data-pjcf-extra="' + key + '" placeholder="Add other values, comma separated"></div>';
+    }
+    if (field.type === 'radio') {
+      return '<div style="display:flex;flex-wrap:wrap;gap:8px">' + options.map(function (option, index) {
+        var id = 'pjcf-' + key + '-' + index;
+        return '<label style="display:flex;align-items:center;gap:5px"><input type="radio" name="pjcf-' + key + '" data-pjcf="' + key + '" value="' + esc(option.value) + '"' + (String(option.value) === text ? ' checked' : '') + '>' + esc(option.label) + '</label>';
+      }).join('') + '</div>';
+    }
+    if (field.type === 'checkbox' || field.type === 'boolean') {
+      var yes = value === true || String(value).toLowerCase() === 'yes' || String(value).toLowerCase() === 'true';
+      return '<select data-pjcf="' + key + '"><option value="No"' + (!yes ? ' selected' : '') + '>No</option><option value="Yes"' + (yes ? ' selected' : '') + '>Yes</option></select>';
+    }
+    if (field.type === 'textarea' || field.type === 'richtext') {
+      return '<textarea data-pjcf="' + key + '"' + placeholder + '>' + esc(text) + '</textarea>';
+    }
+    var inputType = { number: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[field.type] || 'text';
+    if (field.type === 'rating') {
+      return '<select data-pjcf="' + key + '"><option value="">Rate…</option>' +
+        [1, 2, 3, 4, 5].map(function (rating) { return '<option value="' + rating + '"' + (String(value) === String(rating) ? ' selected' : '') + '>' + '★'.repeat(rating) + '</option>'; }).join('') + '</select>';
+    }
+    return '<input type="' + inputType + '" data-pjcf="' + key + '"' + placeholder + ' value="' + esc(text) + '">';
+  }
+  function customFieldValue(ov, field) {
+    if (field.type === 'radio') {
+      var checked = Array.prototype.filter.call(ov.querySelectorAll('[data-pjcf]'), function (el) {
+        return el.getAttribute('data-pjcf') === field.key && el.checked;
+      })[0];
+      return checked ? checked.value : '';
+    }
+    if (field.type === 'multiselect') {
+      var multi = Array.prototype.filter.call(ov.querySelectorAll('[data-pjcf]'), function (el) {
+        return el.getAttribute('data-pjcf') === field.key;
+      })[0];
+      var selectedValues = multi ? Array.prototype.map.call(multi.selectedOptions, function (option) { return option.value; }) : [];
+      var extras = Array.prototype.filter.call(ov.querySelectorAll('[data-pjcf-extra]'), function (el) {
+        return el.getAttribute('data-pjcf-extra') === field.key;
+      })[0];
+      if (extras) extras.value.split(',').forEach(function (item) {
+        var extra = item.trim();
+        if (extra && selectedValues.indexOf(extra) === -1) selectedValues.push(extra);
+      });
+      return selectedValues;
+    }
+    var input = Array.prototype.filter.call(ov.querySelectorAll('[data-pjcf]'), function (el) {
+      return el.getAttribute('data-pjcf') === field.key;
+    })[0];
+    if (!input) return '';
+    if (input.multiple) return Array.prototype.map.call(input.selectedOptions, function (option) { return option.value; });
+    return input.value;
+  }
+  function formValues(ov) {
+    var values = {};
+    ['title', 'code', 'dept', 'location', 'type', 'salary', 'openings', 'priority', 'status', 'description'].forEach(function (key) {
+      var input = ov.querySelector('#pj-' + (key === 'description' ? 'desc' : key));
+      if (input) values[key] = input.value;
+    });
+    var remote = ov.querySelector('#pj-remote');
+    if (remote) values.remote = remote.value === 'true' ? 'Yes' : 'No';
+    jobFormFields().forEach(function (field) { values[field.key] = customFieldValue(ov, field); });
+    return values;
+  }
+  function applyJobFieldConditions(ov) {
+    var values = formValues(ov);
+    jobFormFields().forEach(function (field) {
+      var condition = field.conditional;
+      if (!condition || !condition.field) return;
+      var group = Array.prototype.filter.call(ov.querySelectorAll('[data-pjcf-group]'), function (el) {
+        return el.getAttribute('data-pjcf-group') === field.key;
+      })[0];
+      if (!group) return;
+      var actual = values[condition.field];
+      var actualText = (actual == null ? '' : (Array.isArray(actual) ? actual.join(',') : String(actual))).toLowerCase();
+      var expected = (condition.value == null ? '' : String(condition.value)).toLowerCase();
+      var isEmpty = actualText === '' || actualText === 'false' || actualText === 'no';
+      var visible = condition.operator === 'empty' ? isEmpty
+        : condition.operator === 'not_empty' ? !isEmpty
+        : condition.operator === 'not_equals' ? actualText !== expected
+        : actualText === expected;
+      group.style.display = visible ? '' : 'none';
+    });
+  }
+  function renderJobCustomFields(ov, job) {
+    var primaryHost = ov.querySelector('#pj-custom-fields-primary');
+    var laterHost = ov.querySelector('#pj-custom-fields');
+    if (!primaryHost || !laterHost) return;
+    function render() {
+      if (!ov.isConnected) return;
+      var groups = jobFormSections().map(function (section) {
+        var fields = (section.fields || []).filter(function (field) { return field && field.key && !CORE_FIELD[field.key]; });
+        if (!fields.length) return '';
+        return '<div class="jt-pj-section">' + esc(section.title || 'Additional Details') + '</div>' +
+          fields.map(function (field) {
+            if (field.type === 'heading') return '<div class="jt-pj-section">' + esc(field.label || '') + '</div>';
+            var value = job && job.customFields && Object.prototype.hasOwnProperty.call(job.customFields, field.key)
+              ? job.customFields[field.key] : field.defaultValue;
+            var required = field.required ? ' <span style="color:var(--danger,#ef4444);font-weight:bold">*</span>' : '';
+            return '<div class="jt-mrow top" data-pjcf-group="' + esc(field.key) + '">' +
+              '<label>' + esc(field.label || field.key) + required + '</label><div>' + customFieldInput(field, value) +
+              (field.help ? '<div style="font-size:11px;color:var(--text3,#94a3b8);margin-top:4px">' + esc(field.help) + '</div>' : '') +
+              '</div></div>';
+          }).join('');
+      });
+      primaryHost.innerHTML = groups.length ? groups[0] : '';
+      laterHost.innerHTML = groups.slice(1).join('');
+      applyJobFieldConditions(ov);
+    }
+    if (state.jobFormLoaded) { render(); return; }
+    primaryHost.innerHTML = '<div class="jt-pj-section">Loading custom fields…</div>';
+    loadJobFormSchema().then(render).catch(function () {
+      if (ov.isConnected) primaryHost.innerHTML = '<div class="jt-pj-section">Could not load custom fields. Existing values will be preserved.</div>';
+    });
+  }
+  function collectCustomFields(ov, job, editing) {
+    var values = editing && job.customFields && typeof job.customFields === 'object'
+      ? Object.assign({}, job.customFields) : {};
+    jobFormFields().forEach(function (field) {
+      var group = Array.prototype.filter.call(ov.querySelectorAll('[data-pjcf-group]'), function (el) {
+        return el.getAttribute('data-pjcf-group') === field.key;
+      })[0];
+      if (group && group.style.display === 'none') return;
+      var value = customFieldValue(ov, field);
+      if (value === '' || (Array.isArray(value) && !value.length)) delete values[field.key];
+      else values[field.key] = value;
+    });
+    return values;
+  }
+
   /* ── Post a Job modal ─────────────────────────────────────────────────── */
-  function openPostJobModal() {
+  function openPostJobModal(job) {
+    var editing = !!job;
+    var modalTitle = editing ? 'Edit Job Post' : 'Post a Job';
+    var saveLabel = editing ? 'Save Changes' : 'Post Job';
     function row(label, field, req) {
       var reqHtml = req ? ' <span style="color:var(--danger,#ef4444);font-weight:bold;margin-left:2px">*</span>' : '';
       return '<div class="jt-mrow"><label>' + label + reqHtml + '</label>' + field + '</div>';
     }
     var ov = document.createElement('div'); ov.id = 'hrms-jobs-postjob-overlay'; ov.className = 'jt-md-overlay';
     ov.innerHTML =
-      '<div class="jt-md" style="width:540px"><div class="jt-mh"><h3>Post a Job</h3><button class="jt-x" id="pj-x">×</button></div>' +
+      '<div class="jt-md" style="width:540px"><div class="jt-mh"><h3>' + modalTitle + '</h3><button class="jt-x" id="pj-x">×</button></div>' +
       '<div class="jt-mb" style="max-height:70vh;overflow-y:auto">' +
         row('Title', '<input id="pj-title" placeholder="e.g. Data Analyst">', true) +
         row('Job Code', '<input id="pj-code" placeholder="Leave blank to auto-generate">') +
         row('Department', '<input id="pj-dept" placeholder="e.g. Engineering">', true) +
         row('Location', '<input id="pj-location" placeholder="e.g. Hyderabad">', true) +
         row('Type', '<select id="pj-type"><option value="">Select Type</option><option value="Full-time">Full-time</option><option value="Part-time">Part-time</option><option value="Contract">Contract</option><option value="Internship">Internship</option></select>', true) +
+        '<div id="pj-custom-fields-primary"></div>' +
         row('Salary', '<input id="pj-salary" placeholder="e.g. 10-12 LPA">', true) +
         row('Openings', '<input id="pj-openings" type="number" min="1" value="1">', true) +
         row('Priority', '<select id="pj-priority"><option value="Normal">Normal</option><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option><option value="Critical">Critical</option></select>', true) +
         row('Status', '<select id="pj-status">' + STATUS_OPTIONS.map(function (s) { return '<option value="' + s + '">' + s + '</option>'; }).join('') + '</select>', true) +
         row('Remote', '<select id="pj-remote"><option value="false">No</option><option value="true">Yes</option></select>', true) +
         '<div class="jt-mrow top"><label>Description <span style="color:var(--danger,#ef4444);font-weight:bold;margin-left:2px">*</span></label><textarea id="pj-desc" placeholder="Role summary…"></textarea></div>' +
+        '<div id="pj-custom-fields"></div>' +
         // Hidden until we know whether LinkedIn is set up server-side and
         // whether this user has linked their own account (see setupLinkedInRow).
         '<div class="jt-mrow" id="pj-li-row" style="display:none"><label></label><div>' +
@@ -733,41 +1033,100 @@
         '</div></div>' +
         '<div class="jt-mrow"><label></label><span id="pj-msg" style="font-size:12px;font-weight:600;color:var(--danger,#f75f4f)"></span></div>' +
       '</div>' +
-      '<div class="jt-mf"><button class="jt-btn ghost" id="pj-cancel">Cancel</button><button class="jt-btn primary" id="pj-save">Post Job</button></div></div>';
+      '<div class="jt-mf"><button class="jt-btn ghost" id="pj-cancel">Cancel</button><button class="jt-btn primary" id="pj-save">' + saveLabel + '</button></div></div>';
     document.body.appendChild(ov); ensureStyle();
     function val(id) { var el = ov.querySelector('#' + id); return el ? (el.value || '').trim() : ''; }
+    function setVal(id, value) {
+      var el = ov.querySelector('#' + id);
+      if (!el) return;
+      var text = value == null ? '' : String(value);
+      if (el.tagName === 'SELECT' && text && !Array.prototype.some.call(el.options, function (option) { return option.value === text; })) {
+        el.add(new Option(text, text));
+      }
+      el.value = text;
+    }
     function close() { ov.remove(); }
     ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
     ov.querySelector('#pj-x').addEventListener('click', close);
     ov.querySelector('#pj-cancel').addEventListener('click', close);
-    setupLinkedInRow(ov);
-    // Show the code a blank field will get; it is only reserved on save.
-    api('/api/jobs/next-code').then(function (d) { var c = ov.querySelector('#pj-code'); if (d && d.code && c && !c.value) c.placeholder = 'Auto: ' + d.code + ' (or enter your own)'; }).catch(function () {});
+    renderJobCustomFields(ov, job);
+    ov.addEventListener('input', function () { applyJobFieldConditions(ov); });
+    ov.addEventListener('change', function () { applyJobFieldConditions(ov); });
+    setupLinkedInRow(ov, editing);
+    if (editing) {
+      setVal('pj-title', job.title);
+      setVal('pj-code', job.code);
+      setVal('pj-dept', job.dept);
+      setVal('pj-location', job.location);
+      setVal('pj-type', job.type);
+      setVal('pj-salary', job.salary);
+      setVal('pj-openings', job.openings);
+      setVal('pj-priority', job.priority);
+      setVal('pj-status', job.status);
+      setVal('pj-remote', job.remote ? 'true' : 'false');
+      setVal('pj-desc', job.description);
+      applyJobFieldConditions(ov);
+    } else {
+      // Show the code a blank field will get; it is only reserved on save.
+      api('/api/jobs/next-code').then(function (d) { var c = ov.querySelector('#pj-code'); if (d && d.code && c && !c.value) c.placeholder = 'Auto: ' + d.code + ' (or enter your own)'; }).catch(function () {});
+    }
     ov.querySelector('#pj-save').addEventListener('click', function () {
       var title = val('pj-title'), dept = val('pj-dept'), location = val('pj-location'), type = val('pj-type'), salary = val('pj-salary'), openings = parseInt(val('pj-openings'), 10), priority = val('pj-priority'), status = val('pj-status'), desc = val('pj-desc'), msg = ov.querySelector('#pj-msg');
       if (!title || !dept || !location || !type || !salary || isNaN(openings) || openings < 1 || !priority || !status || !desc) {
         msg.textContent = 'Please fill in all mandatory fields marked with an asterisk (*).';
         return;
       }
+      var customError = jobFormFields().filter(function (field) {
+        if (!field.required) return false;
+        var group = Array.prototype.filter.call(ov.querySelectorAll('[data-pjcf-group]'), function (el) {
+          return el.getAttribute('data-pjcf-group') === field.key;
+        })[0];
+        if (group && group.style.display === 'none') return false;
+        var value = customFieldValue(ov, field);
+        return value === '' || (Array.isArray(value) && !value.length);
+      })[0];
+      if (customError) {
+        msg.textContent = 'Please fill the required field: ' + (customError.label || customError.key) + '.';
+        var customInput = Array.prototype.filter.call(ov.querySelectorAll('[data-pjcf-group]'), function (el) {
+          return el.getAttribute('data-pjcf-group') === customError.key;
+        })[0];
+        if (customInput) customInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
       var li = ov.querySelector('#pj-li');
       var shareToLinkedIn = !!(li && li.checked && !li.disabled);
       var btn = ov.querySelector('#pj-save');
-      var body = { code: val('pj-code').toUpperCase(), title: title, dept: dept, location: location, type: type, salary: salary, openings: openings || 1, priority: priority, status: status, remote: ov.querySelector('#pj-remote').value === 'true', description: desc, autoPost: shareToLinkedIn };
+      var body = {
+        code: val('pj-code').toUpperCase(), title: title, dept: dept, location: location,
+        type: type, salary: salary, openings: openings || 1, priority: priority, status: status,
+        remote: ov.querySelector('#pj-remote').value === 'true', description: desc,
+        customFields: collectCustomFields(ov, job, editing), autoPost: shareToLinkedIn
+      };
       // Tells the backend whose LinkedIn to post under. Without it the job is
       // still created, just never shared.
       var email = currentUserEmail();
       if (email) body.userEmail = email;
 
       function save(approvedText) {
-        btn.disabled = true; btn.textContent = 'Posting…';
+        btn.disabled = true; btn.textContent = editing ? 'Saving…' : 'Posting…';
         if (approvedText) body.linkedinMessage = approvedText;
-        api('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-          .then(function (job) {
-            state.jobs.unshift(job); state.page = 1; renderTable(); close();
+        api(editing ? '/api/jobs/' + job.id : '/api/jobs', {
+          method: editing ? 'PATCH' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        })
+          .then(function (savedJob) {
+            if (editing) {
+              var index = state.jobs.findIndex(function (item) { return item.id === savedJob.id; });
+              if (index !== -1) state.jobs[index] = savedJob;
+            } else {
+              state.jobs.unshift(savedJob);
+            }
+            state.page = 1; renderTable(); close();
             // The job is created either way — a failed share is reported, not fatal.
-            if (shareToLinkedIn) reportShareResult(job.socialResults);
+            if (shareToLinkedIn) reportShareResult(savedJob.socialResults, editing);
           })
-          .catch(function (e) { msg.textContent = e.message || 'Could not post the job.'; btn.disabled = false; btn.textContent = 'Post Job'; });
+          .catch(function (e) { msg.textContent = e.message || (editing ? 'Could not update the job.' : 'Could not post the job.'); btn.disabled = false; btn.textContent = saveLabel; });
       }
 
       // Sharing to a public profile gets a review step; plain saves do not.
@@ -788,7 +1147,7 @@
     try { var u = JSON.parse(localStorage.getItem('hrms_user') || 'null'); return (u && (u.email || u.userEmail)) || ''; } catch (e) { return ''; }
   }
 
-  function setupLinkedInRow(ov) {
+  function setupLinkedInRow(ov, editing) {
     var row = ov.querySelector('#pj-li-row');
     var box = ov.querySelector('#pj-li');
     var hint = ov.querySelector('#pj-li-hint');
@@ -798,8 +1157,10 @@
       if (!s || !s.configured) return;
       row.style.display = '';
       if (s.connected && !s.expired) {
-        box.checked = true;
-        hint.textContent = s.name ? 'Posting as ' + s.name + '.' : 'Posting to your LinkedIn profile.';
+        box.checked = !editing;
+        hint.textContent = editing
+          ? 'Optional: check this to share the updated job to LinkedIn.'
+          : (s.name ? 'Posting as ' + s.name + '.' : 'Posting to your LinkedIn profile.');
         return;
       }
       box.checked = false;
@@ -811,14 +1172,14 @@
     });
   }
 
-  function reportShareResult(results) {
+  function reportShareResult(results, editing) {
     var li = null;
     for (var i = 0; i < (results || []).length; i++) {
       if (results[i] && results[i].platform === 'linkedin') { li = results[i]; break; }
     }
     if (!li) return;
-    if (li.ok) { toast('Job posted to your LinkedIn.'); return; }
-    toast('Job created, but LinkedIn sharing failed: ' + (li.error || 'unknown error'), 'error');
+    if (li.ok) { toast(editing ? 'Updated job shared to your LinkedIn.' : 'Job posted to your LinkedIn.'); return; }
+    toast((editing ? 'Job updated' : 'Job created') + ', but LinkedIn sharing failed: ' + (li.error || 'unknown error'), 'error');
   }
 
   function toast(text, type) {

@@ -109,7 +109,7 @@
     }
     var presentOffice = Math.max(0, (att.present || 0) - (att.wfh || 0));
     return {
-      labels: ['Present in Office', 'Work From Home', 'Late Check-in', 'On Leave Today'],
+      labels: ['Present in Office', 'Work From Home', 'Late Check-in', 'Leave Today'],
       data: [presentOffice, att.wfh || 0, att.late || 0, att.onLeave || 0],
       colors: ['#10b981', '#2563eb', '#f59e0b', '#ef4444'],
       total: 0
@@ -257,6 +257,9 @@
       '.hrms-chart-controls .hrms-pro-pill-btn { min-height: 26px; box-sizing: border-box; }',
       '.hrms-pro-pill-btn:hover { background: var(--surface); border-color: var(--accent); color: var(--text); transform: translateY(-1px); }',
       '.hrms-chart-controls .hrms-pro-pill-btn:hover { background: var(--bg3); border-color: #4f8ef7; color: var(--text2); transform: none; }',
+      /* Doughnut / Pie / Bar switch: pill shaped, and the chosen one filled indigo like the Active status pill */
+      '.hrms-chart-controls .hrms-pro-pill-btn { border-radius: 20px; padding: 3px 14px; }',
+      '.hrms-dash .hrms-chart-controls .hrms-pro-pill-btn.active, .hrms-dash .hrms-chart-controls .hrms-pro-pill-btn.active:hover, .hrms-chart-controls .hrms-pro-pill-btn.active, .hrms-chart-controls .hrms-pro-pill-btn.active:hover { background: #4f46e5 !important; color: #ffffff !important; border-color: #4f46e5 !important; font-weight: 700; box-shadow: 0 2px 6px rgba(79, 70, 229, 0.3), 0 0 0 2px rgba(79, 70, 229, 0.35); }',
       '.hrms-dash-opts-btn { width: 24px; height: 24px; display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text3,#94a3b8); font-size: 15px; line-height: 1; cursor: pointer; padding: 0; }',
       '.hrms-dash-opts-btn:hover, .hrms-dash-opts-btn[aria-expanded="true"] { background: var(--bg3); border-color: var(--border2,#d1d5db); color: var(--text); }',
       '#hrms-dash-opts-menu { position: fixed; z-index: 9000; min-width: 190px; padding: 5px; border-radius: 10px; background: var(--surface,#fff); border: 1px solid var(--border2,#d1d5db); box-shadow: 0 16px 40px rgba(15,23,42,.22); }',
@@ -876,7 +879,7 @@
               '<div class="hrms-att-col-icon">' +
                 '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' +
               '</div>' +
-              '<div class="hrms-att-col-label">On Leave Today</div>' +
+              '<div class="hrms-att-col-label">Leave Today</div>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -1336,6 +1339,12 @@
     });
 
     var chartType = state.deptChartType || 'doughnut';
+    // Mark the chosen view (Doughnut / Pie / Bar) so it reads as selected, like the Active status pill.
+    document.querySelectorAll('.hrms-chart-controls [data-chart-type]').forEach(function (btn) {
+      var on = btn.getAttribute('data-chart-type') === chartType;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     var chartConfig = {};
 
     if (chartType === 'bar') {

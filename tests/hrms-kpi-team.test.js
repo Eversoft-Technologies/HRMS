@@ -96,6 +96,32 @@ check('search matches on email, case-insensitively', teamRows(full).length === 1
   && teamRows(full)[0].email === 'zeta@x.com', teamRows(full));
 ctx.state.teamQuery = 'recruiter';
 check('search matches a partial name', teamRows(full).length === 1, teamRows(full));
+ctx.state.teamQuery = 'yra';
+check('search matches non-consecutive letters in a name',
+  teamRows(full).length === 1 && teamRows(full)[0].name === 'Yara Viewer', teamRows(full));
+ctx.state.teamQuery = 'ztr';
+check('search matches non-consecutive letters in a different name',
+  teamRows(full).length === 1 && teamRows(full)[0].name === 'Zeta Recruiter', teamRows(full));
+ctx.state.teamQuery = 'zeta rec';
+check('separate terms match the corresponding name words',
+  teamRows(full).length === 1 && teamRows(full)[0].name === 'Zeta Recruiter', teamRows(full));
+ctx.state.teamQuery = 'zeta viewer';
+check('all search terms must match the same person',
+  teamRows(full).length === 0, teamRows(full));
+const similarNames = { recruiterStats: [person({
+  interviewer: 'sanjay.uppalapati@eversoft.com',
+  email: 'sanjay.uppalapati@eversoft.com',
+  name: 'Sanjay Uppalapati',
+}), person({
+  interviewer: 'uppalapati@94',
+  email: 'uppalapati@94',
+  name: 'Jai',
+})] };
+ctx.state.teamQuery = 'jai';
+check('search does not combine letters across name and email words',
+  teamRows(similarNames).length === 1 && teamRows(similarNames)[0].name === 'Jai', teamRows(similarNames));
+ctx.state.teamQuery = 'zeta recruiter';
+check('the result area is isolated for live updates', /id="kpi-team-results"/.test(renderTeam(full)), '');
 ctx.state.teamQuery = '  ';
 check('a blank search shows everybody', teamRows(full).length === 2, teamRows(full));
 ctx.state.teamQuery = 'nobody';

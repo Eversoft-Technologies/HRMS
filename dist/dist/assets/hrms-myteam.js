@@ -480,7 +480,7 @@
       ['approvals', '', 'Pending approvals', pend, (pend ? 'mt-k-warn' : 'mt-k-ok') + ' mt-a-warn'],
       ['today', 'office', 'In office', c.office || 0, 'mt-a-success'],
       ['today', 'remote', 'WFH / remote', c.remote || 0, 'mt-a-accent'],
-      ['today', 'leave', 'On leave', c.leave || 0, 'mt-a-violet'],
+      ['today', 'leave', 'Leave', c.leave || 0, 'mt-a-violet'],
       ['workload', '', 'Overloaded', over, (over ? 'mt-k-danger' : '') + ' mt-a-rose']
     ];
     if (isProject()) k = k.slice(1);
@@ -672,7 +672,7 @@
       case 'office': return 'In office' + (p.checkIn ? ' · in at ' + clock(p.checkIn) : '') + (p.presence && p.presence !== 'Available' && p.presence !== p.status ? ' · ' + p.presence : '') + (p.status !== 'In Office' ? ' · ' + p.status : '');
       case 'remote': return 'Working remotely' + (p.checkIn ? ' · in at ' + clock(p.checkIn) : '') + (p.status !== 'Remote' ? ' · ' + p.status : '');
       case 'break': return 'On break' + (p.since && p.since !== '—' ? ' since ' + p.since : '');
-      case 'leave': return 'On leave' + (p.leaveType ? ' · ' + p.leaveType : '');
+      case 'leave': return 'Leave';
       case 'out': return 'Checked out' + (p.checkOut ? ' at ' + clock(p.checkOut) : '');
       case 'holiday': return 'Holiday · ' + (p.holiday || '');
       case 'off': return 'Non-working day';
