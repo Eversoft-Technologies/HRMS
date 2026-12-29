@@ -126,7 +126,7 @@
       '.pbank-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:22px;letter-spacing:8px;text-align:center}',
       '.pbank-issue{color:var(--danger);font-size:12px}',
       '.pbank-busy{opacity:.6;pointer-events:none}',
-      '@media (max-width:640px){.pbank-card{padding:12px}.pbank-h1{font-size:18px}.pbank-table{font-size:12px}}',
+      '@media (max-width:640px){.pbank-card{padding:12px}.pbank-h1{font-size:18px}.pbank-table{font-size:12px}.pbank-table-wrap{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}.pbank-table-wrap::before{content:"Swipe sideways to see all columns \\2192";display:block;position:sticky;left:0;font-size:11px;color:var(--text3);padding-bottom:6px}.pbank-tabs{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent);padding-right:24px}}',
       '@media (hover:none){.pbank-card:hover{transform:none;box-shadow:0 2px 8px rgba(0,0,0,.15);border-color:var(--border2)}.pbank-kpi:hover{box-shadow:0 2px 8px rgba(0,0,0,.15);border-color:var(--border2)}.pbank-tab:hover{color:var(--text3);background:none;box-shadow:none;transform:none}.pbank-tab.on:hover{color:var(--accent)}}',
     ].join('\n');
     var st = document.createElement('style');
