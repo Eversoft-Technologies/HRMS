@@ -169,7 +169,7 @@
       // React node, repositioned by JS — see positionShareCardBelowPanel())
       // tucked seamlessly underneath it. Rounded top / flat bottom, since
       // this is the box that now visually opens the column.
-      '.f2fcd-panel{background:var(--bg2,#151b2e);border:1px solid var(--border2);border-bottom:none;border-radius:12px 12px 0 0;padding:20px;box-sizing:border-box;transition:border-color .15s ease,box-shadow .15s ease;}',
+      '.f2fcd-panel{background:var(--bg2,#151b2e);border:1px solid var(--border2);border-radius:12px;padding:20px;box-sizing:border-box;transition:border-color .15s ease,box-shadow .15s ease;}',
       '.f2fcd-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;}',
       '.f2fcd-hd b{font-size:12px;font-weight:700;color:var(--text2,var(--text));}',
       '.f2fcd-body{margin-top:10px;display:flex;flex-direction:column;gap:10px;}',
@@ -459,30 +459,45 @@
   }
 
   function positionShareCardBelowPanel(share, panel, host) {
+    // Plain grid placement, no absolute positioning: the candidate list spans
+    // both rows on the left; Candidate Details (row 1) and Share Interview
+    // Link (row 2) stack in the right column, so nothing can overlap and the
+    // page height follows the content by itself. Only style props on nodes,
+    // never a move or removal of anything React owns.
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
-    if (share.style.position !== 'absolute') { share.style.position = 'absolute'; share.style.zIndex = '0'; }
-    // ".grid-2 .card" is height:100%. On an absolutely positioned card that is 100% of the host
-    // INCLUDING the padding reserved for this very card below, so every pass made it taller
-    // and it grew forever over the box underneath. Size it to its own content instead.
-    if (share.style.height !== 'auto') share.style.height = 'auto';
-    var left = panel.offsetLeft, width = panel.offsetWidth, top = panel.offsetTop + panel.offsetHeight - 13;
-    if (Math.abs((parseFloat(share.style.left) || 0) - left) > 0.5) share.style.left = left + 'px';
-    if (Math.abs((parseFloat(share.style.width) || 0) - width) > 0.5) share.style.width = width + 'px';
-    if (Math.abs((parseFloat(share.style.top) || 0) - top) > 0.5) share.style.top = top + 'px';
-
+    if (share.style.position) {
+      share.style.position = ''; share.style.left = ''; share.style.top = '';
+      share.style.width = ''; share.style.zIndex = ''; share.style.height = '';
+    }
+    if (host.style.paddingBottom) host.style.paddingBottom = '';
+    // Our own column placement can add an implicit track, so don't read the track count back; use the app's breakpoint.
+    var cols = window.matchMedia('(max-width: 768px)').matches ? 1 : 2;
+    var left = null;
+    Array.prototype.forEach.call(host.children, function (ch) { if (!left && ch !== share && ch !== panel) left = ch; });
+    if (cols >= 2) {
+      if (left) { left.style.gridColumn = '1'; left.style.gridRow = '1'; left.style.alignSelf = 'start'; left.style.height = 'auto'; }
+      panel.style.gridColumn = '2'; panel.style.gridRow = '1';
+      share.style.gridColumn = '1 / -1'; share.style.gridRow = '2';
+      panel.style.order = ''; share.style.order = '';
+    } else {
+      if (left) { left.style.gridColumn = ''; left.style.gridRow = ''; left.style.alignSelf = ''; left.style.height = ''; }
+      panel.style.gridColumn = ''; panel.style.gridRow = '';
+      share.style.gridColumn = ''; share.style.gridRow = '';
+      panel.style.order = '1'; share.style.order = '2';
+    }
     positionScheduleControlsInShareCard(share, host);
-    var appliedPad = parseFloat(host.style.paddingBottom) || 0;
-    var baseHeight = host.getBoundingClientRect().height - appliedPad; // host's height without our own reservation
-    var needed = Math.max(0, (top + share.offsetHeight) - baseHeight);
-    if (Math.abs(appliedPad - needed) > 1) host.style.paddingBottom = needed + 'px';
   }
   // Puts the share card back to its normal, single-column position — used
   // whenever no candidate is selected, so the page looks exactly as it did
   // before any of this (a plain style reset, not a removal).
   function resetShareCardPosition(share, host) {
-    if (share && share.style.position) {
-      share.style.position = ''; share.style.left = ''; share.style.top = '';
-      share.style.width = ''; share.style.zIndex = ''; share.style.height = '';
+    if (share) {
+      ['position', 'left', 'top', 'width', 'zIndex', 'height', 'gridColumn', 'gridRow', 'order'].forEach(function (k) { if (share.style[k]) share.style[k] = ''; });
+    }
+    if (host) {
+      Array.prototype.forEach.call(host.children, function (ch) {
+        if (ch !== share && ch.id !== PANEL_ID && (ch.style.gridRow || ch.style.gridColumn)) { ch.style.gridRow = ''; ch.style.gridColumn = ''; ch.style.alignSelf = ''; ch.style.height = ''; }
+      });
     }
     var title = share && share.querySelector('.card-title');
     if (title) title.style.marginBottom = '';
@@ -514,7 +529,6 @@
       // is what makes it render first, opening that column. On the mobile
       // breakpoint .grid-2 collapses to a single column, where this has no
       // effect and the panel simply stacks like everything else.
-      panel.style.gridColumn = '2';
       host.appendChild(panel);
     } else if (host.lastElementChild !== panel) {
       // React only ever manages its own two children of .grid-2; re-appending
