@@ -194,12 +194,12 @@ class ThresholdTests(Base):
         self.assertEqual(self.work(D, (10, 30), (19, 0)).status, 'late')                 # 90 min late, 8h30 worked
         self.assertEqual(self.work(D + timedelta(days=1), (9, 45), (18, 0)).status, 'late')
 
-    def test_use_shift_hours(self):
-        self.profile('Shift', is_default=True, use_shift_hours=True, full_day_minutes=600)
-        # 9-18 with a 60-minute break = 480: 8h is a full day although full_day_minutes says 10h
-        self.assertEqual(self.work(D, (9, 0), (17, 0)).status, 'present')
-        AttendancePolicyProfile.objects.update(use_shift_hours=False)
-        self.assertEqual(self.work(D + timedelta(days=1), (9, 0), (17, 0)).status, 'half-day')
+    def test_profile_and_shift_thresholds_do_not_override_fixed_worked_time_cutoffs(self):
+        self.profile('Shift', is_default=True, use_shift_hours=True,
+                     full_day_minutes=600, half_day_minutes=300)
+        self.assertEqual(self.work(D, (9, 0), (13, 30)).status, 'half-day')
+        self.assertEqual(self.work(D + timedelta(days=1), (9, 0), (13, 31)).status, 'present')
+        self.assertEqual(self.work(D + timedelta(days=2), (9, 0), (12, 59)).status, 'absent')
 
     def test_approved_short_leave_counts_as_worked_and_covers_the_early_out(self):
         ShortLeaveRequest.objects.create(email='emp@x.com', date=D, kind='early_out', from_time=time(16, 0),

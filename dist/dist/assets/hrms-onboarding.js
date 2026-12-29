@@ -146,7 +146,18 @@
     predef: 'all',            // Edit Filters -> pre-defined quick filter
     customFilters: [],        // Edit Filters -> custom "contains" rules: [{key,val}]
     fieldDefs: null,          // cached custom-field schema (labels for display)
+    cardFilter: null,         // stage-page quick filter (a CARD_FILTERS key), set by a dashboard card
+    pendingCard: null,        // card click in flight: applied by ensureLayout() when the page switches
+    dashCard: '',             // dashboard card whose list is open under the cards (CARD_LINKS key)
+    embed: '',                // the page that list comes from ('/candidates', '/verification', ...)
+    eloading: false,          // loading flag for that embedded list (state.loading belongs to the dashboard)
   };
+
+  /* The page whose list is on screen. On the dashboard that is the embedded list's page
+     (state.embed); everywhere else it is the page itself. */
+  function lp() { return state.page || state.embed || ''; }
+  function ldGet() { return state.page === '' ? !!state.eloading : !!state.loading; }
+  function ldSet(v) { if (state.page === '') state.eloading = v; else state.loading = v; }
 
   /* ── helpers ──────────────────────────────────────────────────────────── */
   function esc(s) {
@@ -262,6 +273,16 @@
       '.ob-card.green:before{background:var(--accent3,#22d3a5)}',
       '.ob-card.orange:before{background:var(--accent4,#f7954f)}',
       '.ob-card:hover{border-color:color-mix(in srgb, var(--accent,#4f8ef7) 26%, var(--border,#2a3446));transform:translateY(-3px);box-shadow:0 10px 26px rgba(0,0,0,.28)}',
+      '.ob-card-link{cursor:pointer}',
+      '.ob-card-link:focus-visible{outline:2px solid var(--accent,#4f8ef7);outline-offset:2px}',
+      '.ob-card.on{border-color:var(--accent,#4f8ef7);box-shadow:0 0 0 1px var(--accent,#4f8ef7)}',
+      '.ob-embed{margin:4px 0 18px}',
+      '.ob-embed-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}',
+      '.ob-embed-h h3{margin:0;font-size:15px}',
+      '.ob-embed-n{font-size:12px;font-weight:700;color:var(--text3);margin-left:6px}',
+      '.ob-embed-a{display:flex;gap:8px}',
+      '.ob-card-locked{cursor:not-allowed}',
+      '.ob-card-locked:hover{transform:none;box-shadow:none;border-color:var(--border,#2a3446)}',
       '@media (hover:none){.ob-card:hover{transform:none;box-shadow:none}}',
       '@media (prefers-reduced-motion: reduce){.ob-card{transition:none}}',
       '.ob-card .l{color:var(--muted,#8a9bb8);font-size:10px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -571,7 +592,7 @@
   var LOAD_PS = 200, LOAD_MAX_PAGES = Infinity;   // no ceiling: every candidate is loaded, however many pages that takes
   function loadCandidates(quiet) {
     if (!quiet) {
-      state.loading = true;
+      ldSet(true);
       state.loaded = false;
       render();
     }
@@ -580,7 +601,7 @@
       state.rows = items;
       state.total = items.length;   // full loaded count (viewGrid shows the filtered count)
       state.loaded = true;
-      state.loading = false;
+      ldSet(false);
       render();
     }
     api('/onboarding/candidates?page=1&pageSize=' + LOAD_PS).then(function (d) {
@@ -596,7 +617,7 @@
       }).catch(function () { finish(items); });   // a partial roster beats none
     }).catch(function (e) {
       if (quiet) return;   // a background refresh that fails just tries again later
-      state.rows = []; state.loaded = true; state.loading = false; render();
+      state.rows = []; state.loaded = true; ldSet(false); render();
       toast(e.message, 'error');
     });
   }
@@ -726,6 +747,98 @@
     ['itAssetsPending', 'IT Assets Pending'],
     ['payrollPending', 'Payroll Pending'],
   ];
+
+  /* Where each dashboard card leads. Candidates cards set that page's existing status
+     filter; the others open a stage page with a quick filter (CARD_FILTERS) that selects
+     exactly the people the card counts (same rules as the dashboard query on the server).
+     `perm`: the page is restricted, so a user without it sees the number but no link. */
+  var CARD_LINKS = {
+    totalCandidates:     { page: '/candidates', status: '' },
+    pendingApproval:     { page: '/candidates', status: 'Pending Approval' },
+    completedOnboarding: { page: '/candidates', status: 'Onboarded' },
+    pendingVerification: { page: '/verification', filter: 'pendingVerification' },
+    missingDocuments:    { page: '/documents', filter: 'missingDocuments' },
+    expiringWorkAuth:    { page: '/work-auth', filter: 'expiringWorkAuth' },
+    itAssetsPending:     { page: '/assets', filter: 'itAssetsPending' },
+    payrollPending:      { page: '/payroll', filter: 'payrollPending', perm: 'onboarding.payroll' },
+  };
+  var EXPIRY_SOON_DAYS = 60;   // = EXPIRY_WARNING_DAYS in api/onboarding_views.py
+  function stagePending(r) { return r.stageStatus === 'Pending' || r.stageStatus === 'In Progress'; }
+  var CARD_FILTERS = {
+    pendingVerification: { page: '/verification', label: 'Pending verification',
+      test: function (r) { return r.candidateStatus === 'Pending Verification'; } },
+    missingDocuments:    { page: '/documents', label: 'Missing documents',
+      test: function (r) { return !!(r.missing && r.missing.length); } },
+    expiringWorkAuth:    { page: '/work-auth', label: 'Expiring soon',
+      test: function (r) { return r.daysToExpiry != null && r.daysToExpiry >= 0 && r.daysToExpiry <= EXPIRY_SOON_DAYS; } },
+    itAssetsPending:     { page: '/assets', label: 'Pending', unique: true, test: stagePending },
+    payrollPending:      { page: '/payroll', label: 'Pending', unique: true, test: stagePending },
+  };
+  function cardFilterFor(page) {
+    return Object.keys(CARD_FILTERS).filter(function (k) { return CARD_FILTERS[k].page === page; });
+  }
+  function activeCardFilter() {
+    var f = state.cardFilter && CARD_FILTERS[state.cardFilter];
+    return f && f.page === lp() ? f : null;
+  }
+  /* Clicking a card keeps you on the dashboard and shows that card's list right under the
+     cards (the My Team / IT Assets pattern); clicking it again closes the list. The list is
+     the same table as the full page, driven by the same state (see lp()). */
+  function openCard(key) {
+    var l = CARD_LINKS[key];
+    if (!l) return;
+    if (l.perm && !can(l.perm)) { toast('This page is restricted to Payroll Admins.', 'warn'); return; }
+    if (state.dashCard === key) { closeEmbed(); return; }
+    showEmbed(key, false);
+    setTimeout(function () {
+      var el = document.getElementById('ob-embed');
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 60);
+  }
+  function resetListState() {
+    state.pg = 1; state.search = ''; state.sortKey = null; state.sortDir = 1;
+    state.stageErr = ''; state.cardFilter = null;
+    state.filters.status = ''; state.filters.authType = '';
+  }
+  function closeEmbed() {
+    state.dashCard = ''; state.embed = '';
+    resetListState();
+    render();
+  }
+  /* keep = true when restoring after a refresh: the search / page / status were already
+     read back from the URL, so leave them alone. */
+  function showEmbed(key, keep) {
+    var l = CARD_LINKS[key];
+    if (!l) return;
+    state.dashCard = key;
+    state.embed = l.page;
+    if (!keep) {
+      resetListState();
+      if (l.page === '/candidates') { state.sortKey = 'createdAt'; state.sortDir = -1; state.filters.status = l.status || ''; }
+    }
+    state.cardFilter = l.filter || null;
+    if (STAGE_PAGES[l.page]) { state.list = []; loadStage(); }
+    else if (state.loaded) { render(); loadCandidates(true); }
+    else loadCandidates();
+  }
+  /* The old behaviour, kept as the "Open full page" link above the embedded list. */
+  function openCardPage(key) {
+    var l = CARD_LINKS[key];
+    if (!l) return;
+    state.pendingCard = { page: l.page, status: l.status || '', filter: l.filter || null };
+    navigate(l.page);
+  }
+  function embedHtml() {
+    if (!state.dashCard || !state.embed) return '';
+    var c = CARDS.filter(function (k) { return k[0] === state.dashCard; })[0];
+    var n = state.dash && state.dash.cards ? (state.dash.cards[state.dashCard] || 0) : 0;
+    var inner = STAGE_PAGES[state.embed] ? viewStage() : viewGrid();
+    return '<div class="ob-embed" id="ob-embed">' +
+      '<div class="ob-embed-h"><h3>' + esc(c ? c[1] : '') + ' <span class="ob-embed-n">' + n + '</span></h3>' +
+        '<div class="ob-embed-a"><button class="ob-btn" id="ob-embed-full">Open full page \u2197</button>' +
+        '<button class="ob-btn" id="ob-embed-close" aria-label="Close list" title="Close">\u2715</button></div></div>' +
+      inner + '</div>';
+  }
 
   // base64 -> a blob: URL. A 10 MB file as a data: URL is a ~13 MB string held in the
   // page and some browsers will not show a PDF from one; a blob URL is the file itself.
@@ -994,7 +1107,12 @@
     var CARD_COLORS = ['blue', 'purple', 'green', 'orange'];
     var cards = CARDS.map(function (c, i) {
       var n = d.cards[c[0]] || 0;
-      return '<div class="ob-card ' + CARD_COLORS[i % CARD_COLORS.length] + '">' +
+      var link = CARD_LINKS[c[0]];
+      var open = link && !(link.perm && !can(link.perm));
+      var attrs = open
+        ? ' data-card="' + c[0] + '" role="button" tabindex="0" aria-pressed="' + (state.dashCard === c[0]) + '" title="Show ' + esc(c[1]) + '"'
+        : ' title="Restricted to Payroll Admins"';
+      return '<div class="ob-card ' + CARD_COLORS[i % CARD_COLORS.length] + (open ? ' ob-card-link' : ' ob-card-locked') + (state.dashCard === c[0] ? ' on' : '') + '"' + attrs + '>' +
              '<div class="l">' + c[1] + '</div>' +
              '<div class="n">' + n + '</div></div>';
     }).join('');
@@ -1012,7 +1130,7 @@
         }).join('')
       : '<div class="ob-empty" style="padding:26px">Nothing needs attention 🎉</div>';
 
-    return '<div class="ob-cards">' + cards + '</div>' +
+    return '<div class="ob-cards">' + cards + '</div>' + embedHtml() +
       '<div class="ob-grid2">' +
         '<div class="ob-panel"><h3>Work Authorization Distribution</h3>' + donut(d.charts.workAuthDistribution) + '</div>' +
         '<div class="ob-panel"><h3>Candidate Status</h3>' + donut(d.charts.candidateStatus) + '</div>' +
@@ -1173,7 +1291,7 @@
     var afc = activeFilterCount();
 
     var body;
-    if (state.loading) {
+    if (ldGet()) {
       body = new Array(6).join('x').split('x').map(function () {
         return '<tr>' + cols.map(function () { return '<td><div class="ob-skel"></div></td>'; }).join('') +
                '<td><div class="ob-skel"></div></td></tr>';
@@ -1388,20 +1506,20 @@
   };
 
   function loadStage(quiet) {
-    var spec = STAGE_PAGES[state.page];
+    var spec = STAGE_PAGES[lp()];
     if (!spec) return;
     if (!quiet) {
-      state.loading = true;
+      ldSet(true);
       state.stageErr = '';
       render();
     }
     api(spec.url).then(function (rows) {
       if (quiet && !state.stageErr && JSON.stringify(rows || []) === JSON.stringify(state.list)) return;
       state.list = rows || [];
-      state.loading = false;
+      ldSet(false);
       state.stageErr = '';
 
-      if (state.page === '/documents') {
+      if (lp() === '/documents') {
         var cols = [
           ['candidate', 'Candidate']
         ];
@@ -1447,7 +1565,7 @@
     }).catch(function (e) {
       if (quiet) return;
       state.list = [];
-      state.loading = false;
+      ldSet(false);
       // A 403 here is the point of the payroll page, not a failure to hide.
       state.stageErr = e.message;
       render();
@@ -1460,6 +1578,14 @@
       if (!q) return true;
       return JSON.stringify(r).toLowerCase().indexOf(q) !== -1;
     });
+    var cf = activeCardFilter();
+    if (cf) {
+      rows = rows.filter(cf.test);
+      if (cf.unique) {   // one row per person, like the card counts people (assets: one row per allocation)
+        var seen = {};
+        rows = rows.filter(function (r) { if (seen[r.candidateId]) return false; seen[r.candidateId] = 1; return true; });
+      }
+    }
     var k = state.sortKey, dir = state.sortDir;
     if (k && rows.length && (k in rows[0])) {
       rows = rows.slice().sort(function (a, b) {
@@ -1472,7 +1598,7 @@
   }
 
   function viewStage() {
-    var spec = STAGE_PAGES[state.page];
+    var spec = STAGE_PAGES[lp()];
     var allRows = stageRows(spec);
     // Paginate (same pager as the Candidates grid / Dashboard directory).
     var total = allRows.length;
@@ -1491,20 +1617,20 @@
     /* Every column after the identity columns (Candidate, plus Email on Work
        Authorization) is centred, heading and cells alike, so each value sits
        exactly under the middle of its heading. */
-    var leftCols = state.page === '/work-auth' ? 2 : 1;
+    var leftCols = lp() === '/work-auth' ? 2 : 1;
     var head = spec.cols.map(function (c, i) {
       var arrow = state.sortKey === c[0] ? (state.sortDir === 1 ? ' ▲' : ' ▼') : '';
       return '<th data-sort="' + c[0] + '"' + (i >= leftCols ? ' class="ob-c"' : '') + '>' + c[1] + arrow + '</th>';
     }).join('');
 
     var body;
-    if (state.loading) {
+    if (ldGet()) {
       body = new Array(6).join('x').split('x').map(function () {
         return '<tr>' + spec.cols.map(function () { return '<td><div class="ob-skel"></div></td>'; }).join('') + '</tr>';
       }).join('');
     } else if (!rows.length) {
       body = '<tr><td colspan="' + spec.cols.length + '"><div class="ob-empty">' +
-             '<div class="big">📋</div>' + (state.search ? 'Nothing matches your search.' : spec.empty) +
+             '<div class="big">📋</div>' + ((state.search || activeCardFilter()) ? 'Nothing matches your search.' : spec.empty) +
              '</div></td></tr>';
     } else {
       body = rows.map(function (r) {
@@ -1512,17 +1638,26 @@
           var val = c[2] ? c[2](r) : r[c[0]];
           if (val == null || val === '' || val === '—' || val === '-') val = '<span class="ob-empty-val">-</span>';
           else if (!c[2]) val = esc(val);
-          var cls = (i >= leftCols ? 'ob-c' : '') + (state.page === '/work-auth' && c[2] ? ' ob-wa-badge-cell' : '');
+          var cls = (i >= leftCols ? 'ob-c' : '') + (lp() === '/work-auth' && c[2] ? ' ob-wa-badge-cell' : '');
           return '<td' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + '>' + val + '</td>';
         }).join('') + '</tr>';
       }).join('');
     }
 
+    var cfKeys = cardFilterFor(lp());
+    var cfSel = cfKeys.length
+      ? '<select class="ob-sel" id="ob-cardfilter" aria-label="Filter" style="width:auto">' +
+          '<option value="">All</option>' +
+          cfKeys.map(function (k) {
+            return '<option value="' + k + '"' + (state.cardFilter === k ? ' selected' : '') + '>' + esc(CARD_FILTERS[k].label) + '</option>';
+          }).join('') + '</select>'
+      : '';
     return '<div class="ob-h">' +
         '<input class="ob-in ob-search" id="ob-search" placeholder="Search…" value="' + esc(state.search) + '">' +
+        cfSel +
         '<div style="position:relative"><button class="ob-btn" id="ob-export">⭳ Export ▾</button></div>' +
       '</div>' +
-      '<div class="ob-wrap' + (state.page === '/work-auth' ? ' ob-work-auth-wrap' : '') + '"><table class="ob-table"><thead><tr>' + head + '</tr></thead><tbody>' +
+      '<div class="ob-wrap' + (lp() === '/work-auth' ? ' ob-work-auth-wrap' : '') + '"><table class="ob-table"><thead><tr>' + head + '</tr></thead><tbody>' +
       body + '</tbody></table></div>' +
       '<div class="hrms-dir-pagination hrms-pg-split">' +
         '<div class="hrms-pg-count">Showing ' + from + '\u2013' + to + ' of ' + total + ' records</div>' +
@@ -1693,6 +1828,8 @@
     if (state.pg > 1) add('page', state.pg);
     if (state.filters.status) add('status', state.filters.status);
     if (state.filters.authType) add('auth', state.filters.authType);
+    if (activeCardFilter()) add('card', state.cardFilter);
+    if (page === '' && state.dashCard) add('open', state.dashCard);
     var url = BASE + page + (q.length ? '?' + q.join('&') : '');
     if (location.pathname + location.search !== url) {
       try { history.replaceState(history.state, '', url); } catch (_) {}
@@ -1772,7 +1909,7 @@
       state.detail = c;
       renderDrawer();
       if (state.page === '') loadDashboard();
-      if (STAGE_PAGES[state.page]) loadStage();
+      if (STAGE_PAGES[lp()]) loadStage();
       loadCandidates();
     });
   }
@@ -3964,7 +4101,7 @@
   /* ── export (CSV / Excel / PDF-via-print) ─────────────────────────────── */
   /* Export whatever table is on screen, not always the candidate roster. */
   function exportRows() {
-    var spec = STAGE_PAGES[state.page];
+    var spec = STAGE_PAGES[lp()];
     if (spec) {
       return {
         head: spec.cols.map(function (c) { return c[1]; }),
@@ -3998,7 +4135,7 @@
     };
   }
   function exportName() {
-    return 'onboarding-' + (state.page ? state.page.replace('/', '') : 'dashboard');
+    return 'onboarding-' + (lp() ? lp().replace('/', '') : 'dashboard');
   }
   function download(bytes, name, type) {
     var b = new Blob([bytes], { type: type }), u = URL.createObjectURL(b), a = document.createElement('a');
@@ -4352,7 +4489,6 @@
   }
 
   function wire(root) {
-    var onStage = !!STAGE_PAGES[state.page];
     var s = root.querySelector('#ob-search');
     if (s) {
       s.addEventListener('input', function () {
@@ -4370,6 +4506,19 @@
     if (fs) fs.addEventListener('change', function () { state.filters.status = fs.value; state.pg = 1; render(); });
     var fa = root.querySelector('#ob-fauth');
     if (fa) fa.addEventListener('change', function () { state.filters.authType = fa.value; state.pg = 1; render(); });
+    var cfs = root.querySelector('#ob-cardfilter');
+    if (cfs) cfs.addEventListener('change', function () { state.cardFilter = cfs.value || null; state.pg = 1; render(); });
+    var ef = root.querySelector('#ob-embed-full');
+    if (ef) ef.addEventListener('click', function () { openCardPage(state.dashCard); });
+    var ec = root.querySelector('#ob-embed-close');
+    if (ec) ec.addEventListener('click', closeEmbed);
+    root.querySelectorAll('.ob-card[data-card]').forEach(function (el) {
+      function go() { openCard(el.dataset.card); }
+      el.addEventListener('click', go);
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+      });
+    });
     var ps = root.querySelector('#ob-psize');
     if (ps) ps.addEventListener('change', function () { state.pageSize = +ps.value; state.pg = 1; render(); });
     var pv = root.querySelector('#ob-prev');
@@ -4395,7 +4544,7 @@
     });
     root.querySelectorAll('tbody tr[data-id]').forEach(function (tr) {
       tr.addEventListener('click', function () {
-        openDetail(+tr.dataset.id, PAGE_TAB[state.page] || 'overview');
+        openDetail(+tr.dataset.id, PAGE_TAB[lp()] || 'overview');
       });
     });
     // Row action buttons (candidate grid only). stopPropagation so the row's
@@ -4490,8 +4639,10 @@
         page: parseInt(sp.get('page'), 10) || 1,
         status: sp.get('status') || '',
         auth: sp.get('auth') || '',
+        card: sp.get('card') || '',
+        open: sp.get('open') || '',
       };
-      return (out.candidate || out.q || out.page > 1 || out.status || out.auth) ? out : null;
+      return (out.candidate || out.q || out.page > 1 || out.status || out.auth || out.card || out.open) ? out : null;
     } catch (_) { return null; }
   }
   var pendingRestore = armed !== null ? readRestore() : null;
@@ -4581,6 +4732,15 @@
     state.sortDir = 1;
     state.list = [];
     state.stageErr = '';
+    state.dashCard = '';
+    state.embed = '';
+    var restoreOpen = '';
+    // A dashboard card was clicked: carry its filter to the page it opens. Any other way
+    // of arriving (sidebar, back button) starts unfiltered, as before.
+    var pc = state.pendingCard;
+    state.pendingCard = null;
+    state.cardFilter = pc && pc.filter ? pc.filter : null;
+    if (pc) { state.filters.status = pc.page === '/candidates' ? pc.status : ''; state.filters.authType = ''; }
     if (pendingRestore) {                       // the first load after a refresh: put the view back
       var pr = pendingRestore;
       pendingRestore = null;
@@ -4588,9 +4748,14 @@
       state.pg = pr.page;
       state.filters.status = pr.status;
       state.filters.authType = pr.auth;
+      state.cardFilter = pr.card && CARD_FILTERS[pr.card] && CARD_FILTERS[pr.card].page === page ? pr.card : null;
+      if (page === '' && pr.open && CARD_LINKS[pr.open]) restoreOpen = pr.open;
       if (pr.candidate) setTimeout(function () { openDetail(pr.candidate, pr.tab); }, 0);
     }
-    if (page === '') { state.dash = null; loadDashboard(); }
+    if (page === '') {
+      state.dash = null; loadDashboard();
+      if (restoreOpen) setTimeout(function () { showEmbed(restoreOpen, true); }, 0);   // reopen the list after a refresh
+    }
     else if (page === '/settings') render();
     else if (page === '/candidates') { state.sortKey = 'createdAt'; state.sortDir = -1; loadCandidates(); }
     else if (STAGE_PAGES[page]) loadStage();
@@ -4654,7 +4819,10 @@
       if (document.getElementById(ID.drawer) || document.getElementById(ID.modal)) return;
       var ae = document.activeElement;
       if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && document.getElementById(ID.root).contains(ae)) return;
-      if (state.page === '') loadDashboard(true);
+      if (state.page === '') {
+        loadDashboard(true);
+        if (STAGE_PAGES[state.embed]) loadStage(true); else if (state.embed === '/candidates') loadCandidates(true);
+      }
       else if (STAGE_PAGES[state.page]) loadStage(true);
       else if (state.page === '/candidates') loadCandidates(true);
     }

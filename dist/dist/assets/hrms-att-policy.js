@@ -169,9 +169,9 @@
       ['description', 'Description', 'area', ''],
       ['is_active', 'Active', 'bool', ''],
       ['is_default', 'Default profile (everyone not matched otherwise)', 'bool', ''],
-      ['use_shift_hours', 'Full day = shift length minus break', 'bool', 'When on, the shift decides the full day; the minutes below are used for staff without a shift.'],
-      ['full_day_minutes', 'Full day (minutes)', 'num', 'At or above: present (or late). Default 271 = 4h 31m of worked time; breaks are excluded.'],
-      ['half_day_minutes', 'Half-day minimum (minutes)', 'num', 'Below this: absent; between this and a full day: half-day. Default 240 = 4h of worked time.']
+      ['use_shift_hours', 'Use shift hours for work targets', 'bool', 'Shift hours can inform work/overtime targets; attendance status uses the fixed worked-time cutoffs below.'],
+      ['full_day_minutes', 'Legacy full-day threshold (minutes)', 'num', 'Retained for profile compatibility; status is Present/Late from 271 worked minutes (breaks excluded).'],
+      ['half_day_minutes', 'Legacy half-day minimum (minutes)', 'num', 'Retained for profile compatibility; under 240 worked minutes is Absent, 240–270 is Half-day.']
     ],
     punctuality: [
       ['grace_checkin_minutes', 'Check-in grace (minutes)', 'num', 'Arriving later than shift start + grace is late.'],
