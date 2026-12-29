@@ -58,7 +58,20 @@
   }
 
   /* ── state ───────────────────────────────────────────────────────────── */
-  var state = { tab: 'dashboard', sub: null };
+  var state = { tab: 'dashboard', sub: null, userStatus: '', groupModule: '', dashCard: '' };
+
+  /* What each dashboard card shows. Clicking a card keeps you on the dashboard and
+     renders that tab's list in #rbac-embed, right under the cards (the same pattern
+     as My Team / IT Assets). `status` pre-sets the Users filter so the rows shown
+     equal the number on the card; it can be cleared from the dropdown. */
+  var CARD_TARGETS = {
+    users:       { tab: 'users' },
+    activeUsers: { tab: 'users', status: 'active' },
+    roles:       { tab: 'roles' },
+    groups:      { tab: 'groups' },
+    permissions: { tab: 'permissions' },
+    modules:     { tab: 'groups' }      // groups belong to modules; the Module filter lives here
+  };
 
   var TABS = [
     ['dashboard', 'Dashboard'],
@@ -248,6 +261,7 @@
   function openAt(tab) {
     state.tab = tab || 'dashboard';
     state.sub = null;
+    state.dashCard = '';
     if (isSettingsRoute()) { open(); return; }
     history.pushState({}, '', '/settings');
     // React Router listens on popstate; pushState alone fires nothing.
@@ -323,9 +337,15 @@
 
   /* Update ONLY the body + the active-tab highlight — the header/tabs DOM is
      preserved, so switching tabs is a smooth in-place swap, not a rebuild. */
-  function shell(bodyHtml) {
+  function shell(bodyHtml, forceBody) {
     var page = document.getElementById(PAGE_ID);
     if (!page) return;
+    // A dashboard card is open: tab renderers draw into the slot under the cards,
+    // not over the whole body. Full-screen sub-views (state.sub) still take the body.
+    if (!forceBody && state.tab === 'dashboard' && state.dashCard && !state.sub) {
+      var emb = page.querySelector('#rbac-embed');
+      if (emb) { emb.innerHTML = bodyHtml; return; }
+    }
     var body = page.querySelector('.hrms-rbac-body');
     if (!body) { buildSkeleton(); body = page.querySelector('.hrms-rbac-body'); }
     if (body) body.innerHTML = bodyHtml;
@@ -352,29 +372,43 @@
 
   /* ── dashboard ───────────────────────────────────────────────────────── */
   function renderDashboard() {
-    loading();
+    shell('<div class="hrms-rbac-loading">Loading…</div>', true);
     api('/rbac/stats').then(function (r) {
       var d = r.data || {};
+      // [label, value, colour, card key] — the key says where a click goes (see CARD_TARGETS).
       var cards = [
-        ['Total Users', d.totalUsers, 'green'],
-        ['Active Users', d.activeUsers, 'blue'],
-        ['Total Roles', d.totalRoles, 'purple'],
-        ['Permission Groups', d.permissionGroups, 'orange'],
-        ['Permissions', d.permissions, 'blue'],
-        ['Modules', d.modules, 'green'],
+        ['Total Users', d.totalUsers, 'green', 'users'],
+        ['Active Users', d.activeUsers, 'blue', 'activeUsers'],
+        ['Total Roles', d.totalRoles, 'purple', 'roles'],
+        ['Permission Groups', d.permissionGroups, 'orange', 'groups'],
+        ['Permissions', d.permissions, 'blue', 'permissions'],
+        ['Modules', d.modules, 'green', 'modules'],
       ];
       shell('<div class="hrms-rbac-stats">' + cards.map(function (c) {
-        return '<div class="hrms-rbac-stat b-' + c[2] + '">' +
+        return '<div class="hrms-rbac-stat hrms-rbac-stat-link b-' + c[2] + (state.dashCard === c[3] ? ' on' : '') + '" data-act="open-card" data-card="' + c[3] + '"' +
+          ' role="button" tabindex="0" aria-pressed="' + (state.dashCard === c[3]) + '" title="Show ' + c[0] + '">' +
           '<div class="hrms-rbac-statv">' + (c[1] == null ? '—' : c[1]) + '</div>' +
           '<div class="hrms-rbac-statl">' + c[0] + '</div></div>';
       }).join('') + '</div>' +
+      '<div id="rbac-embed" class="hrms-rbac-embed"></div>' +
       '<div class="card" style="margin-top:16px"><div class="card-title">How it works</div>' +
       '<div style="font-size:12.5px;color:var(--text2);line-height:1.9">' +
       '• Create <b>Permission Groups</b> per module and add permissions under each.<br>' +
       '• Create a <b>Role</b> and grant it groups or individual permissions.<br>' +
       '• Assigning a group grants every permission in it; edit anytime.<br>' +
-      '• Changing a group\'s permissions affects every role using it.</div></div>');
+      '• Changing a group\'s permissions affects every role using it.</div></div>', true);
+      if (state.dashCard) renderCardList();
     });
+  }
+
+  /* Draw the list for the open card into #rbac-embed (via shell → embed slot). */
+  function renderCardList() {
+    var t = CARD_TARGETS[state.dashCard];
+    if (!t) return;
+    if (t.tab === 'users') return renderUsers();
+    if (t.tab === 'roles') return renderRoles();
+    if (t.tab === 'groups') return renderGroups();
+    if (t.tab === 'permissions') return renderPermissions();
   }
 
   /* ── users ───────────────────────────────────────────────────────────── */
@@ -382,7 +416,9 @@
     loading();
     Promise.all([api('/rbac/users'), api('/roles')]).then(function (res) {
       var roles = res[1].data || [];
-      var allUsers = res[0].data || [];
+      var everyone = res[0].data || [];
+      var sf = state.userStatus || '';
+      var allUsers = sf ? everyone.filter(function (u) { return (u.status || '') === sf; }) : everyone;
       var rows = allUsers.map(function (u) {
         var roleOpts = roles.map(function (r) {
           return '<option value="' + r.id + '"' + ((u.roleId === r.id || u.role === r.name) ? ' selected' : '') + '>' + esc(r.name) + '</option>';
@@ -402,8 +438,13 @@
         '</tr>';
       }).join('');
       shell(
-        '<div class="hrms-rbac-bar"><div class="hrms-rbac-h2">Users <span class="badge blue" style="margin-left:6px">' + allUsers.length + '</span></div>' +
+        '<div class="hrms-rbac-bar"><div class="hrms-rbac-h2">Users <span class="badge blue" style="margin-left:6px">' + (sf ? allUsers.length + ' of ' + everyone.length : allUsers.length) + '</span></div>' +
           '<div style="display:flex;gap:8px;align-items:center">' +
+            '<select class="hrms-rbac-inline-sel" id="rbac-user-sf" data-kact="user-filter">' +
+              '<option value="">All users</option>' +
+              '<option value="active"' + (sf === 'active' ? ' selected' : '') + '>Active</option>' +
+              '<option value="disabled"' + (sf === 'disabled' ? ' selected' : '') + '>Disabled</option>' +
+            '</select>' +
             '<input class="input-field hrms-rbac-search" id="rbac-search-users" placeholder="Search users..." style="width:200px;font-size:12px">' +
             '<button class="btn-primary" data-act="new-user">+ Create User</button>' +
           '</div></div>' +
@@ -563,7 +604,12 @@
     loading();
     Promise.all([api('/permission-groups'), api('/modules')]).then(function (res) {
       var mods = res[1].data || [];
-      var rows = (res[0].data || []).map(function (g) {
+      var everyGroup = res[0].data || [];
+      var mf = state.groupModule || '';
+      var shown = mf ? everyGroup.filter(function (g) {
+        return mf === '__none__' ? !g.moduleId : String(g.moduleId) === String(mf);
+      }) : everyGroup;
+      var rows = shown.map(function (g) {
         var attrs =
           ' data-id="' + g.id + '"' +
           ' data-name="' + esc(g.name) + '"' +
@@ -585,6 +631,16 @@
       shell(
         '<div class="hrms-rbac-bar"><div class="hrms-rbac-h2">Permission Groups</div>' +
           '<button class="btn-primary" data-act="new-group">+ Create Group</button></div>' +
+        '<div class="hrms-rbac-bar">' +
+          '<select class="hrms-rbac-inline-sel" id="rbac-group-mf" data-kact="group-filter">' +
+            '<option value="">All modules</option>' +
+            '<option value="__none__"' + (mf === '__none__' ? ' selected' : '') + '>— no module —</option>' +
+            mods.map(function (m) {
+              return '<option value="' + m.id + '"' + (String(mf) === String(m.id) ? ' selected' : '') + '>' + esc(m.name) + '</option>';
+            }).join('') +
+          '</select>' +
+          '<span class="hrms-rbac-count">' + shown.length + ' of ' + everyGroup.length + '</span>' +
+        '</div>' +
         (form ? groupForm(mods, form) : '') +
         '<div class="table-wrap"><table class="hrms-rbac-groups-table"><thead><tr><th>Group</th><th>Module</th><th>Permissions</th><th>Status</th><th>Actions</th></tr></thead>' +
         '<tbody>' + (rows || '<tr><td colspan="5" class="hrms-rbac-empty">No groups yet.</td></tr>') + '</tbody></table></div>');
@@ -837,6 +893,10 @@
       }
     };
     o.onkeydown = function (e) {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('hrms-rbac-stat-link')) {
+        e.preventDefault();
+        return handle('open-card', null, e.target, e);
+      }
       var input = e.target;
       if (!input.classList || !input.classList.contains('hrms-rbac-name-input')) return;
       var wrap = input.closest('.hrms-rbac-name-autocomplete');
@@ -893,6 +953,8 @@
         state.permGroup = e.target.value;
         return renderPermissions();
       }
+      if (kact === 'user-filter') { state.userStatus = e.target.value; return renderUsers(); }
+      if (kact === 'group-filter') { state.groupModule = e.target.value; return renderGroups(); }
       if (e.target.classList && e.target.classList.contains('rbac-grpall')) {
         var g = e.target.getAttribute('data-group');
         o.querySelectorAll('.rbac-perm[data-group="' + g + '"]').forEach(function (c) { c.checked = e.target.checked; });
@@ -989,7 +1051,27 @@
   function handle(act, id, b, e) {
     switch (act) {
       case 'close': return close();
-      case 'tab': state.tab = b.getAttribute('data-tab'); state.sub = null; return render();
+      case 'tab': state.tab = b.getAttribute('data-tab'); state.sub = null; state.userStatus = ''; state.groupModule = ''; state.dashCard = ''; return render();
+      case 'open-card':
+        var key = b.getAttribute('data-card'), tgt = CARD_TARGETS[key];
+        if (!tgt) return;
+        var page = document.getElementById(PAGE_ID), emb = page && page.querySelector('#rbac-embed');
+        // Same card again closes the list.
+        state.dashCard = state.dashCard === key ? '' : key;
+        state.sub = null;
+        state.userStatus = tgt.status || '';
+        state.groupModule = '';
+        state.permQuery = '';
+        state.permGroup = '';
+        if (!emb || state.tab !== 'dashboard') { state.tab = 'dashboard'; return render(); }
+        page.querySelectorAll('.hrms-rbac-stat-link').forEach(function (c) {
+          var on = c.getAttribute('data-card') === state.dashCard;
+          c.classList.toggle('on', on);
+          c.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (!state.dashCard) { emb.innerHTML = ''; return; }
+        renderCardList();
+        return emb.scrollIntoView && emb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       case 'back': state.sub = null; state.tab = 'roles'; return render();
       case 'back-groups': state.sub = null; state.tab = 'groups'; return render();
 
@@ -1274,6 +1356,10 @@
       '.hrms-rbac-stat{background:var(--bg3);border:1px solid var(--border2);border-left:3px solid var(--accent);border-radius:12px;padding:18px 20px;transition:transform .15s;}' +
       '.hrms-rbac-stat:hover{border-color: color-mix(in srgb, var(--accent) 26%, var(--border2));transform:translateY(-2px);}' +
       '.hrms-rbac-stat.b-green{border-left-color:var(--success);}.hrms-rbac-stat.b-orange{border-left-color:var(--warn);}.hrms-rbac-stat.b-purple{border-left-color:var(--accent2,#7c5cfc);}.hrms-rbac-stat.b-blue{border-left-color:var(--accent);}' +
+      '.hrms-rbac-stat-link{cursor:pointer;}' +
+      '.hrms-rbac-stat.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}' +
+      '.hrms-rbac-embed{margin-top:16px;}' +
+      '.hrms-rbac-stat-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}' +
       '.hrms-rbac-statv{font-family:var(--font-d);font-size:32px;font-weight:800;}' +
       '.hrms-rbac-statl{font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-top:4px;}' +
       '.hrms-rbac-actions{display:flex;gap:6px;flex-wrap:wrap;}' +
