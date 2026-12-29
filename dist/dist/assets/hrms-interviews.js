@@ -342,7 +342,10 @@
       '.hrms-iv-save{background:var(--accent);border:none;color:#fff;}',
       '.hrms-iv-save:disabled{opacity:.6;cursor:not-allowed;}',
       /* Equal-width status badges in the Recently Completed rows. */
-      '.hrms-iv-row .badge{min-width:88px;justify-content:center;}'
+      '.hrms-iv-row .badge{min-width:88px;justify-content:center;}',
+      /* brief highlight on the list a Recruit KPI card sent the user to */
+      '@keyframes hrms-iv-focus{0%,60%{box-shadow:0 0 0 3px var(--accent,#4f8ef7)}100%{box-shadow:0 0 0 0 transparent}}',
+      '.hrms-iv-focus{animation:hrms-iv-focus 2.4s ease-out 1;}'
     ].join('');
     var st = document.createElement('style');
     st.id = STYLE_ID; st.textContent = css;
@@ -1457,9 +1460,35 @@
     }
   }
 
+  /* ── deep link from the Recruit dashboard KPI cards ───────────────────── */
+  /* #iv-all       Applications      → both lists reset to All
+   * #iv-selected  Avg Time to Hire  → Recently Completed filtered to Selected
+   * #iv-completed Offer Accepted    → Recently Completed, all outcomes
+   * Applied once per hash, after both of our list cards have mounted. */
+  var appliedHash = '';
+  function applyHashFocus() {
+    var h = location.hash;
+    if (!/^#iv-(all|selected|completed)$/.test(h)) { appliedHash = ''; return; }
+    if (appliedHash === h) return;
+    var upBody = document.getElementById('hrms-iv-up'), doneBody = document.getElementById('hrms-iv-done');
+    if (!upBody || !doneBody) return;
+    appliedHash = h;
+    state.up = { q: '', status: 'All', page: 0 };
+    state.done = { q: '', outcome: h === '#iv-selected' ? 'Selected' : 'All', page: 0 };
+    renderShell(upBody, 'up');
+    renderShell(doneBody, 'done');
+    if (h === '#iv-all') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    var card = doneBody.closest('.card') || doneBody;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.classList.remove('hrms-iv-focus');
+    void card.offsetWidth;
+    card.classList.add('hrms-iv-focus');
+    setTimeout(function () { card.classList.remove('hrms-iv-focus'); }, 2600);
+  }
+
   /* ── boot ─────────────────────────────────────────────────────────────── */
   function tick() {
-    if (!onPage()) return;
+    if (!onPage()) { appliedHash = ''; return; }
     ensureStyle();
     tagCandidateScreeningCard();
     tagTechnicalStepIcon();
@@ -1469,6 +1498,7 @@
     if (up) ensureReplaced(up, 'up');
     if (done) ensureReplaced(done, 'done');
     if (fu) enhanceFollowup();
+    applyHashFocus();
     hideAutoFollowupBanner();
     decorateLinksTable();
     wireCopy();

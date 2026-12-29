@@ -483,6 +483,7 @@ urlpatterns = [
     path('public/onboarding/forms/<int:form_id>', onboarding_views.public_form_template_detail),
     path('public/onboarding/submit-form', onboarding_views.public_submit_form),
     path('public/onboarding/upload-document', onboarding_views.public_upload_document),
+    path('public/onboarding/remove-document', onboarding_views.public_remove_document),
     path('public/onboarding/complete', onboarding_views.public_complete_portal),
 ]
 

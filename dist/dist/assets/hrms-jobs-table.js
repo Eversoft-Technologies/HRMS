@@ -885,16 +885,22 @@
   }
 
   /* ── mount ────────────────────────────────────────────────────────────── */
+  // #active-jobs (dashboard) and #jb-* (Recruit KPI dashboard cards) open the grid pre-filtered:
+  //   #jb-all every job   #jb-open Active (open) jobs   #jb-remote Remote only   #jb-onsite On-site only
+  var JOBS_HASH = { '#active-jobs': 'active', '#jb-open': 'active', '#jb-remote': 'remote', '#jb-onsite': 'onsite', '#jb-all': 'all' };
   function focusActiveJobs(root) {
-    if (location.hash !== '#active-jobs') {
+    var want = JOBS_HASH[location.hash];
+    if (!want) {
       activeJobsReviewDone = false;
       return;
     }
-    if (!root || activeJobsReviewDone) return;
-    state.predef = 'active';
+    if (!root || (activeJobsReviewDone === location.hash)) return;
+    state.search = ''; state.colFilters = {}; state.buFilter = null; state.customFilters = [];
+    var si = document.getElementById('jt-search'); if (si) si.value = '';
+    state.predef = want;
     state.page = 1;
     renderTable();
-    activeJobsReviewDone = true;
+    activeJobsReviewDone = location.hash;
     root.scrollIntoView({ behavior: 'smooth', block: 'start' });
     root.classList.remove('jt-active-review-highlight');
     void root.offsetWidth;
@@ -923,6 +929,7 @@
     var scheduled = false;
     new MutationObserver(function () { if (scheduled) return; scheduled = true; requestAnimationFrame(function () { scheduled = false; ensureLayout(); }); }).observe(document.body, { childList: true, subtree: true });
     window.addEventListener('popstate', function () { setTimeout(ensureLayout, 60); });
+    window.addEventListener('hashchange', function () { setTimeout(ensureLayout, 30); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

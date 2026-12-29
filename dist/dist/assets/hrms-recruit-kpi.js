@@ -133,10 +133,15 @@
   function num(v) { return (v == null ? '—' : v); }
   function score(v) { return (v == null || v === 0 ? '—' : v.toFixed(1)); }
 
-  function kpiCard(label, val, sub, color, id) {
+  /* `go` makes the card a link (spec "HRMS card redirects"):
+       tab:<name>      another tab of this dashboard
+       team:<sort>     Team Performance, Per-person report (optionally sorted)
+       f2f:/cc:/jobs:  another page, opened already filtered via window.__hrmsGo */
+  function kpiCard(label, val, sub, color, id, go) {
     var idAttr = id ? ' id="' + id + '-val"' : '';
     var subIdAttr = id ? ' id="' + id + '-sub"' : '';
-    return '<div class="kpi-card c-' + color + '">' +
+    var link = go ? ' data-kact="card" data-kgo="' + esc(go) + '" role="link" tabindex="0" title="Open ' + esc(label) + ' details"' : '';
+    return '<div class="kpi-card c-' + color + (go ? ' kpi-card-link' : '') + '"' + link + '>' +
       '<div class="kpi-card-lbl">' + esc(label) + '</div>' +
       '<div class="kpi-card-val"' + idAttr + '>' + esc(String(val == null ? '—' : val)) + '</div>' +
       (sub ? '<div class="kpi-card-sub"' + subIdAttr + '>' + esc(sub) + '</div>' : '<div class="kpi-card-sub"' + subIdAttr + ' style="display:none"></div>') +
@@ -243,6 +248,10 @@
       /* cards grid */
       '.kpi-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:16px;row-gap:16px;margin-bottom:20px}',
       '.kpi-card{min-width:0;background:var(--bg2,#f8fafc);border:1.5px solid var(--border,#e5e7eb);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden;transition:transform .2s, box-shadow .2s, border-color .2s;box-sizing:border-box}',
+      '.kpi-card.kpi-card-link{cursor:pointer}',
+      '.kpi-card.kpi-card-link:focus-visible{outline:2px solid var(--accent,#4f8ef7);outline-offset:2px}',
+      '@keyframes kpi-focus{0%,60%{box-shadow:0 0 0 3px var(--accent,#4f8ef7)}100%{box-shadow:0 0 0 0 transparent}}',
+      '.kpi-focus{animation:kpi-focus 2.4s ease-out 1;border-radius:10px}',
       '.kpi-card:hover{transform:none!important;border-color:var(--accent,#4f8ef7)!important;box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--accent) 28%, transparent) !important;}',
       '#hrms-kpi-overlay .kpi-card:hover{background:var(--bg,#f8fafc)!important}',
       '.kpi-card::before{content:"";position:absolute;top:0;left:0;right:0;height:4px}',
@@ -358,6 +367,7 @@
     // Always open on Overview. `state` outlives the overlay, so without this the
     // tab chosen last time (Pipeline, Resume Scoring, Trends ...) came back.
     state.tab = 'overview';
+    state.teamSort = ''; state.pendingScroll = '';
     state.lastRenderedTab = null;
     state.openPath = window.location.pathname + window.location.hash;
     var currentHistoryState = history.state;
@@ -621,10 +631,55 @@
     wire();
   }
 
+  function switchTab(name) {
+    state.tab = name;
+    state.teamQuery = '';
+
+    // Reset tab-specific filters to keep switching clean
+    state.interview_type = '';
+    state.status = '';
+    state.outcome = '';
+    state.source = '';
+    state.verdict = '';
+    state.job_type = '';
+
+    updateToolbarUI();
+    loadAndRender();
+  }
+
+  /* A KPI card was activated: go to the tab / page its data-kgo names. */
+  function openCardLink(go) {
+    if (!go) return;
+    if (go.indexOf('tab:') === 0) {
+      state.teamSort = '';
+      switchTab(go.slice(4));
+      var b = document.getElementById('kpi-body'); if (b) b.scrollTop = 0;
+      return;
+    }
+    if (go.indexOf('team:') === 0) {
+      // Per-person report, optionally sorted by Selected / Scheduled (high to low).
+      switchTab('team');
+      state.teamSort = go.slice(5);
+      state.pendingScroll = 'team';
+      if (state.data) renderBody();
+      return;
+    }
+    // Another page: drop the overlay (without a history.back() race), then go.
+    close();
+    if (typeof window.__hrmsGo === 'function') window.__hrmsGo(go);
+  }
+
   function wire() {
     var o = document.getElementById(OVERLAY_ID);
     if (!o) return;
-    
+    o.onkeydown = function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var el = e.target && e.target.closest ? e.target.closest('[data-kact="card"]') : null;
+      if (!el || e.target !== el) return;
+      e.preventDefault();
+      openCardLink(el.getAttribute('data-kgo') || '');
+    };
+
     o.onclick = function (e) {
       var el = e.target.closest('[data-kact]');
       if (!el) return;
@@ -632,21 +687,11 @@
       if (act === 'close') { dismiss(); return; }
       if (act === 'editfilters') { openKpiFilters(); return; }
       if (act === 'tab') {
-        state.tab = el.getAttribute('data-tab');
-        state.teamQuery = '';
-        
-        // Reset tab-specific filters to keep switching clean
-        state.interview_type = '';
-        state.status = '';
-        state.outcome = '';
-        state.source = '';
-        state.verdict = '';
-        state.job_type = '';
-
-        updateToolbarUI();
-        loadAndRender();
+        state.teamSort = '';
+        switchTab(el.getAttribute('data-tab'));
         return;
       }
+      if (act === 'card') { openCardLink(el.getAttribute('data-kgo') || ''); return; }
       if (act === 'funnel-sla') {
         funnelSla = parseInt(el.getAttribute('data-days'), 10) || 5;
         loadFunnel();
@@ -1070,6 +1115,19 @@
       initTeamCharts(d);
     }
     addChartFilters();
+    if (state.pendingScroll === 'team' && state.tab === 'team') {
+      // card link -> bring the Per-person report into view and flash it
+      state.pendingScroll = '';
+      var titles = document.querySelectorAll('#kpi-body .kpi-section-title');
+      for (var ti = 0; ti < titles.length; ti++) {
+        if ((titles[ti].textContent || '').indexOf('Per-person report') === 0) {
+          var sec = titles[ti].closest('.kpi-section') || titles[ti];
+          sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          sec.classList.remove('kpi-focus'); void sec.offsetWidth; sec.classList.add('kpi-focus');
+          break;
+        }
+      }
+    }
   }
 
   /* ── per-chart filters: each chart gets its own show/hide-categories control ── */
@@ -1269,22 +1327,22 @@
     var rc = d.recordings || {};
 
     var cards = [
-      { id: 'kpi-ov-total', label: 'Total Interviews', val: num(p.total), sub: '', color: 'blue' },
-      { id: 'kpi-ov-shortlist', label: 'Shortlist Rate',   val: pct(p.shortlistRate), sub: num(p.byOutcome && p.byOutcome.find && (p.byOutcome.find(function(x){return x.outcome==='Selected';}) || {}).count || 0) + ' selected', color: 'green' },
-      { id: 'kpi-ov-rejection', label: 'Rejection Rate',   val: pct(p.rejectionRate), sub: num((p.byOutcome && p.byOutcome.find && (p.byOutcome.find(function(x){return x.outcome==='Rejected';}) || {}).count) || 0) + ' rejected', color: 'red' },
-      { id: 'kpi-ov-avg-score', label: 'Avg Candidate Score', val: score(p.avgCandidateScore), sub: 'out of 100', color: 'indigo' },
-      { id: 'kpi-ov-resumes', label: 'Resumes Screened',  val: num(rs.total), sub: '', color: 'cyan' },
-      { id: 'kpi-ov-high-match', label: 'High-Match Resumes', val: num(rs.highMatch), sub: 'score ≥ 75', color: 'green' },
-      { id: 'kpi-ov-avg-resume', label: 'Avg Resume Score',   val: score(rs.avgScore), sub: 'out of 100', color: 'purple' },
-      { id: 'kpi-ov-recordings', label: 'Recorded Interviews',val: num(rc.total), sub: '', color: 'amber' },
+      { id: 'kpi-ov-total', label: 'Total Interviews', val: num(p.total), sub: '', color: 'blue', go: 'tab:pipeline' },
+      { id: 'kpi-ov-shortlist', label: 'Shortlist Rate',   val: pct(p.shortlistRate), sub: num(p.byOutcome && p.byOutcome.find && (p.byOutcome.find(function(x){return x.outcome==='Selected';}) || {}).count || 0) + ' selected', color: 'green', go: 'tab:pipeline' },
+      { id: 'kpi-ov-rejection', label: 'Rejection Rate',   val: pct(p.rejectionRate), sub: num((p.byOutcome && p.byOutcome.find && (p.byOutcome.find(function(x){return x.outcome==='Rejected';}) || {}).count) || 0) + ' rejected', color: 'red', go: 'tab:pipeline' },
+      { id: 'kpi-ov-avg-score', label: 'Avg Candidate Score', val: score(p.avgCandidateScore), sub: 'out of 100', color: 'indigo', go: 'tab:pipeline' },
+      { id: 'kpi-ov-resumes', label: 'Resumes Screened',  val: num(rs.total), sub: '', color: 'cyan', go: 'tab:resumes' },
+      { id: 'kpi-ov-high-match', label: 'High-Match Resumes', val: num(rs.highMatch), sub: 'score ≥ 75', color: 'green', go: 'tab:resumes' },
+      { id: 'kpi-ov-avg-resume', label: 'Avg Resume Score',   val: score(rs.avgScore), sub: 'out of 100', color: 'purple', go: 'tab:resumes' },
+      { id: 'kpi-ov-recordings', label: 'Recorded Interviews',val: num(rc.total), sub: '', color: 'amber', go: 'tab:recordings' },
     ];
     if (d.jobs) {
-      cards.push({ id: 'kpi-ov-jobs', label: 'Open Positions', val: num(d.jobs.totalOpenings), sub: num(d.jobs.totalJobs) + ' job posts', color: 'pink' });
+      cards.push({ id: 'kpi-ov-jobs', label: 'Open Positions', val: num(d.jobs.totalOpenings), sub: num(d.jobs.totalJobs) + ' job posts', color: 'pink', go: 'tab:jobs' });
     }
 
     var html = '<div class="kpi-cards">' +
       cards.map(function (c) {
-        return kpiCard(c.label, c.val, c.sub, c.color, c.id);
+        return kpiCard(c.label, c.val, c.sub, c.color, c.id, c.go);
       }).join('') +
     '</div>';
 
@@ -1412,14 +1470,14 @@
     var html = '';
 
     html += '<div class="kpi-cards">' +
-      kpiCard('Total Interviews', p.total, '', 'blue', 'kpi-pl-total') +
-      kpiCard('Shortlist Rate', pct(p.shortlistRate), '', 'green', 'kpi-pl-shortlist') +
-      kpiCard('Rejection Rate', pct(p.rejectionRate), '', 'red', 'kpi-pl-rejection') +
-      kpiCard('Waitlist Rate', pct(p.waitlistRate), '', 'amber', 'kpi-pl-waitlist') +
-      kpiCard('Avg Score', score(p.avgCandidateScore), 'out of 100', 'indigo', 'kpi-pl-avg-score') +
-      kpiCard('Emails Sent', p.emailsSent, '', 'green', 'kpi-pl-emails') +
-      kpiCard('Pending', p.emailsPending, 'not sent', 'amber', 'kpi-pl-pending') +
-      kpiCard('Awaiting Outcome', p.pendingOutcome, 'no decision', 'red', 'kpi-pl-awaiting') +
+      kpiCard('Total Interviews', p.total, '', 'blue', 'kpi-pl-total', 'f2f:schedule') +
+      kpiCard('Shortlist Rate', pct(p.shortlistRate), '', 'green', 'kpi-pl-shortlist', 'f2f:followup:outcome=Selected') +
+      kpiCard('Rejection Rate', pct(p.rejectionRate), '', 'red', 'kpi-pl-rejection', 'f2f:followup:outcome=Rejected') +
+      kpiCard('Waitlist Rate', pct(p.waitlistRate), '', 'amber', 'kpi-pl-waitlist', 'f2f:followup:outcome=Waitlisted') +
+      kpiCard('Avg Score', score(p.avgCandidateScore), 'out of 100', 'indigo', 'kpi-pl-avg-score', 'f2f:recordings') +
+      kpiCard('Emails Sent', p.emailsSent, '', 'green', 'kpi-pl-emails', 'f2f:followup:email=sent') +
+      kpiCard('Pending', p.emailsPending, 'not sent', 'amber', 'kpi-pl-pending', 'f2f:followup:email=unsent') +
+      kpiCard('Awaiting Outcome', p.pendingOutcome, 'no decision', 'red', 'kpi-pl-awaiting', 'f2f:followup:outcome=Pending') +
     '</div>';
 
     html += '<div class="kpi-two">' +
@@ -1558,10 +1616,10 @@
     var html = '';
 
     html += '<div class="kpi-cards">' +
-      kpiCard('Total Screened', rs.total, '', 'blue', 'kpi-res-total') +
-      kpiCard('High-Match ≥75', rs.highMatch, '', 'green', 'kpi-res-high') +
-      kpiCard('High-Match Rate', pct(rs.highMatchRate), '', 'green', 'kpi-res-rate') +
-      kpiCard('Avg Overall Score', score(rs.avgScore), 'out of 100', 'indigo', 'kpi-res-avg') +
+      kpiCard('Total Screened', rs.total, '', 'blue', 'kpi-res-total', 'cc:all') +
+      kpiCard('High-Match ≥75', rs.highMatch, '', 'green', 'kpi-res-high', 'cc:min75') +
+      kpiCard('High-Match Rate', pct(rs.highMatchRate), '', 'green', 'kpi-res-rate', 'cc:min75') +
+      kpiCard('Avg Overall Score', score(rs.avgScore), 'out of 100', 'indigo', 'kpi-res-avg', 'cc:sort-score') +
     '</div>';
 
     html += '<div class="kpi-two">' +
@@ -1672,12 +1730,12 @@
     var html = '';
 
     html += '<div class="kpi-cards">' +
-      kpiCard('Total Recordings', rc.total, '', 'blue', 'kpi-rec-total') +
-      kpiCard('Avg Total Score', score(rc.avgTotalScore), 'out of 100', 'indigo', 'kpi-rec-avg-total') +
-      kpiCard('Avg Tech Score', score(rc.avgTechScore), 'out of 100', 'cyan', 'kpi-rec-avg-tech') +
-      kpiCard('Avg Comm Score', score(rc.avgCommScore), 'out of 100', 'green', 'kpi-rec-avg-comm') +
-      kpiCard('Avg Integrity', score(rc.avgIntegrityScore), 'out of 100', 'purple', 'kpi-rec-avg-integ') +
-      kpiCard('Avg Duration', rc.avgDuration || '—', '', 'amber', 'kpi-rec-avg-dur') +
+      kpiCard('Total Recordings', rc.total, '', 'blue', 'kpi-rec-total', 'f2f:recordings') +
+      kpiCard('Avg Total Score', score(rc.avgTotalScore), 'out of 100', 'indigo', 'kpi-rec-avg-total', 'f2f:recordings:sort=desc') +
+      kpiCard('Avg Tech Score', score(rc.avgTechScore), 'out of 100', 'cyan', 'kpi-rec-avg-tech', 'f2f:recordings:sort=tech') +
+      kpiCard('Avg Comm Score', score(rc.avgCommScore), 'out of 100', 'green', 'kpi-rec-avg-comm', 'f2f:recordings:sort=comm') +
+      kpiCard('Avg Integrity', score(rc.avgIntegrityScore), 'out of 100', 'purple', 'kpi-rec-avg-integ', 'f2f:recordings:sort=integ') +
+      kpiCard('Avg Duration', rc.avgDuration || '—', '', 'amber', 'kpi-rec-avg-dur', 'f2f:recordings:sort=dur') +
     '</div>';
 
     html += '<div class="kpi-two">' +
@@ -1903,10 +1961,10 @@
     var html = '';
 
     html += '<div class="kpi-cards">' +
-      kpiCard('Total Job Posts', j.totalJobs, '', 'blue', 'kpi-jb-total') +
-      kpiCard('Total Openings', j.totalOpenings, 'positions', 'green', 'kpi-jb-openings') +
-      kpiCard('Remote', j.remote, 'jobs', 'cyan', 'kpi-jb-remote') +
-      kpiCard('On-Site', j.onsite, 'jobs', 'amber', 'kpi-jb-onsite') +
+      kpiCard('Total Job Posts', j.totalJobs, '', 'blue', 'kpi-jb-total', 'jobs:all') +
+      kpiCard('Total Openings', j.totalOpenings, 'positions', 'green', 'kpi-jb-openings', 'jobs:open') +
+      kpiCard('Remote', j.remote, 'jobs', 'cyan', 'kpi-jb-remote', 'jobs:remote') +
+      kpiCard('On-Site', j.onsite, 'jobs', 'amber', 'kpi-jb-onsite', 'jobs:onsite') +
     '</div>';
 
     html += '<div class="kpi-two">' +
@@ -2001,13 +2059,17 @@
   function teamRows(d) {
     var stats = (d && d.recruiterStats) || [];
     var q = (state.teamQuery || '').trim().toLowerCase();
-    return stats.filter(function (r) {
+    var rows = stats.filter(function (r) {
       if (state.teamActiveOnly && !r.total) return false;
       if (state.teamAttr === 'credited' && !r.attributed) return false;
       if (state.teamAttr === 'uncredited' && r.attributed) return false;
       if (!q) return true;
       return (personName(r) + ' ' + (r.email || '')).toLowerCase().indexOf(q) !== -1;
     });
+    // Sorted by a card link (Org Shortlist Rate / Total Selected -> Selected, Total Scheduled -> Scheduled).
+    var sk = state.teamSort === 'selected' ? 'selected' : state.teamSort === 'scheduled' ? 'total' : '';
+    if (sk) rows = rows.slice().sort(function (a, b) { return (b[sk] || 0) - (a[sk] || 0); });
+    return rows;
   }
 
   /* CSV of exactly what the table is showing.
@@ -2178,8 +2240,8 @@
     }
 
     html += '<div style="overflow-x:auto;margin-top:14px"><table class="kpi-tbl">' +
-      '<thead><tr><th>#</th><th>Person</th><th>Scheduled</th><th>Invited</th><th>Completed</th>' +
-      '<th>Selected</th><th>Rejected</th><th>Awaiting outcome</th><th>Shortlist Rate</th>' +
+      '<thead><tr><th>#</th><th>Person</th><th>Scheduled' + (state.teamSort === 'scheduled' ? ' ▼' : '') + '</th><th>Invited</th><th>Completed</th>' +
+      '<th>Selected' + (state.teamSort === 'selected' ? ' ▼' : '') + '</th><th>Rejected</th><th>Awaiting outcome</th><th>Shortlist Rate</th>' +
       '<th>Avg Score</th><th>Last scheduled</th></tr></thead><tbody>';
 
     rows.forEach(function (r, i) {
@@ -2225,10 +2287,10 @@
     var people = stats.filter(function (r) { return r.attributed && r.total > 0; }).length;
     var orgRate = totalInterviews > 0 ? (totalSelected / totalInterviews * 100).toFixed(1) : '0.0';
     return '<div class="kpi-cards" style="margin-bottom:20px">' +
-      kpiCard('People Credited', people, '', 'blue') +
-      kpiCard('Org Shortlist Rate', orgRate + '%', '', 'green') +
-      kpiCard('Total Scheduled', totalInterviews, '', 'indigo') +
-      kpiCard('Total Selected', totalSelected, 'across team', 'green') +
+      kpiCard('People Credited', people, '', 'blue', null, 'team:') +
+      kpiCard('Org Shortlist Rate', orgRate + '%', '', 'green', null, 'team:selected') +
+      kpiCard('Total Scheduled', totalInterviews, '', 'indigo', null, 'team:scheduled') +
+      kpiCard('Total Selected', totalSelected, 'across team', 'green', null, 'team:selected') +
     '</div>';
   }
 
