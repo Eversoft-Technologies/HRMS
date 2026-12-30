@@ -198,6 +198,95 @@ class Dashboard(RegionBase):
         self.assertEqual(r_ad.json()['openPositions'], 4)
 
 
+class BenchSalesRecruiter(RegionBase):
+    """Bench Sales Recruiter: sees USA, India or both on the dashboard and both
+    regions' data, but is not a Super Admin."""
+    B = 'benchsales@test.local'
+
+    def setUp(self):
+        super().setUp()
+        perms_mod._CACHE.clear()
+        self.bench = as_user(self.B)
+
+    def test_role_has_dashboard_but_not_admin_powers(self):
+        u = AppUser.objects.get(email=self.B)
+        self.assertTrue(perms_mod._user_has_perm(u, 'dashboard.view'))
+        self.assertTrue(perms_mod._user_has_perm(u, 'recruitment.view'))
+        self.assertFalse(perms_mod._user_has_perm(u, 'rbac.manage'))
+        self.assertFalse(perms_mod._user_has_perm(u, 'payroll.manage'))
+        self.assertFalse(getattr(u, 'is_superadmin', False))
+        self.assertIsNone(regions.user_region(u))
+
+    def test_sees_both_regions_data(self):
+        j_us, j_in = self.job(self.us, 'Us Job'), self.job(self.ind, 'In Job', 'Pune')
+        self.assertEqual(self.ids(self.bench, '/api/jobs'), {j_us, j_in})
+        s_us, s_in = self.sub(self.us, 'Cand US'), self.sub(self.ind, 'Cand IN')
+        self.assertEqual(self.ids(self.bench, '/api/recruit/bench-submissions'), {s_us, s_in})
+
+    def test_dashboard_lists_every_recruiter_even_without_activity(self):
+        names = lambda q: {e['email'] for e in
+                           self.bench.get('/api/dashboard/stats' + q).json()['employees']}
+        roles = lambda *r: set(AppUser.objects.filter(role_ref__name__in=r, status='active')
+                               .values_list('email', flat=True))
+        self.assertEqual(names('?region=usa'), roles('Recruiter (USA)'))
+        self.assertEqual(names('?region=india'), roles('Recruiter (India)'))
+        self.assertEqual(names(''), roles('Recruiter (USA)', 'Recruiter (India)'))
+
+    def test_dashboard_toggle(self):
+        self.job(self.us, 'Us One'); self.job(self.us, 'Us Two'); self.job(self.ind, 'In One', 'Pune')
+        get = lambda q='': self.bench.get('/api/dashboard/stats' + q)
+        allr, us, ind = get(), get('?region=usa'), get('?region=india')
+        for r in (allr, us, ind):
+            self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(allr.json()['benchSales']['region'], 'all')
+        self.assertEqual(us.json()['benchSales']['region'], 'usa')
+        self.assertEqual(ind.json()['benchSales']['region'], 'india')
+        self.assertEqual(allr.json()['openPositions'], 3)
+        self.assertEqual(us.json()['openPositions'], 2)
+        self.assertEqual(ind.json()['openPositions'], 1)
+        # the regional views reuse the regional dashboards' extras
+        self.assertIn('usa', us.json()); self.assertNotIn('india', us.json())
+        self.assertIn('india', ind.json()); self.assertNotIn('usa', ind.json())
+        self.assertNotIn('usa', allr.json()); self.assertNotIn('india', allr.json())
+        # an unknown region value falls back to "all"
+        self.assertEqual(get('?region=mars').json()['benchSales']['region'], 'all')
+
+    def test_team_bar_narrows_lists_and_stamps_new_records(self):
+        j_us, j_in = self.job(self.us, 'Us Job'), self.job(self.ind, 'In Job', 'Pune')
+        usa, india = as_user(self.B), as_user(self.B)
+        usa.defaults['HTTP_X_HRMS_TEAM'] = 'usa'
+        india.defaults['HTTP_X_HRMS_TEAM'] = 'india'
+        self.assertEqual(self.ids(usa, '/api/jobs'), {j_us})
+        self.assertEqual(self.ids(india, '/api/jobs'), {j_in})
+        self.assertEqual(self.ids(self.bench, '/api/jobs'), {j_us, j_in})
+        # a new record is filed under the chosen team, so that team's recruiters see it
+        mine = self.job(india, 'Filed by bench lead', 'Pune')
+        self.assertEqual(JobPost.objects.get(pk=mine).region, 'india')
+        self.assertIn(mine, self.ids(self.ind, '/api/jobs'))
+        self.assertNotIn(mine, self.ids(self.us, '/api/jobs'))
+
+    def test_new_record_without_a_team_is_refused(self):
+        body = dict(title='No team', dept='Engineering', location='X', type='Full-time', salary='',
+                    openings=1, status='Active', priority='Normal', description='d', autoPost=False)
+        r = self.bench.post('/api/jobs', body, format='json')
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn('USA or India', r.json()['message'])
+        self.assertEqual(self.bench.post('/api/jobs', dict(body, region='usa'), format='json').status_code, 201)
+
+    def test_team_header_is_ignored_for_everyone_else(self):
+        self.job(self.us, 'Us Job'); self.job(self.ind, 'In Job', 'Pune')
+        for who, expect in ((self.us, 1), (self.ind, 1), (self.admin, 2)):
+            who.defaults['HTTP_X_HRMS_TEAM'] = 'india' if who is self.us else 'usa'
+            self.assertEqual(len(who.get('/api/jobs').json()), expect)
+
+    def test_other_roles_ignore_region_param_and_get_no_bench_block(self):
+        r = self.admin.get('/api/dashboard/stats?region=usa')
+        self.assertNotIn('benchSales', r.json())
+        r = self.us.get('/api/dashboard/stats?region=india')
+        self.assertNotIn('benchSales', r.json())
+        self.assertIn('usa', r.json()); self.assertNotIn('india', r.json())
+
+
 def regions_all_us():
     import re
     src = open(importlib.import_module('api.migrations.0114_region_isolation').__file__).read()

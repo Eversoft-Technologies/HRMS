@@ -29,13 +29,39 @@ def viewer_region(request):
     return user_region(user)
 
 
+BENCH_SALES_ROLE = 'Bench Sales Recruiter'
+TEAM_HEADER = 'HTTP_X_HRMS_TEAM'
+
+
+def _is_bench_sales(request):
+    from .permissions import _get_caller
+    _email, user = _get_caller(request)
+    ref = getattr(user, 'role_ref', None) if user else None
+    return bool(ref and ref.name == BENCH_SALES_ROLE and not getattr(user, 'is_superadmin', False))
+
+
+def team_lens(request):
+    """'usa' / 'india' when a Bench Sales Recruiter has picked one team in the
+    team bar (sent as the X-Hrms-Team header), else None.
+
+    That role runs both regional teams, so it is not tied to one region the way a
+    regional recruiter is: it reads both, and may narrow what it looks at, and
+    what new records are filed under, to one team. Any other caller is ignored,
+    so the header can never be used to change what a regional recruiter sees.
+    """
+    v = str(request.META.get(TEAM_HEADER) or '').strip().lower()
+    if v in VALID and _is_bench_sales(request):
+        return v
+    return None
+
+
 def scope(qs, request, field='region'):
     """Restrict a queryset to the caller's region (no-op for unrestricted roles).
 
     ``field`` is the lookup that holds the region, e.g. 'job__region' for rows
     that belong to a job and inherit its region.
     """
-    r = viewer_region(request)
+    r = viewer_region(request) or team_lens(request)
     return qs.filter(**{field: r}) if r else qs
 
 
@@ -77,5 +103,14 @@ def stamp_region(request, body=None):
     r = viewer_region(request)
     if r:
         return r
+    if _is_bench_sales(request):
+        # Runs both teams, so a new record must say which team it belongs to
+        # (the team bar sends it); otherwise neither team would ever see it.
+        asked = team_lens(request) or str((body or {}).get('region') or '').strip().lower()
+        if asked not in VALID:
+            from rest_framework.exceptions import ValidationError
+            msg = 'Choose USA or India in the team bar before adding a new record.'
+            raise ValidationError({'message': msg, 'error': msg, 'region': msg})
+        return asked
     asked = str((body or {}).get('region') or '').strip().lower()
     return asked if asked in VALID else ''

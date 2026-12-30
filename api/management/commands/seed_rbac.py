@@ -182,6 +182,7 @@ class Command(BaseCommand):
                 {'name': 'Payroll Admin', 'desc': 'Complete payroll information for onboarding candidates'},
                 {'name': 'Recruiter (India)', 'desc': 'Create and edit onboarding candidates (India)'},
                 {'name': 'Recruiter (USA)', 'desc': 'Create and edit onboarding candidates (USA)'},
+                {'name': 'Bench Sales Recruiter', 'desc': 'Runs the USA and India recruiter teams: combined and per-region dashboards'},
             ]
             roles = {}
             for r_info in roles_data:
@@ -233,6 +234,12 @@ class Command(BaseCommand):
                     'recruitment.view', 'recruitment.create', 'recruitment.edit',
                     'recruitment.kpi.view_own', 'settings.view',
                     'onboarding.view', 'onboarding.create', 'onboarding.edit',
+                ],
+                'Bench Sales Recruiter': [
+                    'dashboard.view', 'recruitment.view', 'recruitment.create', 'recruitment.edit',
+                    'recruitment.kpi.view_own', 'recruitment.kpi.view_org', 'settings.view',
+                    'recruitment.delete', 'offer.manage',
+                    'onboarding.view', 'onboarding.create', 'onboarding.edit', 'employee.view',
                 ],
                 'Manager': [
                     'employee.view', 'submission.view_all', 'task.edit', 'task.delete',
