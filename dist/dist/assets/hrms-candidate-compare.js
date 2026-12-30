@@ -635,6 +635,27 @@
       R + ' .cc-table tbody tr.cc-row-active td:first-child{box-shadow:inset 3px 0 0 var(--accent,#38bdf8);}',
       /* candidate cell */
       R + ' .cc-table td.cc-name{min-width:300px;}',
+      /* Desktop: tighter cells so more of the grid fits without sideways scrolling (the page's table used to run
+         ~350px past its card at 1440, cutting off Source/Format/Actions). */
+      '@media (min-width: 769px){' +
+        R + ' .cc-table td.cc-name{min-width:170px;}' +
+        R + ' .cc-nm,' + R + ' .cc-fn{max-width:100px;}' +
+        R + ' .cc-table td{padding:9px 5px;}' +
+        R + ' .cc-table th{padding:10px 5px;letter-spacing:.2px;}' +
+        R + ' .cc-table th:first-child,' + R + ' .cc-table td:first-child{padding-left:10px;}' +
+        R + ' .cc-table th:last-child,' + R + ' .cc-table td:last-child{padding-right:10px;}' +
+        R + ' .cc-bar-t{width:30px;min-width:30px;}' +
+        R + ' .cc-barn{margin-left:3px;}' +
+        R + ' .cc-cand-actions{padding-left:4px;gap:3px;}' +
+        R + ' .cc-table td.cc-actions .cc-btn{margin-left:3px;}' +
+        R + ' .cc-table td .cc-btn.cc-sm{padding:4px 6px;font-size:10.5px;gap:3px;}' +
+        R + ' .cc-table th{font-size:10px;}' +
+        R + ' .cc-th{gap:3px;}' +
+        R + ' .cc-th .cc-arrow{margin-left:1px;}' +
+        R + ' .cc-funnel{padding:2px 3px;font-size:10px;}' +
+        R + ' .cc-table td:nth-child(3){max-width:130px;overflow:hidden;text-overflow:ellipsis;}' +
+        R + ' .cc-table td.cc-name{padding-right:4px;}' +
+      '}',
       R + ' .cc-cand{display:flex;align-items:center;gap:8px;width:100%;min-width:0;}',
       R + ' .cc-cand-names{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;}',
       R + ' .cc-nm{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}',
@@ -819,6 +840,10 @@
       '.stat-card[data-rs-go]:focus-visible{outline:2px solid var(--accent,#4f8ef7);outline-offset:2px;}',
       '@keyframes cc-focus{0%,60%{box-shadow:0 0 0 3px var(--accent,#4f8ef7)}100%{box-shadow:0 0 0 0 transparent}}',
       '.cc-focus{animation:cc-focus 2.4s ease-out 1;}',
+      /* The page pads this block 104px at the bottom (hrms-pager.css) so the floating assistant button clears the pager.
+         Outlining the block itself would box that empty padding too, so on desktop the outline is drawn on a
+         overlay that stops where the content ends. */
+      '@media screen and (min-width: 769px){#hrms-cc-root{position:relative;}#hrms-cc-root.cc-focus{animation:none;}#hrms-cc-root.cc-focus::after{content:"";position:absolute;left:0;right:0;top:0;bottom:104px;border-radius:10px;pointer-events:none;animation:cc-focus 2.4s ease-out 1;}}',
       '#hrms-cc-root tr.cc-row-flash td{background:rgba(56,189,248,.22)!important;transition:background 1.2s ease;}',
       '.cc-quick-job-pill.active{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff;font-weight:700;}',
       '.cc-quick-job-pill.closed:not(.active){color:var(--danger,#ef4444);border-color:rgba(239,68,68,.4);}',
@@ -2776,6 +2801,11 @@
   var RS_CARD = { 'resumes scored': 'all', 'avg match score': 'sort-score', 'top candidate': 'top', 'jds parsed': 'jd' };
   var RS_KINDS = { 'all': 1, 'sort-score': 1, 'top': 1, 'jd': 1, 'min75': 1 };
   var pendingRs = '', appliedRsHash = '';
+  // A reload keeps the page at the top: drop a leftover #rs-* hash instead of scrolling down to the table.
+  try {
+    var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    if (nav && nav.type === 'reload' && /^#rs-/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
+  } catch (_) {}
 
   function tagStatCards() {
     var cards = document.querySelectorAll('.content .stat-grid .stat-card');
@@ -2840,8 +2870,9 @@
     if (e.type === 'keydown') { if ((e.key !== 'Enter' && e.key !== ' ') || e.target !== c) return; }
     e.preventDefault();
     var kind = c.getAttribute('data-rs-go');
-    try { history.replaceState(history.state, '', location.pathname + location.search + '#rs-' + kind); } catch (_) {}
-    appliedRsHash = '#rs-' + kind;
+    // The card click no longer writes #rs-* into the URL, so a reload stays at the top of the page.
+    try { if (/^#rs-/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search); } catch (_) {}
+    appliedRsHash = '';
     pendingRs = kind;
     runPendingRs();
   }
