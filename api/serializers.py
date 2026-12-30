@@ -398,6 +398,18 @@ class InterviewLinkSerializer(serializers.ModelSerializer):
             'initials': {'required': False, 'allow_blank': True},
         }
 
+    def validate_link(self, value):
+        """The meeting URL typed by the recruiter. It becomes a link on the
+        public /interview-access page, so only a plain web address is accepted."""
+        value = (value or '').strip()
+        if not value:
+            return None
+        if self.instance is not None and value == (self.instance.link or '').strip():
+            return value                     # unchanged legacy value
+        if not re.match(r'^https?://[^\s"\'<>\\]+$', value, re.IGNORECASE):
+            raise serializers.ValidationError('Paste the full meeting link, starting with https://')
+        return value
+
     def to_representation(self, instance):
         return {
             'id': instance.id,

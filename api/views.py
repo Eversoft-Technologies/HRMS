@@ -106,6 +106,7 @@ from .serializers import (
     PermissionSerializer,
     RoleSerializer,
     InterviewLinkSerializer,
+    InterviewTypeField,
     InterviewRecordingSerializer,
     JobPostSerializer,
     LeaveRequestSerializer,
@@ -551,22 +552,51 @@ def _auto_post_job(job_payload, user_email=None, message=None, request=None):
 # ---------------------------------------------------------------------------
 # Interviews
 # ---------------------------------------------------------------------------
-# Default duration (hours) from creation time before interview link expires
+# How long (hours) an interview link stays valid after the scheduled start
+# time, and the minimum it stays valid after it was issued.
 INTERVIEW_LINK_EXPIRY_HOURS = 24
+
+
+def _interview_start(date_str, time_str):
+    """The scheduled start as a datetime, or None when the date is not readable.
+
+    Both columns are free text. A readable date with an unreadable time counts
+    as the end of that day, so the link never dies before the interview.
+    """
+    try:
+        day = datetime.strptime(str(date_str or '').strip()[:10], '%Y-%m-%d')
+    except ValueError:
+        return None
+    raw = str(time_str or '').strip().upper()
+    for fmt in ('%H:%M', '%H:%M:%S', '%I:%M %p', '%I:%M%p', '%I %p'):
+        try:
+            t = datetime.strptime(raw, fmt)
+        except ValueError:
+            continue
+        return day.replace(hour=t.hour, minute=t.minute, second=t.second)
+    return day.replace(hour=23, minute=59)
+
+
+def _interview_link_expiry(date_str, time_str):
+    """24 hours after the scheduled start, and never less than 24 hours from now."""
+    window = timedelta(hours=INTERVIEW_LINK_EXPIRY_HOURS)
+    soonest = local_now() + window
+    start = _interview_start(date_str, time_str)
+    try:
+        return max(soonest, start + window) if start else soonest
+    except OverflowError:
+        return soonest
 
 
 def _generate_interview_tokens(interview_date_str, interview_time_str):
     """Generate unique candidate + recruiter access tokens and compute expiry.
 
-    The link stays valid for 24 hours from creation (now), ensuring candidates
-    can access it anytime within that window.
+    See _interview_link_expiry: the link must still work at the interview.
     """
     candidate_token = secrets.token_urlsafe(32)
     recruiter_token = secrets.token_urlsafe(32)
 
-    # Expiry is 24 hours from now, so links don't expire prematurely
-    # regardless of when the interview is scheduled.
-    expiry = local_now() + timedelta(hours=INTERVIEW_LINK_EXPIRY_HOURS)
+    expiry = _interview_link_expiry(interview_date_str, interview_time_str)
 
     return candidate_token, recruiter_token, expiry
 
@@ -612,9 +642,8 @@ def _send_interview_invitation(obj, origin, sender_email=None):
     candidate_url = f'{origin}/interview-access?token={obj.candidate_token}'
 
     when = ' at '.join(p for p in (obj.interview_date, obj.interview_time) if p) or 'To be confirmed'
-    types = obj.interview_type
-    if isinstance(types, (list, tuple)):
-        types = ', '.join(str(t) for t in types)
+    # Stored as a JSON list in a text column ('["Technical"]').
+    types = ', '.join(str(t) for t in InterviewTypeField().to_representation(obj.interview_type))
 
     html = mailer.render_branded(
         greeting=obj.name,
@@ -638,7 +667,8 @@ def _send_interview_invitation(obj, origin, sender_email=None):
         ),
         footer=(
             'Please ensure you join the meeting at least <strong>5 minutes early</strong>. '
-            'This link is valid for 24 hours and can only be used once. Should you need to '
+            'This link works until 24 hours after the scheduled interview time and can only be '
+            'used for one interview. Should you need to '
             'reschedule or have any questions, please contact your recruiter.'
         ),
         logo_url=f'{origin}/logo.jpg',
@@ -647,7 +677,8 @@ def _send_interview_invitation(obj, origin, sender_email=None):
         f'Hi {obj.name},\n\nYour interview for {obj.role} is scheduled on '
         f'{obj.interview_date} at {obj.interview_time}.\n\n'
         f'Join here: {candidate_url}\n\n'
-        f'This link expires in 24 hours and can only be used once. '
+        f'This link works until 24 hours after the scheduled interview time and can only be '
+        f'used for one interview. '
         f'If you cannot join by then, contact your recruiter for a new link.'
     )
     return mailer.send_email(
@@ -731,11 +762,16 @@ def interview_detail(request, pk):
     obj = regions.scope(InterviewLink.objects.filter(pk=pk), request).first()
     if not obj:
         return err('Interview not found', 404)
+    before = (obj.interview_date, obj.interview_time)
     serializer = InterviewLinkSerializer(obj, data=request.data, partial=True)
     if not serializer.is_valid():
         return serializer_err(serializer)
-    serializer.save()
-    return Response(serializer.data)
+    obj = serializer.save()
+    if (obj.interview_date, obj.interview_time) != before:
+        # Rescheduled: the link the candidate already has must reach the new time.
+        obj.link_expires_at = _interview_link_expiry(obj.interview_date, obj.interview_time)
+        obj.save(update_fields=['link_expires_at'])
+    return Response(InterviewLinkSerializer(obj).data)
 
 
 @api_view(['POST'])

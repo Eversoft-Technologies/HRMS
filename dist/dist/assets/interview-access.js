@@ -61,9 +61,17 @@
   // We rebuild the same URL the console does, including the &qid= question set,
   // so both invite routes land the candidate in the identical session.
   // -------------------------------------------------------------------------
+  /* The recruiter typed this URL; only a plain web address may become a link. */
+  function safeMeetingUrl(link) {
+    var l = String(link || '').trim();
+    return /^https?:\/\/[^\s"'<>\\]+$/i.test(l) ? l : '';
+  }
+
   function isAiInterview(data) {
     var platform = String(data.platform || '');
     if (/\bai\b/i.test(platform)) return true;
+    // A Teams/Zoom/Meet interview whose link the recruiter has not added yet.
+    if (/teams|zoom|meet/i.test(platform)) return false;
     // Fall back to the stored question list: a row carrying interview questions
     // but no meeting URL can only be an AI session.
     return !data.link && Array.isArray(data.interviewQuestions) && data.interviewQuestions.length > 0;
@@ -134,6 +142,7 @@
 
         if (data.valid) {
           // Valid token — redirect to interview platform or show success
+          var meetingUrl = safeMeetingUrl(data.link);
           titleEl.textContent = 'Access Granted!';
           msgEl.innerHTML = [
             'Welcome, <strong>', data.name || 'Candidate', '</strong>.<br>',
@@ -146,9 +155,9 @@
             iconEl.innerHTML = '<svg width="26" height="26" fill="none" stroke="#fff" stroke-width="2.5" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
           }
 
-          if (actionsEl && data.link) {
+          if (actionsEl && meetingUrl) {
             actionsEl.innerHTML = [
-              '<a href="', data.link, '" target="_blank" rel="noopener noreferrer" ',
+              '<a href="', meetingUrl, '" target="_blank" rel="noopener noreferrer" ',
               'style="display:inline-block;background:linear-gradient(135deg,#4f8ef7,#a855f7);',
               'color:#fff;font-size:15px;font-weight:700;text-decoration:none;',
               'padding:14px 36px;border-radius:12px;margin-top:8px;">',
@@ -166,7 +175,7 @@
               countdown--;
               if (countdown <= 0) {
                 clearInterval(timer);
-                window.location.href = data.link;
+                window.location.href = meetingUrl;
               } else {
                 note.textContent = 'Redirecting in ' + countdown + 's…';
               }
@@ -187,7 +196,7 @@
               ].join('');
             });
           } else if (actionsEl) {
-            actionsEl.innerHTML = '<p style="font-size:13px;color:#64748b;margin:8px 0 0;">Your recruiter will share the meeting link shortly.</p>';
+            actionsEl.innerHTML = '<p style="font-size:13px;color:#64748b;margin:8px 0 0;">The meeting link has not been added yet. Please open this page again closer to your interview time.</p>';
           }
 
         } else {
