@@ -8461,7 +8461,7 @@ def submission_detail(request, pk):
 
 # --- Bench Submissions (Recruit > Bench Sales > Bench Submissions) ---------
 def _bench_submission_scope(request, queryset):
-    """Keep recruiter submissions private to their creator; HR and admins see all."""
+    """Keep recruiter submissions private to their creator; HR, admins and the Bench Sales Recruiter (who runs both teams) see all."""
     from .permissions import _is_super_admin
 
     _, caller_email, user = check_perm(request, 'recruitment.view')
@@ -8470,7 +8470,7 @@ def _bench_submission_scope(request, queryset):
     legacy_role = (getattr(user, 'role', '') or '').strip().lower()
     can_view_all = (
         _is_super_admin(user)
-        or role_name in {'hr', 'hr manager'}
+        or role_name in {'hr', 'hr manager', 'bench sales recruiter'}
         or (not getattr(user, 'role_ref_id', None) and legacy_role == 'hr')
     )
     if not can_view_all:
@@ -9532,6 +9532,9 @@ def directory_search(request):
 # open the Dashboard route at all.
 USA_RECRUITER_ROLE = 'Recruiter (USA)'
 INDIA_RECRUITER_ROLE = 'Recruiter (India)'
+# Runs both regional recruiter teams: sees each team's dashboard (or both combined)
+# and, not being a regional recruiter, both regions' data. Not a Super Admin.
+BENCH_SALES_ROLE = 'Bench Sales Recruiter'
 USA_PAY_FREQUENCY = 'Monthly'   # Weekly | Biweekly | Semimonthly | Monthly
 
 
@@ -9555,7 +9558,8 @@ def _region_scope_emails(role_name):
     of its own role that have actually done something. India and USA never see
     each other's data, and a fresh team starts at zero everywhere.
     """
-    usa = list(AppUser.objects.filter(role_ref__name=role_name).values_list('email', flat=True))
+    names = (role_name,) if isinstance(role_name, str) else tuple(role_name)
+    usa = list(AppUser.objects.filter(role_ref__name__in=names).values_list('email', flat=True))
     if not usa:
         return []
     seen = set()
@@ -9813,10 +9817,23 @@ def dashboard_stats(request):
     # Recruiter (USA) / (India): count only that region's own records (see _region_scope_emails).
     _pre_email, _pre_caller = _get_caller(request)
     usa_scope = None
-    _region_role = (_pre_caller.role_ref.name if _pre_caller and _pre_caller.role_ref_id
-                    and _pre_caller.role_ref.name in (USA_RECRUITER_ROLE, INDIA_RECRUITER_ROLE) else None)
+    _caller_role = _pre_caller.role_ref.name if _pre_caller and _pre_caller.role_ref_id else None
+    _region_role = _caller_role if _caller_role in (USA_RECRUITER_ROLE, INDIA_RECRUITER_ROLE) else None
+    # Bench Sales Recruiter: ?region=usa|india shows that team exactly as its own
+    # recruiters see it; anything else ("all") is both teams combined.
+    bench_region = None
+    if _caller_role == BENCH_SALES_ROLE:
+        bench_region = str(request.query_params.get('region') or regions.team_lens(request) or '').strip().lower()
+        if bench_region not in ('usa', 'india'):
+            bench_region = 'all'
+        _region_role = {'usa': (USA_RECRUITER_ROLE,), 'india': (INDIA_RECRUITER_ROLE,),
+                        'all': (USA_RECRUITER_ROLE, INDIA_RECRUITER_ROLE)}[bench_region]
     if _region_role:
-        S = _region_scope_emails(_region_role)
+        if bench_region:   # they run the teams, so list every recruiter, not only those with activity
+            S = list(AppUser.objects.filter(role_ref__name__in=_region_role, status='active')
+                     .values_list('email', flat=True))
+        else:
+            S = _region_scope_emails(_region_role)
         usa_scope = S
         total_users = len(S)
         active_users = AppUser.objects.filter(email__in=S, status='active').count()
@@ -9829,6 +9846,9 @@ def dashboard_stats(request):
             email__in=S, status='Approved', from_date__lte=today, to_date__gte=today).count()
         base_headcount = active_users
         att_rate = round((present_count / base_headcount) * 100, 1) if base_headcount else 0.0
+        if bench_region:   # job posts carry a region; this role may see both
+            active_jobs_qs = (active_jobs_qs.filter(region=bench_region) if bench_region != 'all'
+                              else active_jobs_qs.filter(region__in=regions.VALID))
         active_jobs_count = active_jobs_qs.count()
         total_openings = active_jobs_qs.aggregate(s=Sum('openings'))['s'] or active_jobs_count
         payroll_value = EmployeeCompensation.objects.filter(
@@ -9844,7 +9864,7 @@ def dashboard_stats(request):
             {'label': _pl(pending_wfh, 'WFH request'), 'color': 'purple', 'path': '/employees/checkin#hrms-att-wfh', 'count': pending_wfh},
             {'label': _pl(pending_corrections, 'attendance correction'), 'color': 'orange', 'path': '/employees/checkin?regularizations=1#hrms-att-regz', 'count': pending_corrections},
             {'label': _pl(pending_submissions, 'work deliverable'), 'color': 'green', 'path': '/employees/submissions#submission-queue', 'count': pending_submissions},
-            {'label': _pl(0, 'active job post'), 'color': 'cyan', 'path': '/recruit/job-board#active-jobs', 'count': 0},
+            {'label': _pl(active_jobs_count, 'active job post'), 'color': 'cyan', 'path': '/recruit/job-board#active-jobs', 'count': active_jobs_count},
         ]
         months_trend = []
         for i in range(5, -1, -1):
@@ -9882,10 +9902,15 @@ def dashboard_stats(request):
     usa_extras = None
     _caller_email, _caller = _get_caller(request)
     india_view = None
-    if _caller and _caller.role_ref_id and _caller.role_ref.name == USA_RECRUITER_ROLE:
+    _view_role = (_caller.role_ref.name if _caller and _caller.role_ref_id else None)
+    if bench_region == 'usa':
+        _view_role = USA_RECRUITER_ROLE
+    elif bench_region == 'india':
+        _view_role = INDIA_RECRUITER_ROLE
+    if _view_role == USA_RECRUITER_ROLE:
         usa_extras = _usa_dashboard_extras(
             _caller_email, today, now, payroll_value, on_leave_today, wfh_count, scope=usa_scope)
-    elif _caller and _caller.role_ref_id and _caller.role_ref.name == INDIA_RECRUITER_ROLE:
+    elif _view_role == INDIA_RECRUITER_ROLE:
         india_view = {'email': _caller_email}
 
     payload = Response({
@@ -9919,6 +9944,8 @@ def dashboard_stats(request):
         payload.data['usa'] = usa_extras
     if india_view is not None:
         payload.data['india'] = india_view
+    if bench_region:
+        payload.data['benchSales'] = {'email': _caller_email, 'region': bench_region}
     return payload
 
 

@@ -16,6 +16,7 @@ PASSWORD = 'Recruit@123'
 RECRUITERS = [
     {'full_name': 'US Recruiter (Test)',    'email': 'usrecruiter@test.local',    'initials': 'UR', 'role_name': 'Recruiter (USA)'},
     {'full_name': 'India Recruiter (Test)', 'email': 'indiarecruiter@test.local', 'initials': 'IR', 'role_name': 'Recruiter (India)'},
+    {'full_name': 'Bench Sales Recruiter (Test)', 'email': 'benchsales@test.local', 'initials': 'BS', 'role_name': 'Bench Sales Recruiter'},
 ]
 
 
@@ -35,7 +36,7 @@ RECRUITER_PERMS = [
 
 
 class Command(BaseCommand):
-    help = 'Create/refresh dummy US and India recruiter test accounts.'
+    help = 'Create/refresh dummy US, India and Bench Sales recruiter test accounts.'
 
     def handle(self, *args, **opts):
         for r in RECRUITERS:
@@ -75,7 +76,7 @@ class Command(BaseCommand):
                 f"  {verb}: {r['email']}  ->  {r['role_name']}"))
 
         self.stdout.write('')
-        self.stdout.write(self.style.SUCCESS(f"  Password for BOTH accounts: {PASSWORD}"))
+        self.stdout.write(self.style.SUCCESS(f"  Password for ALL accounts: {PASSWORD}"))
         self.stdout.write(
             "  Sign in at /login with the email + password. The 6-digit OTP is\n"
             "  printed to the runserver console (DEBUG mode) as: [HRMS DEV OTP] ...")
