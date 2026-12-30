@@ -2202,7 +2202,6 @@
         (val ? ' data-val="' + val + '"' : '') + ' aria-pressed="' + on + '" title="' + esc(tip) + '">' + inner + '</button>';
     }
     var tiles = '<div class="gh-ins-tiles">' +
-<<<<<<< Updated upstream
       pillTile('all', '', 'All', 'Total items<b>' + total + '</b><span class="gh-stat-sub">' + open + ' open · ' + c.done + ' closed</span>') +
       pillTile('stage', 'inprogress', 'In Progress', 'In Progress<b class="gh-tone-yellow">' + c.inprogress + ' <small>' + activePct + '%</small></b><span class="gh-bar"><i style="width:' + activePct + '%;background:var(--gh-yellow)"></i></span>') +
       pillTile('stage', 'review', 'In Review', 'In Review<b class="gh-tone-blue">' + c.review + '</b><span class="gh-stat-sub">' + c.todo + ' waiting in To Do</span>') +
@@ -2212,14 +2211,6 @@
         ? '<button type="button" class="gh-stat gh-stat-btn gh-stat-burn' + (S.insBurn ? ' is-active' : '') + '" data-act="insburn" aria-pressed="' + !!S.insBurn + '" aria-label="Velocity, last ' + days + ' days: ' + bu.opened + ' opened, ' + bu.closed + ' closed. Show in the Burn-up chart" title="' + bu.opened + ' opened and ' + bu.closed + ' closed in the last ' + days + ' days. Show in the Burn-up chart">' +
           'Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b><span class="gh-stat-sub gh-stat-go">View in Burn-up ' + svg(P.graph, 11) + '</span></button>'
         : '<div class="gh-stat">Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b></div>') +
-=======
-      '<button type="button" class="gh-stat gh-stat-btn" data-act="instile" data-kind="all" data-hl="var(--gh-accent)" title="Show all items">Total items<b>' + total + '</b><span class="gh-stat-sub">' + open + ' open · ' + c.done + ' closed</span></button>' +
-      '<button type="button" class="gh-stat gh-stat-btn" data-act="instile" data-kind="stage" data-val="inprogress" data-hl="var(--gh-yellow)" title="Filter In Progress items">In Progress<b class="gh-tone-yellow">' + c.inprogress + ' <small>' + activePct + '%</small></b><div class="gh-bar"><i style="width:' + activePct + '%;background:var(--gh-yellow)"></i></div></button>' +
-      '<button type="button" class="gh-stat gh-stat-btn" data-act="instile" data-kind="stage" data-val="review" data-hl="var(--gh-blue)" title="Filter In Review items">In Review<b class="gh-tone-blue">' + c.review + '</b><span class="gh-stat-sub">' + c.todo + ' waiting in To Do</span></button>' +
-      '<button type="button" class="gh-stat gh-stat-btn" data-act="instile" data-kind="stage" data-val="done" data-hl="var(--gh-green)" title="Filter Done items">Completed<b>' + c.done + ' <small>' + pct + '%</small></b><div class="gh-bar"><i style="width:' + pct + '%"></i></div></button>' +
-      '<button type="button" class="gh-stat gh-stat-btn" data-act="inspill" data-kind="due" data-val="overdue" title="Filter overdue items in Insights">Overdue<b' + (due.overdue ? ' class="gh-tone-red"' : '') + '>' + due.overdue + '</b><span class="gh-stat-sub">' + due.week + ' due in 7d</span></button>' +
-      '<button type="button" class="gh-stat gh-stat-btn" data-act="instile" data-kind="burn" data-hl="var(--gh-purple)" title="Show the Burn-up chart">Velocity · ' + days + 'd<b>+' + bu.opened + ' <small>/ ' + bu.closed + ' closed</small></b></button>' +
->>>>>>> Stashed changes
       (S.f.project ? (b ? '<div class="gh-stat">Hours logged / allocated<b>' + esc(b.spentHours) + ' / ' + esc(b.allocatedHours) + '</b><div class="gh-bar"><i style="width:' + Math.min(100, b.burnRatePercent || 0) + '%"></i></div></div>'
                         : '<div class="gh-stat">Hours<b class="gh-muted">…</b></div>') : '') +
       '</div>';
@@ -2290,11 +2281,6 @@
         (ae.getAttribute('data-val') ? '[data-val="' + cssq(ae.getAttribute('data-val')) + '"]' : '') : '';
       box.__html = html;
       box.innerHTML = html;
-      // keep a tile's highlight on its (re-built) target, unless another highlight replaced it
-      if (S.insHL && window.HRMSHighlight && !window.HRMSHighlight.current()) {
-        var hlEl = box.querySelector(S.insHL.sel);
-        if (hlEl) window.HRMSHighlight.apply(hlEl, S.insHL.color, { scroll: false });
-      }
       if (insAttr) {
         var inp = box.querySelector('[data-ins="' + cssq(insAttr) + '"]');
         if (inp) {
@@ -5822,16 +5808,6 @@
           else if (kind === 'stage') S.ins.stage = (S.ins.stage === val ? '' : val);
           else if (kind === 'due') S.ins.due = (S.ins.due === val ? '' : val);
           renderInsight();
-          return;
-        case 'instile':   // Insights KPI tile: set the matching filter pill, then scroll to it (or to the Burn-up chart)
-          var tk = a.getAttribute('data-kind');
-          if (tk === 'all') { S.ins.stage = ''; S.ins.due = ''; }
-          else if (tk === 'stage') { S.ins.stage = a.getAttribute('data-val') || ''; S.ins.due = ''; }
-          S.insHL = { sel: tk === 'burn' ? '[aria-label="Burn-up"]' : '.gh-ins-chips', color: a.getAttribute('data-hl') };
-          if (tk !== 'burn') renderInsight();
-          var tgt = S.refs.insight && S.refs.insight.querySelector(S.insHL.sel);
-          if (tgt && window.HRMSHighlight) window.HRMSHighlight.apply(tgt, S.insHL.color);   // tile colour on the target box
-          else if (tgt) try { tgt.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { tgt.scrollIntoView(); }
           return;
         case 'clearq': S.refs.q.value = ''; setFilter({ q: '' }); S.refs.q.focus(); return;
         case 'clearall': S.refs.q.value = ''; setFilter({ q: '', state: 'all', team: '', project: '' }, { push: true }); return;

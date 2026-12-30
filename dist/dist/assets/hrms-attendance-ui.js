@@ -659,31 +659,12 @@
     controls.className = 'hram-ta-controls';
     var body = document.createElement('div');
     var search = '', statusFilter = 'all', rows = [], loaded = false, page = 0, userSize = 0;
-    var team = [];   // /api/attendance/team snapshot: the same source as the KPI cards above
     body.className = 'hram-ta-body';
 
-    /* 'p:*' filters (set by the KPI cards) follow the cards' own classification of
-       the live team snapshot; everyone matching is listed, with their attendance
-       row when they have one today. */
-    function presenceRows() {
-      var want = statusFilter.slice(2), byEmail = {};
-      rows.forEach(function (r) { byEmail[String(r.email || '').toLowerCase()] = r; });
-      return team.filter(function (t) {
-        var c = presCat(t.status);
-        return want === 'present' ? t.status !== 'Absent' : c === want;
-      }).map(function (t) {
-        return byEmail[String(t.email || '').toLowerCase()] || {
-          employee: t.name, email: t.email, date: todayStr(),
-          status: presCat(t.status) === 'absent' ? 'absent' : (t.status === 'On Leave' ? 'leave' : 'present')
-        };
-      });
-    }
-
     function filtered() {
-      var live = statusFilter.indexOf('p:') === 0;
-      return (live ? presenceRows() : rows).filter(function (r) {
-        if (!live && statusFilter === 'working' && !isPresentOrLate(r, true)) return false;
-        if (!live && statusFilter !== 'all' && statusFilter !== 'working' && effStatus(r) !== statusFilter) return false;
+      return rows.filter(function (r) {
+        if (statusFilter === 'working' && !isPresentOrLate(r, true)) return false;
+        if (statusFilter !== 'all' && statusFilter !== 'working' && effStatus(r) !== statusFilter) return false;
         if (search) {
           var q = search.toLowerCase();
           var hay = [r.employee, r.email, r.status, statusLabel(r, true)].filter(Boolean).join(' ').toLowerCase();
@@ -753,37 +734,19 @@
         '<option value="pending">Not checked in</option>' +
         '<option value="leave">Leave</option>' +
         '<option value="absent">Absent</option>' +
-        '<optgroup label="Live presence">' +
-          '<option value="p:present">Present today</option>' +
-          '<option value="p:absent">Absent today</option>' +
-          '<option value="p:office">In Office</option>' +
-          '<option value="p:remote">Remote</option>' +
-          '<option value="p:break">On Break</option>' +
-        '</optgroup>' +
       '</select>';
     controls.querySelector('.hram-ta-search').addEventListener('input', function (e) { search = e.target.value; page = 0; renderBody(); });
     controls.querySelector('.hram-ta-status').addEventListener('change', function (e) { statusFilter = e.target.value; page = 0; renderBody(); });
 
-    function loadTeam() {
-      var p = window.__hrmsTeamRows ? window.__hrmsTeamRows('soft') : api('/api/attendance/team');
-      return Promise.resolve(p).then(function (t) { if (Array.isArray(t)) team = t; }).catch(function () {});
-    }
     function load() {
-      Promise.all([api('/api/attendance?date=' + todayStr()), loadTeam()]).then(function (res) {
-        rows = Array.isArray(res[0]) ? res[0] : [];
+      api('/api/attendance?date=' + todayStr()).then(function (data) {
+        rows = Array.isArray(data) ? data : [];
         loaded = true; renderBody();
       }).catch(function (e) { console.error('[hrms-attendance-ui]', e); rows = []; loaded = true; renderBody(); });
     }
-    function setStatus(v) {
-      var sel = controls.querySelector('.hram-ta-status');
-      statusFilter = v; page = 0;
-      if (sel) sel.value = v;
-      renderBody();
-      if (v.indexOf('p:') === 0) loadTeam().then(renderBody);   // fresh counts, matching the card just clicked
-    }
 
     renderBody(); load();
-    return { controls: controls, body: body, setStatus: setStatus };
+    return { controls: controls, body: body };
   }
 
   function enhanceTodaysAttendance() {
@@ -814,62 +777,10 @@
     title.appendChild(widget.controls);
     var host = document.createElement('div');
     host.id = 'hram-today-attn';
-    host.__taSet = widget.setStatus;
     host.appendChild(widget.body);
     card.classList.add('hram-ta-card');
     card.appendChild(host);
   }
-
-  /* ── KPI cards -> Today's Attendance (status) / Monthly Summary ─────────
-     The cards are React's (hrAdminDash); we only add the click-through. */
-  function presCat(s) {   // = the bundle's hrCat()
-    if (!s || s === 'Absent') return 'absent';
-    if (s === 'On Break' || s === 'In Break' || s === 'Away') return 'break';
-    if (s === 'Remote') return 'remote';
-    return 'office';
-  }
-  var CARD_GO = {
-    'present today': 'p:present', 'absent today': 'p:absent', 'in office': 'p:office',
-    'remote': 'p:remote', 'on break': 'p:break', 'total employees': 'all',
-    'attendance rate': 'monthly', 'avg hours/day': 'monthly'
-  };
-  function cardGo(el) {
-    var lab = el && el.querySelector('.stat-label');
-    return lab ? CARD_GO[(lab.textContent || '').trim().toLowerCase()] : undefined;
-  }
-  function openFromCard(el) {
-    var go = cardGo(el), target;
-    if (!go) return;
-    if (go === 'monthly') target = cardContaining(/Monthly Summary|Day Summary|Week Summary/i);
-    else {
-      enhanceTodaysAttendance();
-      var host = document.getElementById('hram-today-attn');
-      if (host && host.__taSet) host.__taSet(go);
-      target = cardContaining(/Today.s Attendance/i);
-    }
-    if (!target) return;
-    var HL = window.HRMSHighlight;   // the clicked card's accent colour on the box it opens
-    if (HL) HL.apply(target, HL.accentOf(el));
-    else try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) { target.scrollIntoView(); }
-  }
-  function markStatCards() {
-    document.querySelectorAll('.hrms-att-admin .stat-card').forEach(function (el) {
-      if (el.dataset.hramGo || !cardGo(el)) return;
-      el.dataset.hramGo = '1';
-      el.style.cursor = 'pointer';
-      el.setAttribute('role', 'link');
-      el.setAttribute('tabindex', '0');
-    });
-  }
-  document.addEventListener('click', function (e) {
-    var el = e.target && e.target.closest ? e.target.closest('.hrms-att-admin .stat-card') : null;
-    if (el) openFromCard(el);
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    var el = e.target && e.target.closest ? e.target.closest('.hrms-att-admin .stat-card') : null;
-    if (el && cardGo(el)) { e.preventDefault(); openFromCard(el); }
-  });
 
   /* ── Monthly Summary: Day/Week/Month toggle + search + rate filter ──────
      Recomputes the same per-employee aggregate the bundle's own Monthly
@@ -1431,7 +1342,6 @@
     enhanceEmployeeHistory(); // no-op unless this is the personal (non-admin) attendance view
     enhancePresenceCard();
     enhanceTodaysAttendance();
-    markStatCards();
     var anchor = enhanceMonthlySummary();
     if (!anchor || !anchor.parentElement) return; // not on the admin attendance view (yet)
     var node = buildOnce();
