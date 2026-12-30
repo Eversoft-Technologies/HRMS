@@ -1,4 +1,5 @@
 """Resend → SMTP fallback in api.mailer.send_email (no network: all mocked)."""
+import os
 from unittest import mock
 
 from django.test import SimpleTestCase
@@ -57,3 +58,41 @@ class FallbackTests(SimpleTestCase):
         res, smtp = self.send(resend_reply(200, {'id': 'x'}))
         self.assertTrue(res['ok'])
         smtp.assert_not_called()
+
+
+class ResendSenderTests(SimpleTestCase):
+    """Resend refuses a From address on a domain it has not verified, so a
+    user on another domain must become Reply-To, not From."""
+    ENV = {'RESEND_API_KEY': 'k', 'RESEND_FROM_EMAIL': 'hr@hrms.x.com', 'RESEND_FROM_NAME': 'HRMS',
+           'SMTP_FROM_EMAIL': '', 'SMTP_USER': ''}
+
+    def payload(self, sender, to='candidate@b.com', env=None):
+        with mock.patch.dict(os.environ, dict(self.ENV, **(env or {}))), \
+             mock.patch.object(mailer.requests, 'post', return_value=resend_reply(200, {'id': 'x'})) as post:
+            self.assertTrue(mailer.send_email(to, 'Hi', html='<p>x</p>', sender_email=sender)['ok'])
+        return post.call_args.kwargs['json']
+
+    def test_user_on_another_domain_becomes_reply_to(self):
+        for sender in ('priya@x.com', 'priya@gmail.com'):
+            p = self.payload(sender)
+            self.assertEqual(p['from'], 'HRMS <hr@hrms.x.com>')
+            self.assertEqual(p['reply_to'], sender)
+
+    def test_user_on_the_verified_domain_stays_the_sender(self):
+        p = self.payload('Priya@HRMS.x.com')
+        self.assertEqual(p['from'], 'HRMS <Priya@HRMS.x.com>')
+        self.assertNotIn('reply_to', p)
+
+    def test_no_reply_to_without_a_real_user_address(self):
+        for sender in (None, '', 'system'):
+            p = self.payload(sender)
+            self.assertEqual(p['from'], 'HRMS <hr@hrms.x.com>')
+            self.assertNotIn('reply_to', p)
+
+    def test_no_reply_to_when_the_user_is_the_recipient(self):
+        self.assertNotIn('reply_to', self.payload('a@b.com', to='A@b.com'))
+
+    def test_without_a_configured_address_the_user_is_the_sender(self):
+        p = self.payload('priya@x.com', env={'RESEND_FROM_EMAIL': ''})
+        self.assertEqual(p['from'], 'HRMS <priya@x.com>')
+        self.assertNotIn('reply_to', p)

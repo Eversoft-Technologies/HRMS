@@ -54,19 +54,31 @@ def _cfg_to_settings(cfg):
 
 
 def _get_resend_settings(sender_email=None):
+    """Resend settings, or None if it is not configured.
+
+    Resend only accepts a From address on a domain verified in the Resend
+    account, so mail goes out from the configured address (RESEND_FROM_EMAIL).
+    The acting user's own address is used as From only when it is on that same
+    domain; otherwise it becomes Reply-To, so answers still reach them.
+    """
     key = _env('RESEND_API_KEY').strip()
     if not key:
         return None
-    from_email = str(sender_email or '').strip()
-    if not from_email:
-        from_email = (_env('RESEND_FROM_EMAIL') or _env('SMTP_FROM_EMAIL') or _env('SMTP_USER')).strip()
+    sender = str(sender_email or '').strip()
+    if '@' not in sender:                       # e.g. 'system'
+        sender = ''
+    default = (_env('RESEND_FROM_EMAIL') or _env('SMTP_FROM_EMAIL') or _env('SMTP_USER')).strip()
+    from_email = default or sender
     if not from_email:
         return None
+    if sender and sender.rsplit('@', 1)[-1].lower() == from_email.rsplit('@', 1)[-1].lower():
+        from_email = sender
     return {
         'type': 'resend',
         'api_key': key,
         'from_name': _env('RESEND_FROM_NAME', 'HRMS').strip() or 'HRMS',
         'from_email': from_email,
+        'reply_to': sender if sender.lower() != from_email.lower() else '',
     }
 
 
@@ -150,6 +162,9 @@ def _send_via_resend(settings, to, subject, html=None, text=None):
         'html': html or text or '',
         'text': text or html or '',
     }
+    reply_to = settings.get('reply_to') or ''
+    if reply_to and reply_to.lower() != str(to).strip().lower():
+        payload['reply_to'] = reply_to
     headers = {
         'Authorization': f"Bearer {settings['api_key']}",
         'Content-Type': 'application/json',
