@@ -191,9 +191,14 @@
     return d;
   }
 
+  function cacheKey() {
+    var r = benchRegion();
+    return r ? CACHE_KEY + ':bench:' + r : CACHE_KEY;
+  }
+
   function getCachedStats() {
     try {
-      var raw = localStorage.getItem(CACHE_KEY);
+      var raw = localStorage.getItem(cacheKey());
       if (!raw) return null;
       var parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && (parsed.totalEmployees !== undefined || parsed.attendance)) {
@@ -206,7 +211,7 @@
   function setCachedStats(data) {
     if (!data) return;
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+      localStorage.setItem(cacheKey(), JSON.stringify(data));
     } catch (_) {}
   }
 
@@ -388,6 +393,45 @@
     }
   }
 
+  /* Bench Sales Recruiter: one dashboard that shows both recruiter teams combined
+     ("all") or either team on its own ("usa" / "india"). The role is only used to
+     decide whether to ask; the server decides what the caller may see. */
+  var BENCH_ROLE = 'Bench Sales Recruiter';
+  var BENCH_KEY = 'hrms_bench_region';
+  function isBenchRole() {
+    try { return localStorage.getItem('hrms_role_name') === BENCH_ROLE; } catch (_) { return false; }
+  }
+  function benchRegion() {
+    if (!isBenchRole()) return '';
+    var v = '';
+    try { v = sessionStorage.getItem(BENCH_KEY) || ''; } catch (_) {}
+    return (v === 'usa' || v === 'india') ? v : 'all';
+  }
+  function benchToggleHtml(d) {
+    if (!d || !d.benchSales || String(d.benchSales.email || '').toLowerCase() !== String(getEmail() || '').toLowerCase()) return '';
+    var cur = d.benchSales.region || 'all';
+    var opts = [['all', 'All teams'], ['usa', 'USA'], ['india', 'India']];
+    return '<div class="hrms-bench-region" role="tablist" aria-label="Recruiter team" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;">' +
+      '<span style="font-size:12px;font-weight:700;color:var(--text2);letter-spacing:.5px;text-transform:uppercase;">Showing</span>' +
+      '<div style="display:inline-flex;gap:4px;padding:4px;border:1px solid var(--border2,var(--border));border-radius:10px;background:var(--bg2,transparent);">' +
+      opts.map(function (o) {
+        var on = o[0] === cur;
+        return '<button type="button" role="tab" aria-selected="' + on + '" data-bench-region="' + o[0] + '" style="border:0;cursor:pointer;padding:7px 16px;border-radius:7px;font-size:13px;font-weight:600;font-family:inherit;' +
+          (on ? 'background:var(--accent,#2563eb);color:#fff;' : 'background:transparent;color:var(--text2);') + '">' + o[1] + '</button>';
+      }).join('') + '</div>' +
+      '<span style="font-size:12px;color:var(--text2);">' + (cur === 'all' ? 'USA + India combined' : (cur === 'usa' ? 'USA recruiter team' : 'India recruiter team')) + '</span></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-bench-region]') : null;
+    if (!b || !isBenchRole()) return;
+    var v = b.getAttribute('data-bench-region');
+    try { sessionStorage.setItem(BENCH_KEY, v); } catch (_) {}
+    var wrap = document.getElementById(DASHBOARD_MOUNT_ID);
+    if (wrap) wrap.remove();   // each team has its own layout: draw it afresh from the new data
+    state.data = null;
+    (state.inFlightPromise || Promise.resolve()).then(function () { return fetchDashboardStats(); });
+  });
+
   /* After a failed fetch, wait before trying again.
 
      The page re-attempts a fetch on every DOM mutation while the dashboard is
@@ -418,7 +462,7 @@
     var em = getEmail();
     if (em) headers['X-User-Email'] = em;
 
-    state.inFlightPromise = fetch('/api/dashboard/stats', { headers: headers })
+    state.inFlightPromise = fetch('/api/dashboard/stats' + (benchRegion() ? '?region=' + benchRegion() : ''), { headers: headers })
       .then(function (r) {
         if (!r.ok) {
           var httpErr = new Error('HTTP ' + r.status);
@@ -804,6 +848,7 @@
     var hasActiveFilters = state.searchQuery || state.deptFilter !== 'all' || state.statusFilter !== 'all';
 
     var html = '<div id="' + DASHBOARD_MOUNT_ID + '">' +
+      benchToggleHtml(d) +
       // Top Stat Cards
       '<div class="stat-grid" style="margin-bottom:24px;">' +
         kpiCards(d).map(function (c) { return renderStatCard(c.id, c.label, c.val, c.sub, c.trend, c.color); }).join('') +
