@@ -42,7 +42,7 @@
     regz:  'hrms-att-regz',     // missed punches + regularization queue (full-width, top)
     style: 'hrms-att-actions-style'
   };
-  var state = { actFilter: 'all', teamFilter: 'all', teamSearch: '' };
+  var state = { actFilter: 'all', teamFilter: 'all', teamSearch: '', wfhFilter: '' };
   var wfhReviewFocusDone = false;
   var PIN_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
   var PIN_BIG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="#e11d48" stroke="#fff" stroke-width="1.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3" fill="#fff"></circle></svg>';
@@ -122,6 +122,8 @@
       /* WFH request counts */
       W + ' .haa-wfh-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;}',
       W + ' .haa-stat{display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--bg3);border:1px solid var(--border2);border-top:3px solid var(--text3);border-radius:10px;padding:12px 8px;}',
+      W + ' .haa-stat{cursor:pointer;}',
+      W + ' .haa-wfh-clear{margin-left:8px;font:inherit;font-size:11px;font-weight:600;color:var(--accent,#4f8ef7);background:none;border:0;cursor:pointer;padding:0;text-transform:none;letter-spacing:0;}',
       W + ' .haa-stat.pending{border-top-color:var(--warn,#f7c94f);}',
       W + ' .haa-stat.approved{border-top-color:var(--success,#22d3a5);}',
       W + ' .haa-stat.rejected{border-top-color:var(--danger,#f75f4f);}',
@@ -261,7 +263,7 @@
       /* UI redesign: overtime + break as compact chips instead of stacked lines */
       '#' + ID.ot + ',#' + ID.brk + '{display:none;}',
       '#' + ID.stats + '{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;width:100%;max-width:430px;margin:12px auto 0;}',
-      '#' + ID.stats + ' .haa-ci-stat{background:var(--bg3);border:1px solid var(--border2);border-radius:11px;padding:10px 8px;text-align:center;}',
+      '#' + ID.stats + ' .haa-ci-stat{background:var(--bg3);border:1px solid var(--border2);border-radius:11px;padding:10px 8px;text-align:center;cursor:pointer;}',
       '#' + ID.stats + ' .haa-ci-work{border-top:3px solid var(--accent,#4f8ef7);}',
       '#' + ID.stats + ' .haa-ci-ot{border-top:3px solid var(--warn,#f7c94f);}',
       '#' + ID.stats + ' .haa-ci-brk{border-top:3px solid #8b5cf6;}',
@@ -781,8 +783,10 @@
       .then(function (rows) {
         rows = Array.isArray(rows) ? rows : [];
         updateWfhCounts(rows);
-        if (!rows.length) { list.__haaHtml = null; list.innerHTML = '<li class="haa-empty">No WFH requests yet.</li>'; return; }
-        var html = rows.slice(0, 8).map(function (r) {
+        var wf = state.wfhFilter;
+        if (wf) rows = rows.filter(function (r) { return String(r.status || 'Pending').toLowerCase() === wf; });
+        if (!rows.length) { list.__haaHtml = null; list.innerHTML = '<li class="haa-empty">' + (wf ? 'No ' + wf + ' WFH requests.' : 'No WFH requests yet.') + '</li>'; return; }
+        var html = (wf ? rows : rows.slice(0, 8)).map(function (r) {
           var status = String(r.status || 'Pending'), cls = status.toLowerCase().replace(/\s+/g, '');
           var approved = /approved/i.test(status);
           var range = esc(r.fromDate || '—') + ' → ' + esc(r.toDate || '—') + (r.days ? ' · ' + esc(r.days) + 'd' : '');
@@ -799,6 +803,56 @@
       })
       .catch(function () { list.__haaHtml = null; list.innerHTML = '<li class="haa-empty">Could not load requests.</li>'; });
   }
+
+  /* Card click-throughs: Working/Break -> Today's Activity Log (filtered),
+     Overtime -> the Overtime & Comp-off page, WFH counts -> My WFH requests. */
+  function smoothTo(el, color) {
+    if (!el) return;
+    var HL = window.HRMSHighlight;   // the clicked card's accent colour on the box it opens
+    if (HL && color) { HL.apply(el, color); return; }
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) { el.scrollIntoView(); }
+  }
+  function cardColor(el) { return window.HRMSHighlight ? window.HRMSHighlight.accentOf(el) : ''; }
+  function setActFilter(v, color) {
+    state.actFilter = v;
+    var sel = document.getElementById('haa-act-flt'); if (sel) sel.value = v;
+    renderActivity();
+    smoothTo(document.getElementById(ID.act), color);
+  }
+  function setWfhFilter(v, color) {
+    state.wfhFilter = v;
+    var list = document.getElementById('haa-list');
+    var title = list && list.previousElementSibling;
+    if (title && title.classList.contains('haa-list-title')) {
+      title.innerHTML = 'My WFH requests' + (v ? ' · ' + esc(v.charAt(0).toUpperCase() + v.slice(1)) +
+        '<button type="button" class="haa-wfh-clear" data-wfh-clear="1">Show all</button>' : '');
+    }
+    if (list) list.__haaHtml = null;
+    loadWfh();
+    if (v) smoothTo(list, color);
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target : null;
+    if (!t) return;
+    if (t.closest('[data-wfh-clear]')) { setWfhFilter(''); return; }
+    var chip = t.closest('#' + ID.stats + ' .haa-ci-stat');
+    if (chip) {
+      if (chip.classList.contains('haa-ci-work')) setActFilter('all', cardColor(chip));
+      else if (chip.classList.contains('haa-ci-brk')) setActFilter('break', cardColor(chip));
+      else if (chip.classList.contains('haa-ci-ot')) {
+        // another page: hand the colour over, hrms-overtime.js highlights "My overtime"
+        if (window.HRMSHighlight) window.HRMSHighlight.handoff('ot-mine', cardColor(chip));
+        if (window.HRMSSidecar && window.HRMSSidecar.go) window.HRMSSidecar.go('/attendance/overtime?tab=mine');
+        else location.href = '/attendance/overtime?tab=mine';
+      }
+      return;
+    }
+    var st = t.closest('#' + ID.wfh + ' .haa-stat');
+    if (st) {
+      var k = ['pending', 'approved', 'rejected'].filter(function (x) { return st.classList.contains(x); })[0];
+      if (k) setWfhFilter(k, cardColor(st));
+    }
+  });
 
   var isApprover = null;
   function checkApprover(cb) {

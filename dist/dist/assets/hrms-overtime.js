@@ -260,6 +260,24 @@
     h += '</div>';
     root.innerHTML = h;
     if (window.HRMSMPager) window.HRMSMPager.apply(root);
+    markFromCard(root);
+  }
+
+  /* Arrived from the Check In/Out "Overtime" card: highlight "My overtime" in
+     that card's colour (scroll once; re-applied after re-renders until another
+     highlight replaces it). */
+  function markFromCard(root) {
+    var HL = window.HRMSHighlight;
+    if (!S.hl || !HL || S.tab !== 'mine') return;
+    if (S.hlDone && HL.current()) return;           // still on screen, or another card took over
+    var panel = null;
+    root.querySelectorAll('.ot-panel').forEach(function (p) {
+      var h = p.querySelector('h3');
+      if (!panel && h && h.textContent.trim() === 'My overtime') panel = p;
+    });
+    if (!panel) return;
+    HL.apply(panel, S.hl, { scroll: !S.hlDone });
+    S.hlDone = true;
   }
 
   function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; }
@@ -539,6 +557,8 @@
     if (!S.month) S.month = thisMonth();
     var m = /[?&]tab=(mine|approvals|all)/.exec(location.search || '');
     if (m) S.tab = m[1];
+    S.hl = window.HRMSHighlight ? window.HRMSHighlight.take('ot-mine') : '';
+    S.hlDone = false;
     root.innerHTML = '<div class="ot-page"><div class="ot-empty">Loading overtime…</div></div>';
     bind(root);
     shortTitle();
